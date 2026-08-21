@@ -57,29 +57,36 @@ test("group opening dispatch is parallel, tracked, and keeps later rounds ordere
   );
 });
 
-function closedSessionDeletionFixture(withDispose = true) {
+function closedSessionDeletionFixture(withDatabaseClose = true) {
   return `class Manager {
   async runDeleteAgents(ids) {
+    const active = { id: "active", agentStore: { dispose: async () => {} }, db: { close: () => {} } };
     for (const id of ids) {
       const openSession = this.tm.sessions.liveSessions.get(id);
-      ${withDispose ? "if (openSession != null) await openSession.agentStore.dispose();" : ""}
+      if (openSession != null) {
+        await openSession.agentStore.dispose();
+        ${withDatabaseClose ? "openSession.db.close();" : ""}
+      }
       this.tm.runnerRegistry.runners.delete(id);
       this.tm.sessions.liveSessions.delete(id);
       await this.tm.sessionStore.deleteSession(id);
     }
+    await active.agentStore.dispose();
+    ${withDatabaseClose ? "active.db.close();" : ""}
+    await this.tm.sessionStore.deleteSession(active.id);
   }
   // Stops a to-be-deleted agent's in-flight work before its data is removed.
 }`;
 }
 
-test("non-active bot deletion disposes open session stores before removing data", () => {
+test("bot deletion closes inactive and active databases before removing data", () => {
   assert.doesNotThrow(() =>
     verifyClosedSessionDeletionSource(closedSessionDeletionFixture(true)),
   );
   assert.throws(
     () =>
       verifyClosedSessionDeletionSource(closedSessionDeletionFixture(false)),
-    /closes its open database handle/i,
+    /closes its database/i,
   );
 });
 

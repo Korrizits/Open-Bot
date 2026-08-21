@@ -364,6 +364,7 @@ function verifyClosedSessionDeletionSource(hostSource) {
   const dispose = runDeleteAgents.indexOf(
     "await openSession.agentStore.dispose();",
   );
+  const closeDatabase = runDeleteAgents.indexOf("openSession.db.close();");
   const removeLive = runDeleteAgents.indexOf(
     "this.tm.sessions.liveSessions.delete(id);",
   );
@@ -373,9 +374,22 @@ function verifyClosedSessionDeletionSource(hostSource) {
   assertPatchInvariant(
     openSession >= 0 &&
       dispose > openSession &&
-      removeLive > dispose &&
+      closeDatabase > dispose &&
+      removeLive > closeDatabase &&
       deleteOnDisk > removeLive,
-    "a non-active bot closes its open database handle before its session directory is deleted",
+    "a non-active bot disposes its store and closes its database before its session directory is deleted",
+  );
+
+  const activeDispose = runDeleteAgents.indexOf("await active.agentStore.dispose();");
+  const activeCloseDatabase = runDeleteAgents.indexOf("active.db.close();");
+  const activeDeleteOnDisk = runDeleteAgents.indexOf(
+    "await this.tm.sessionStore.deleteSession(active.id);",
+  );
+  assertPatchInvariant(
+    activeDispose >= 0 &&
+      activeCloseDatabase > activeDispose &&
+      activeDeleteOnDisk > activeCloseDatabase,
+    "the active bot closes its database before its session directory is deleted",
   );
 }
 
@@ -1647,10 +1661,19 @@ try {
     text,
     "      this.tm.runnerRegistry.runners.delete(id);\n      this.tm.sessions.liveSessions.delete(id);",
     `      const openSession = this.tm.sessions.liveSessions.get(id);
-      if (openSession != null) await openSession.agentStore.dispose();
+      if (openSession != null) {
+        await openSession.agentStore.dispose();
+        openSession.db.close();
+      }
       this.tm.runnerRegistry.runners.delete(id);
       this.tm.sessions.liveSessions.delete(id);`,
     "close non-active agent session before deleting its database",
+  );
+  text = replaceOnce(
+    text,
+    "    await active.agentStore.dispose();\n    this.tm.runnerRegistry.runners.delete(active.id);",
+    "    await active.agentStore.dispose();\n    active.db.close();\n    this.tm.runnerRegistry.runners.delete(active.id);",
+    "close active agent session before deleting its database",
   );
 
   text = replaceOnce(
