@@ -1701,7 +1701,12 @@ try {
           return;
         } catch (error) {
           lastError = error;
-          if (!["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code) || attempt === attempts - 1) throw error;
+          // Electron can surface an fs error after it has been serialized by a
+          // worker boundary, which preserves the Windows error name only in
+          // the message. Treat that form exactly like the native error code.
+          const transientLock = ["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code) ||
+            /\b(?:EBUSY|EPERM|ENOTEMPTY)\b/.test(String(error?.message || ""));
+          if (!transientLock || attempt === attempts - 1) throw error;
           await new Promise((resolve) => setTimeout(resolve, Math.min(75 * (attempt + 1), 1000)));
         }
       }
