@@ -61,7 +61,7 @@ function closedSessionDeletionFixture(withDatabaseClose = true) {
   return `class Manager {
   async runDeleteAgents(ids) {
     const deleteSessionAfterWorkersStop = async (agentId) => {
-      const attempts = process.platform === "win32" ? 16 : 1;
+      const attempts = process.platform === "win32" ? 48 : 1;
       let lastError;
       for (let attempt = 0; attempt < attempts; attempt += 1) {
         try {
@@ -70,7 +70,7 @@ function closedSessionDeletionFixture(withDatabaseClose = true) {
         } catch (error) {
           lastError = error;
           if (!["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code) || attempt === attempts - 1) throw error;
-          await new Promise((resolve) => setTimeout(resolve, Math.min(50 * (attempt + 1), 500)));
+          await new Promise((resolve) => setTimeout(resolve, Math.min(75 * (attempt + 1), 1000)));
         }
       }
       throw lastError;

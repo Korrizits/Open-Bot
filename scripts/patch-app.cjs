@@ -1689,7 +1689,11 @@ try {
     "  async runDeleteAgents(ids) {\n    const active = await this.tm.sessions.tryEnsureSession();",
     `  async runDeleteAgents(ids) {
     const deleteSessionAfterWorkersStop = async (agentId) => {
-      const attempts = process.platform === "win32" ? 16 : 1;
+      // Electron/SQLite can retain a file handle for several seconds after the
+      // renderer and its transcript worker have been disposed. Windows refuses
+      // a directory unlink while that handle is draining, so give the teardown
+      // a bounded retry window instead of surfacing a false delete failure.
+      const attempts = process.platform === "win32" ? 48 : 1;
       let lastError;
       for (let attempt = 0; attempt < attempts; attempt += 1) {
         try {
@@ -1698,7 +1702,7 @@ try {
         } catch (error) {
           lastError = error;
           if (!["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code) || attempt === attempts - 1) throw error;
-          await new Promise((resolve) => setTimeout(resolve, Math.min(50 * (attempt + 1), 500)));
+          await new Promise((resolve) => setTimeout(resolve, Math.min(75 * (attempt + 1), 1000)));
         }
       }
       throw lastError;
