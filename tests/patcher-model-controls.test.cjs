@@ -60,6 +60,21 @@ test("group opening dispatch is parallel, tracked, and keeps later rounds ordere
 function closedSessionDeletionFixture(withDatabaseClose = true) {
   return `class Manager {
   async runDeleteAgents(ids) {
+    const deleteSessionAfterWorkersStop = async (agentId) => {
+      const attempts = process.platform === "win32" ? 16 : 1;
+      let lastError;
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        try {
+          await this.tm.sessionStore.deleteSession(agentId);
+          return;
+        } catch (error) {
+          lastError = error;
+          if (!["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code) || attempt === attempts - 1) throw error;
+          await new Promise((resolve) => setTimeout(resolve, Math.min(50 * (attempt + 1), 500)));
+        }
+      }
+      throw lastError;
+    };
     const active = { id: "active", agentStore: { dispose: async () => {} }, db: { close: () => {} } };
     for (const id of ids) {
       const openSession = this.tm.sessions.liveSessions.get(id);
@@ -69,11 +84,11 @@ function closedSessionDeletionFixture(withDatabaseClose = true) {
       }
       this.tm.runnerRegistry.runners.delete(id);
       this.tm.sessions.liveSessions.delete(id);
-      await this.tm.sessionStore.deleteSession(id);
+      await deleteSessionAfterWorkersStop(id);
     }
     await active.agentStore.dispose();
     ${withDatabaseClose ? "active.db.close();" : ""}
-    await this.tm.sessionStore.deleteSession(active.id);
+    await deleteSessionAfterWorkersStop(active.id);
   }
   // Stops a to-be-deleted agent's in-flight work before its data is removed.
 }`;

@@ -368,28 +368,37 @@ function verifyClosedSessionDeletionSource(hostSource) {
   const removeLive = runDeleteAgents.indexOf(
     "this.tm.sessions.liveSessions.delete(id);",
   );
-  const deleteOnDisk = runDeleteAgents.indexOf(
-    "await this.tm.sessionStore.deleteSession(id);",
+  const nonActiveDeleteWithRetry = runDeleteAgents.indexOf(
+    "await deleteSessionAfterWorkersStop(id);",
   );
   assertPatchInvariant(
     openSession >= 0 &&
       dispose > openSession &&
       closeDatabase > dispose &&
       removeLive > closeDatabase &&
-      deleteOnDisk > removeLive,
+      nonActiveDeleteWithRetry > removeLive,
     "a non-active bot disposes its store and closes its database before its session directory is deleted",
   );
 
   const activeDispose = runDeleteAgents.indexOf("await active.agentStore.dispose();");
   const activeCloseDatabase = runDeleteAgents.indexOf("active.db.close();");
   const activeDeleteOnDisk = runDeleteAgents.indexOf(
-    "await this.tm.sessionStore.deleteSession(active.id);",
+    "await deleteSessionAfterWorkersStop(active.id);",
+  );
+  const retryHelper = runDeleteAgents.indexOf(
+    "const deleteSessionAfterWorkersStop = async (agentId) => {",
+  );
+  const transientLockCheck = runDeleteAgents.indexOf(
+    '["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code)',
   );
   assertPatchInvariant(
-    activeDispose >= 0 &&
+    retryHelper >= 0 &&
+      transientLockCheck > retryHelper &&
+      nonActiveDeleteWithRetry > closeDatabase &&
+      activeDispose >= 0 &&
       activeCloseDatabase > activeDispose &&
       activeDeleteOnDisk > activeCloseDatabase,
-    "the active bot closes its database before its session directory is deleted",
+    "bot deletion retries only transient worker file locks after database close",
   );
 }
 
@@ -1674,6 +1683,46 @@ try {
     "    await active.agentStore.dispose();\n    this.tm.runnerRegistry.runners.delete(active.id);",
     "    await active.agentStore.dispose();\n    active.db.close();\n    this.tm.runnerRegistry.runners.delete(active.id);",
     "close active agent session before deleting its database",
+  );
+  text = replaceOnce(
+    text,
+    "  async runDeleteAgents(ids) {\n    const active = await this.tm.sessions.tryEnsureSession();",
+    `  async runDeleteAgents(ids) {
+    const deleteSessionAfterWorkersStop = async (agentId) => {
+      const attempts = process.platform === "win32" ? 16 : 1;
+      let lastError;
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        try {
+          await this.tm.sessionStore.deleteSession(agentId);
+          return;
+        } catch (error) {
+          lastError = error;
+          if (!["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code) || attempt === attempts - 1) throw error;
+          await new Promise((resolve) => setTimeout(resolve, Math.min(50 * (attempt + 1), 500)));
+        }
+      }
+      throw lastError;
+    };
+    const active = await this.tm.sessions.tryEnsureSession();`,
+    "retry transient transcript-worker locks before deleting an agent session",
+  );
+  text = replaceAllExactInRegion(
+    text,
+    "  async runDeleteAgents(ids) {",
+    "  // Stops a to-be-deleted agent's in-flight work before its data is removed.",
+    "await this.tm.sessionStore.deleteSession(id);",
+    "await deleteSessionAfterWorkersStop(id);",
+    1,
+    "non-active agent delete retry",
+  );
+  text = replaceAllExactInRegion(
+    text,
+    "  async runDeleteAgents(ids) {",
+    "  // Stops a to-be-deleted agent's in-flight work before its data is removed.",
+    "await this.tm.sessionStore.deleteSession(active.id);",
+    "await deleteSessionAfterWorkersStop(active.id);",
+    1,
+    "active agent delete retry",
   );
 
   text = replaceOnce(
