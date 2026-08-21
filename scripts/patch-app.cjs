@@ -1904,8 +1904,13 @@ function createOpenBotConnectedAppsSearchTool(manager) {
     name: "SearchConnectedApps",
     description: "Search only the apps connected in Open Bot and return a small set of relevant Composio actions with their required inputs. Use this before RunConnectedAppAction. Never claim an app is connected unless this tool returns it.",
     parameters: openBotConnectedAppsSearchParameters,
+    describeActivity: () => ({ target: "Searching connected apps" }),
     execute: async (_ctx, args, deps) => JSON.stringify(await deps.manager.search(args.query, args.apps))
   });
+}
+function openBotConnectedAppActivity(toolSlug) {
+  const app = String(toolSlug || "").split("_").filter(Boolean).slice(0, 2).map((part) => part.charAt(0) + part.slice(1).toLowerCase()).join(" ");
+  return app ? "Using " + app : "Using connected app";
 }
 function createOpenBotConnectedAppsExecuteTool(manager) {
   return defineCommunicateTool({ manager }, {
@@ -1913,7 +1918,7 @@ function createOpenBotConnectedAppsExecuteTool(manager) {
     name: "RunConnectedAppAction",
     description: "Run one exact action returned by SearchConnectedApps. Read actions run normally. For an external write, direct_user_request may be true only when the user's current message directly asks for that exact outcome. Open Bot always blocks destructive delete/remove/revoke/cancel/archive actions.",
     parameters: openBotConnectedAppsExecuteParameters,
-    describeActivity: (args) => ({ target: args.tool_slug }),
+    describeActivity: (args) => ({ target: openBotConnectedAppActivity(args.tool_slug) }),
     execute: async (_ctx, args, deps) => JSON.stringify(await deps.manager.execute(args.tool_slug, args.arguments, { userAuthorizedWrite: args.direct_user_request === true }))
   });
 }

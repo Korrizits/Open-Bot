@@ -3326,8 +3326,55 @@ let connectedAppsDialog = null;
 let connectedAppsPollTimer = null;
 
 function connectedAppGlyph(slug) {
-  const value = String(slug || "app").replace(/[^a-z0-9]/gi, "");
-  return escapeHtml((value.slice(0, 2) || "AP").toUpperCase());
+  const words = String(slug || "app")
+    .replace(/[^a-z0-9]+/gi, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const initials =
+    words.length > 1
+      ? words
+          .slice(0, 2)
+          .map((word) => word[0])
+          .join("")
+      : String(words[0] || "AP").slice(0, 2);
+  return escapeHtml(initials.toUpperCase());
+}
+
+function connectedAppLogo(logo) {
+  if (typeof logo !== "string" || logo.length > 2048) return "";
+  try {
+    const parsed = new URL(logo);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password)
+      return "";
+    return escapeHtml(parsed.href);
+  } catch {
+    return "";
+  }
+}
+
+function connectedAppIcon(item) {
+  const logo = connectedAppLogo(item?.logo);
+  const initials = connectedAppGlyph(item?.slug || item?.name);
+  return `<span class="openbot-app-icon" aria-hidden="true">
+    <span class="openbot-app-icon-fallback">${initials}</span>
+    ${logo ? `<img src="${logo}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}
+  </span>`;
+}
+
+function wireConnectedAppLogos(body) {
+  for (const icon of body.querySelectorAll(".openbot-app-icon")) {
+    const image = icon.querySelector("img");
+    if (!image) continue;
+    const reveal = () => icon.classList.add("is-loaded");
+    const fallback = () => {
+      icon.classList.remove("is-loaded");
+      image.remove();
+    };
+    image.addEventListener("load", reveal, { once: true });
+    image.addEventListener("error", fallback, { once: true });
+    if (image.complete && image.naturalWidth > 0) reveal();
+  }
 }
 
 function stopConnectedAppsPolling() {
@@ -3365,8 +3412,7 @@ async function renderConnectedAppsCatalog(query = "") {
       stopConnectedAppsPolling();
       body.innerHTML = `<section class="openbot-apps-setup">
         <div>
-          <span class="openbot-apps-eyebrow">Bring your own Composio project</span>
-          <h3>Connect the apps your coworkers use</h3>
+          <h3>Connect your services</h3>
           <p>Fully local setup: use your own Composio project key. Open Bot protects it for your Windows account and has no shared plugin backend. App OAuth tokens stay with Composio and never pass through Open Bot.</p>
         </div>
         <form data-openbot-composio-form>
@@ -3409,10 +3455,11 @@ async function renderConnectedAppsCatalog(query = "") {
       `/api/composio/toolkits${search ? `?query=${encodeURIComponent(search)}` : ""}`,
     );
     const items = Array.isArray(catalog.items) ? catalog.items : [];
+    const connectedCount = items.filter((item) => item.connected).length;
     body.innerHTML = `<section class="openbot-apps-catalog">
       <div class="openbot-apps-toolbar">
         <label><span class="codex-visually-hidden">Search connected apps</span><input type="search" value="${escapeHtml(search)}" maxlength="100" placeholder="Search Gmail, GitHub, Slack, Notion..."></label>
-        <button type="button" data-openbot-composio-disconnect>Remove project</button>
+        <div class="openbot-apps-toolbar-actions"><span class="openbot-apps-connection-count"><b>${connectedCount}</b> ${connectedCount === 1 ? "service" : "services"} ready</span><button type="button" data-openbot-composio-disconnect>Remove project</button></div>
       </div>
       <div class="openbot-apps-grid" role="list">
         ${
@@ -3420,10 +3467,10 @@ async function renderConnectedAppsCatalog(query = "") {
             .map(
               (
                 item,
-              ) => `<article class="openbot-app-card" role="listitem" data-toolkit="${escapeHtml(item.slug)}">
-              <span class="openbot-app-glyph" aria-hidden="true">${connectedAppGlyph(item.slug)}</span>
-              <div><strong>${escapeHtml(item.name)}</strong><small>${item.connected ? "Connected and available to coworkers" : "Connect with Composio"}</small></div>
-              <button type="button" data-openbot-app-connect ${item.connected ? "disabled" : ""}>${item.connected ? "Connected" : "Connect"}</button>
+              ) => `<article class="openbot-app-card${item.connected ? " is-connected" : ""}" role="listitem" data-toolkit="${escapeHtml(item.slug)}">
+              ${connectedAppIcon(item)}
+              <div class="openbot-app-card-copy"><strong>${escapeHtml(item.name)}</strong><small><span class="openbot-app-state-dot" aria-hidden="true"></span>${item.connected ? "Connected · ready for coworkers" : "Not connected"}</small></div>
+              <button type="button" data-openbot-app-connect ${item.connected ? "disabled" : ""}>${item.connected ? "Ready" : "Connect"}</button>
             </article>`,
             )
             .join("") ||
@@ -3432,6 +3479,7 @@ async function renderConnectedAppsCatalog(query = "") {
       </div>
       <p class="openbot-apps-fineprint">Connections are private to this Open Bot installation. App actions appear only when Composio reports the connection active.</p>
     </section>`;
+    wireConnectedAppLogos(body);
     const searchField = body.querySelector('input[type="search"]');
     let searchTimer = null;
     searchField?.addEventListener("input", () => {
@@ -3493,7 +3541,7 @@ function openConnectedApps() {
     dialog.className = "openbot-apps-dialog";
     dialog.setAttribute("aria-labelledby", "openbot-apps-title");
     dialog.innerHTML = `<div class="openbot-apps-shell">
-      <header><div><span class="openbot-apps-eyebrow">Open Bot</span><h2 id="openbot-apps-title">Connected apps</h2><p>Give your coworkers access to the services you choose.</p></div><button type="button" data-openbot-apps-close aria-label="Close connected apps">${closeIcon()}</button></header>
+      <header><div><h2 id="openbot-apps-title">Connected apps</h2><p>Services your coworkers can use when you connect them.</p></div><button type="button" data-openbot-apps-close aria-label="Close connected apps">${closeIcon()}</button></header>
       <main data-openbot-apps-body><div class="openbot-apps-loading">Loading connected apps...</div></main>
       <footer><span data-openbot-apps-notice aria-live="polite"></span><a href="https://docs.composio.dev" target="_blank" rel="noreferrer">Composio documentation</a></footer>
     </div>`;
@@ -3711,13 +3759,12 @@ style.textContent = `
   .openbot-apps-dialog { width:min(900px,calc(100vw - 36px)); height:min(720px,calc(100vh - 36px)); max-width:none; max-height:none; padding:0; overflow:hidden; border:1px solid rgba(255,255,255,.15); border-radius:16px; color:var(--sand-text-primary,#eee); background:#151515; box-shadow:0 30px 90px rgba(0,0,0,.62); }
   .openbot-apps-dialog::backdrop { background:rgba(0,0,0,.68); backdrop-filter:blur(5px); }
   .openbot-apps-shell { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
-  .openbot-apps-shell>header { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; padding:22px 24px 18px; border-bottom:1px solid rgba(255,255,255,.09); }
+  .openbot-apps-shell>header { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; padding:24px 24px 19px; border-bottom:1px solid rgba(255,255,255,.09); }
   .openbot-apps-shell>header>div { display:grid; gap:4px; }
   .openbot-apps-shell h2,.openbot-apps-shell h3,.openbot-apps-shell p { margin:0; }
-  .openbot-apps-shell h2 { font-size:21px; letter-spacing:-.025em; }
+  .openbot-apps-shell h2 { font-size:22px; letter-spacing:-.03em; }
   .openbot-apps-shell h3 { max-width:22ch; font-size:24px; line-height:1.15; letter-spacing:-.03em; }
   .openbot-apps-shell>header p,.openbot-apps-setup p { color:#aaa; font-size:12px; line-height:1.5; }
-  .openbot-apps-eyebrow { color:#91b8ff; font-size:10px; font-weight:750; letter-spacing:.1em; text-transform:uppercase; }
   .openbot-apps-shell>header>button { width:30px; height:30px; display:grid; place-items:center; flex:none; border:0; border-radius:8px; color:#ddd; background:transparent; cursor:pointer; }
   .openbot-apps-shell>header>button:hover { background:rgba(255,255,255,.08); }
   .openbot-apps-shell>main { overflow:auto; padding:22px 24px; }
@@ -3733,19 +3780,31 @@ style.textContent = `
   .openbot-apps-setup button { border-color:#f2f2f2; color:#111; background:#f2f2f2; }
   .openbot-apps-setup button:disabled,.openbot-app-card button:disabled { opacity:.62; cursor:default; }
   .openbot-apps-fineprint { color:#888 !important; font-size:10px !important; }
-  .openbot-apps-catalog { display:grid; gap:16px; }
-  .openbot-apps-toolbar { display:grid; grid-template-columns:minmax(240px,1fr) auto; gap:10px; }
+  .openbot-apps-catalog { display:grid; gap:18px; }
+  .openbot-apps-toolbar { display:grid; grid-template-columns:minmax(240px,1fr) auto; gap:14px; align-items:center; }
   .openbot-apps-toolbar label { display:grid; }
-  .openbot-apps-toolbar button { border:0; color:#aaa; background:transparent; font-weight:500; }
-  .openbot-apps-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
-  .openbot-app-card { min-width:0; display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:center; gap:11px; padding:12px; border:1px solid rgba(255,255,255,.11); border-radius:12px; background:#1d1d1d; }
-  .openbot-app-glyph { width:42px; height:42px; display:grid; place-items:center; border-radius:11px; color:#bcd2ff; background:rgba(111,151,223,.14); font-size:12px; font-weight:800; letter-spacing:.04em; }
-  .openbot-app-card>div { min-width:0; display:grid; gap:3px; }
+  .openbot-apps-toolbar-actions { display:flex; align-items:center; justify-content:flex-end; gap:12px; }
+  .openbot-apps-connection-count { color:#a8a8a8; font-size:11px; white-space:nowrap; }
+  .openbot-apps-connection-count b { color:#e7e7e7; font-weight:700; }
+  .openbot-apps-toolbar button { border:0; color:#aaa; background:transparent; font-weight:600; }
+  .openbot-apps-toolbar button:hover { color:#f0f0f0; background:transparent; }
+  .openbot-apps-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .openbot-app-card { min-width:0; display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:12px; padding:12px; border:1px solid rgba(255,255,255,.12); border-radius:12px; background:#1b1b1b; transition:border-color 160ms ease,background 160ms ease; }
+  .openbot-app-card:hover { border-color:rgba(255,255,255,.25); background:#202020; }
+  .openbot-app-card.is-connected { border-color:rgba(104,196,132,.26); background:linear-gradient(100deg,rgba(67,122,77,.14),#1b1b1b 42%); }
+  .openbot-app-icon { position:relative; width:44px; height:44px; display:grid; place-items:center; overflow:hidden; border-radius:12px; background:#2a3040; }
+  .openbot-app-icon-fallback { color:#c9d6f5; font-size:11px; font-weight:800; letter-spacing:.04em; }
+  .openbot-app-icon img { position:absolute; inset:0; width:100%; height:100%; padding:7px; opacity:0; object-fit:contain; transition:opacity 150ms ease; }
+  .openbot-app-icon.is-loaded { background:#f5f5f5; }
+  .openbot-app-icon.is-loaded img { opacity:1; }
+  .openbot-app-card-copy { min-width:0; display:grid; gap:4px; }
   .openbot-app-card strong,.openbot-app-card small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .openbot-app-card strong { font-size:13px; }
-  .openbot-app-card small { color:#999; font-size:10px; }
-  .openbot-app-card button { min-width:88px; padding:7px 10px; font-size:11px; }
-  .openbot-app-card button:disabled { border-color:rgba(105,194,130,.25); color:#9ed7a8; background:rgba(84,162,105,.09); }
+  .openbot-app-card small { display:flex; align-items:center; gap:5px; color:#9b9b9b; font-size:10px; }
+  .openbot-app-state-dot { width:5px; height:5px; flex:none; border-radius:50%; background:#777; }
+  .is-connected .openbot-app-state-dot { background:#72c585; box-shadow:0 0 0 3px rgba(114,197,133,.12); }
+  .openbot-app-card button { min-width:78px; padding:7px 10px; font-size:11px; }
+  .openbot-app-card button:disabled { border-color:rgba(105,194,130,.3); color:#aee3b7; background:rgba(84,162,105,.12); }
   .openbot-apps-empty,.openbot-apps-loading,.openbot-apps-error { grid-column:1/-1; padding:48px 20px; color:#aaa; text-align:center; }
   .openbot-apps-error { display:grid; place-items:center; gap:9px; }
   .openbot-apps-dialog button:focus-visible,.openbot-apps-dialog input:focus-visible,.openbot-apps-dialog a:focus-visible { outline:2px solid #9dc6ff; outline-offset:2px; }
@@ -3846,6 +3905,7 @@ style.textContent = `
     .openbot-apps-shell>header,.openbot-apps-shell>main,.openbot-apps-shell>footer { padding-inline:16px; }
     .openbot-apps-grid { grid-template-columns:1fr; }
     .openbot-apps-setup form,.openbot-apps-toolbar { grid-template-columns:1fr; }
+    .openbot-apps-toolbar-actions { justify-content:space-between; }
     .openbot-apps-shell>footer { align-items:flex-start; flex-direction:column; }
   }
   @media (prefers-reduced-motion:reduce) { [data-codex-onboarding],.codex-model-popover { animation:none; } .codex-switch-track,.codex-switch-track>span,.codex-computer-radio span { transition:none; } }

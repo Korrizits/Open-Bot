@@ -35,7 +35,25 @@ test("connected apps use a keyboard-accessible local dialog and authenticated AP
   assert.match(ui, /\/api\/composio\/toolkits/);
   assert.match(ui, /action: "authorize"/);
   assert.match(ui, /App OAuth tokens stay with Composio/);
-  assert.doesNotMatch(ui, /src="\$\{item\.logo\}"/);
+  assert.match(ui, /function connectedAppLogo\(logo\)/);
+  assert.match(ui, /referrerpolicy="no-referrer"/);
+  assert.match(ui, /wireConnectedAppLogos\(body\)/);
+  assert.match(ui, /openbot-app-icon/);
+  assert.match(ui, /Connected · ready for coworkers/);
+  assert.match(ui, /openbot-apps-connection-count/);
+  assert.doesNotMatch(ui, /openbot-apps-eyebrow/);
+});
+
+test("connected-app tool activity is clear in the existing chat timeline", () => {
+  assert.match(
+    patcher,
+    /describeActivity: \(\) => \(\{ target: "Searching connected apps" \}\)/,
+  );
+  assert.match(patcher, /function openBotConnectedAppActivity\(toolSlug\)/);
+  assert.match(
+    patcher,
+    /describeActivity: \(args\) => \(\{ target: openBotConnectedAppActivity\(args\.tool_slug\) \}\)/,
+  );
 });
 
 test("the installer carries the local Composio manager but no Composio credentials", () => {
