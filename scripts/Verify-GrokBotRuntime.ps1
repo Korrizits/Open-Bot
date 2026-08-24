@@ -3,16 +3,34 @@ param(
     [string]$InstallRoot,
 
     [Parameter(Mandatory = $true)]
-    [string]$ManifestPath
+    [string]$ManifestPath,
+
+    [string]$DiagnosticPath
 )
 
 $ErrorActionPreference = 'Stop'
 $expectedSchemaVersion = 1
 $expectedProduct = 'Grok Bot'
-$expectedVersion = '0.18.0'
+$expectedVersion = '0.24.0'
 $expectedPlatform = 'windows-x64'
 $expectedSignerSubject = 'CN="Anysphere, Inc.", O="Anysphere, Inc.", L=San Francisco, S=California, C=US'
-$expectedSignerThumbprint = '67E878CBE262D364A6D059B77DAC002E2C064F0E'
+$expectedSignerThumbprint = 'F75049E38B57DDEBA519FF19AAAFB3E3E1F2DAA5'
+
+function Write-VerificationDiagnostic([string]$Message) {
+    if ([string]::IsNullOrWhiteSpace($DiagnosticPath)) { return }
+    try {
+        $fullDiagnosticPath = [IO.Path]::GetFullPath($DiagnosticPath)
+        $diagnosticParent = [IO.Path]::GetDirectoryName($fullDiagnosticPath)
+        if ([string]::IsNullOrWhiteSpace($diagnosticParent) -or -not [IO.Directory]::Exists($diagnosticParent)) { return }
+        [IO.File]::WriteAllText(
+            $fullDiagnosticPath,
+            [string]$Message,
+            (New-Object Text.UTF8Encoding($false))
+        )
+    } catch {
+        # Diagnostics must never change the verification result.
+    }
+}
 
 function Get-RequiredProperty($Value, [string]$Name) {
     if ($null -eq $Value -or $null -eq $Value.PSObject.Properties[$Name]) {
@@ -54,8 +72,19 @@ function Get-TreeEntries([string]$Root) {
 }
 
 function Get-Sha256Hex([string]$LiteralPath) {
+    $fullPath = [IO.Path]::GetFullPath($LiteralPath)
+    if ($fullPath.StartsWith('\\?\')) {
+        $openPath = $fullPath
+    } elseif ($fullPath.StartsWith('\\')) {
+        $openPath = '\\?\UNC\' + $fullPath.Substring(2)
+    } else {
+        # Windows PowerShell 5.1 is not long-path aware. The extended-length
+        # prefix keeps exact manifest verification working when a legitimate
+        # runtime is nested below a long temporary or user-selected folder.
+        $openPath = '\\?\' + $fullPath
+    }
     $stream = [IO.File]::Open(
-        $LiteralPath,
+        $openPath,
         [IO.FileMode]::Open,
         [IO.FileAccess]::Read,
         [IO.FileShare]::Read
@@ -91,6 +120,7 @@ function Get-PortableAuthenticodeSignature([string]$LiteralPath) {
     return $getSignature.Invoke($null, @($LiteralPath, $null))
 }
 
+try {
 if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
     throw "The supported-runtime manifest is missing: $ManifestPath"
 }
@@ -114,7 +144,7 @@ if ([int](Get-RequiredProperty $manifest 'schemaVersion') -ne $expectedSchemaVer
     [string](Get-RequiredProperty $manifest 'product') -cne $expectedProduct -or
     [string](Get-RequiredProperty $manifest 'version') -cne $expectedVersion -or
     [string](Get-RequiredProperty $manifest 'platform') -cne $expectedPlatform) {
-    throw 'The supported-runtime manifest identity is not the pinned Grok Bot 0.18.0 Windows x64 identity.'
+    throw 'The supported-runtime manifest identity is not the pinned Grok Bot 0.24.0 Windows x64 identity.'
 }
 
 $signer = Get-RequiredProperty $manifest 'signer'
@@ -179,10 +209,15 @@ if ($actualSignerSubject -cne $expectedSignerSubject -or $actualSignerThumbprint
     throw 'Grok Bot.exe is validly signed, but not by the reviewed pinned signer identity.'
 }
 
+Write-VerificationDiagnostic 'ok'
 [pscustomobject]@{
     ok = $true
     product = $expectedProduct
     version = $expectedVersion
     fileCount = $expectedFiles.Count
     signerThumbprint = $actualSignerThumbprint
+}
+} catch {
+    Write-VerificationDiagnostic $_.Exception.Message
+    throw
 }

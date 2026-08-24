@@ -31,6 +31,21 @@ test("settings expose honest persisted workspace defaults and private computer m
   );
 });
 
+test("settings use compact rows and theme-aware native controls", () => {
+  const ui = read("src/renderer/codex-ui.js");
+  assert.match(ui, /syncOpenBotColorScheme\(\)/);
+  assert.match(ui, /data-openbot-color-scheme="light"/);
+  assert.match(ui, /select option,.codex-setting-grid select option/);
+  assert.match(ui, /background:var\(--sand-bg-elevated/);
+  assert.match(ui, /grid-template-columns:minmax\(0,1fr\) auto/);
+  assert.match(ui, /class="codex-setting-row"/);
+  assert.match(ui, /<details class="codex-settings-disclosure">/);
+  assert.match(ui, /color-scheme:light/);
+  assert.match(ui, /attributeFilter: \["class", "style", "data-theme", "data-color-scheme"\]/);
+  assert.match(ui, /<details class="codex-permission-warning"/);
+  assert.match(ui, /<summary>What Always allow does<\/summary>/);
+});
+
 test("connection settings render the full CLIProxy provider list and stepped reasoning sliders", () => {
   const ui = read("src/renderer/codex-ui.js");
   const executable = ui.slice(0, ui.indexOf("document.addEventListener("));
@@ -45,6 +60,7 @@ globalThis.__providerUi = (() => {
     ["kimi", "Moonshot Kimi", "device", false],
     ["xai", "xAI", "device", false],
     ["vertex", "Google Vertex AI", "service-account", false],
+    ["openrouter", "OpenRouter", "api-key", false],
     ["local", "Local models", "local", false],
   ].map(([id, label, loginKind, signedIn]) => ({
     id,
@@ -106,6 +122,7 @@ globalThis.__providerUi = (() => {
     "Moonshot Kimi",
     "xAI",
     "Google Vertex AI",
+    "OpenRouter",
     "Local models",
   ])
     assert.match(result.settings, new RegExp(provider));
@@ -113,6 +130,7 @@ globalThis.__providerUi = (() => {
   assert.match(result.settings, /data-codex-provider-connect/);
   assert.match(result.settings, /data-codex-vertex-form/);
   assert.match(result.settings, /data-codex-local-form/);
+  assert.match(result.settings, /data-codex-openrouter-form/);
   assert.match(result.settings, /http:\/\/127\.0\.0\.1:11434\/v1/);
   assert.match(result.settings, /Connect & discover models/);
   assert.match(result.settings, /tool calling and streaming are required/);
@@ -147,6 +165,7 @@ globalThis.__onboardingUi = (() => {
     ["kimi", "Moonshot Kimi", "device"],
     ["xai", "xAI", "device"],
     ["vertex", "Google Vertex AI", "service-account"],
+    ["openrouter", "OpenRouter", "api-key"],
     ["local", "Local models", "local"],
   ].map(([id, label, loginKind]) => ({ id, label, loginKind, description: label + " account", signedIn: id === "codex" }));
   const status = {
@@ -178,15 +197,23 @@ globalThis.__onboardingUi = (() => {
     "Moonshot Kimi",
     "xAI",
     "Google Vertex AI",
+    "OpenRouter",
     "Local models",
   ])
     assert.match(rendered.providers, new RegExp(provider));
   assert.equal(
     (rendered.providers.match(/data-codex-onboarding-provider=/g) || []).length,
-    7,
+    8,
   );
-  assert.equal((rendered.providers.match(/<img/g) || []).length, 5);
-  assert.equal((rendered.providers.match(/<svg/g) || []).length, 2);
+  assert.equal((rendered.providers.match(/<img/g) || []).length, 6);
+  assert.equal(
+    (rendered.providers.match(/codex-provider-logo"><svg/g) || []).length,
+    2,
+  );
+  assert.equal(
+    (rendered.providers.match(/codex-provider-state"><svg/g) || []).length,
+    8,
+  );
   assert.match(rendered.computer, /Choose where employees browse/);
   assert.match(rendered.computer, /Private browser/);
   assert.match(rendered.computer, /Vendor cloud computer/);
@@ -199,7 +226,7 @@ globalThis.__onboardingUi = (() => {
   assert.match(ui, /rememberOnboardingCompleted\(\)/);
   assert.match(
     ui,
-    /\.codex-vertex-form\[hidden\],\.codex-local-form\[hidden\],\.codex-key-form\[hidden\] \{ display:none !important; \}/,
+    /\.codex-vertex-form\[hidden\],\.codex-local-form\[hidden\],\.codex-openrouter-form\[hidden\],\.codex-key-form\[hidden\] \{ display:none !important; \}/,
   );
   assert.doesNotMatch(read("scripts/patch-app.cjs"), /Codex Bot User/);
 });

@@ -72,7 +72,8 @@ $canonicalInstallerName = "OpenBot-Setup-$packageVersion.exe"
 $requiredBootstrapInputs = @(
     (Join-Path $projectRoot 'scripts\Verify-GrokBotInstaller.ps1'),
     (Join-Path $projectRoot 'scripts\Verify-GrokBotRuntime.ps1'),
-    (Join-Path $projectRoot 'assets\grok-bot-0.18.0-windows-x64.manifest.json')
+    (Join-Path $projectRoot 'scripts\Prepare-VendorRuntimeAlias.ps1'),
+    (Join-Path $projectRoot 'assets\grok-bot-0.24.0-windows-x64.manifest.json')
 )
 foreach ($requiredInput in $requiredBootstrapInputs) {
     if (-not (Test-Path -LiteralPath $requiredInput -PathType Leaf)) {
@@ -112,11 +113,17 @@ try {
     npm ci --omit=dev
     if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
 
-    foreach ($releaseGate in @('check', 'test', 'audit:release')) {
-        & npm run $releaseGate
-        if ($LASTEXITCODE -ne 0) {
-            throw "The mandatory release gate 'npm run $releaseGate' failed."
+    $previousDevelopmentArtifactAudit = [Environment]::GetEnvironmentVariable('OPEN_BOT_AUDIT_DEVELOPMENT_ARTIFACTS', 'Process')
+    try {
+        [Environment]::SetEnvironmentVariable('OPEN_BOT_AUDIT_DEVELOPMENT_ARTIFACTS', $(if ($isDevelopmentBuild) { '1' } else { $null }), 'Process')
+        foreach ($releaseGate in @('check', 'test', 'audit:release')) {
+            & npm run $releaseGate
+            if ($LASTEXITCODE -ne 0) {
+                throw "The mandatory release gate 'npm run $releaseGate' failed."
+            }
         }
+    } finally {
+        [Environment]::SetEnvironmentVariable('OPEN_BOT_AUDIT_DEVELOPMENT_ARTIFACTS', $previousDevelopmentArtifactAudit, 'Process')
     }
 
     $headers = @{ 'User-Agent' = 'Codex-Bot-Release-Builder' }

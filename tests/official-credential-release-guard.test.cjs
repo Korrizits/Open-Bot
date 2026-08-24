@@ -10,12 +10,18 @@ const test = require("node:test");
 
 const root = path.resolve(__dirname, "..");
 const auditScript = path.join(root, "scripts", "security-audit.cjs");
+const developmentAuditEnv = {
+  ...process.env,
+  OPEN_BOT_AUDIT_DEVELOPMENT_ARTIFACTS: "1",
+};
+const releaseAuditEnv = { ...process.env };
+delete releaseAuditEnv.OPEN_BOT_AUDIT_DEVELOPMENT_ARTIFACTS;
 
-function run(command, args, cwd = root) {
+function run(command, args, cwd = root, env = process.env) {
   return childProcess.spawnSync(command, args, {
     cwd,
     encoding: "utf8",
-    env: process.env,
+    env,
   });
 }
 
@@ -76,7 +82,12 @@ test("official OAuth state is ignored and rejected without hiding official sourc
     sourceIgnored.stderr || sourceIgnored.stdout,
   );
 
-  const sourceAudited = run(process.execPath, [auditScript, sourcePath]);
+  const sourceAudited = run(
+    process.execPath,
+    [auditScript, sourcePath],
+    root,
+    developmentAuditEnv,
+  );
   assert.equal(
     sourceAudited.status,
     0,
@@ -105,14 +116,23 @@ test("protected Composio configuration is ignored and rejected without hiding it
     run("git", ["check-ignore", "--no-index", "--", sourcePath]).status,
     1,
   );
-  assert.equal(run(process.execPath, [auditScript, sourcePath]).status, 0);
+  assert.equal(
+    run(process.execPath, [auditScript, sourcePath], root, developmentAuditEnv)
+      .status,
+    0,
+  );
 });
 
 test("normal release audit allows only an empty artifacts directory or the exact canonical pair", () => {
   const fixture = copyAuditFixture();
   try {
     const fixtureAudit = path.join(fixture, "scripts", "security-audit.cjs");
-    const empty = run(process.execPath, [fixtureAudit], fixture);
+    const empty = run(
+      process.execPath,
+      [fixtureAudit],
+      fixture,
+      releaseAuditEnv,
+    );
     assert.equal(empty.status, 0, empty.stderr || empty.stdout);
 
     const version = JSON.parse(
@@ -133,7 +153,12 @@ test("normal release audit allows only an empty artifacts directory or the exact
       .digest("hex");
     fs.writeFileSync(sidecar, `${hash}  ${installerName}\n`, "ascii");
 
-    const canonical = run(process.execPath, [fixtureAudit], fixture);
+    const canonical = run(
+      process.execPath,
+      [fixtureAudit],
+      fixture,
+      releaseAuditEnv,
+    );
     assert.equal(canonical.status, 0, canonical.stderr || canonical.stdout);
 
     const sentinel = path.join(
@@ -144,7 +169,12 @@ test("normal release audit allows only an empty artifacts directory or the exact
     );
     fs.mkdirSync(path.dirname(sentinel), { recursive: true });
     fs.writeFileSync(sentinel, "{}\n", { encoding: "utf8", flag: "wx" });
-    const rejected = run(process.execPath, [fixtureAudit], fixture);
+    const rejected = run(
+      process.execPath,
+      [fixtureAudit],
+      fixture,
+      releaseAuditEnv,
+    );
     assert.equal(rejected.status, 1);
     assert.match(
       rejected.stderr,
@@ -171,7 +201,12 @@ test("normal release audit allows only an empty artifacts directory or the exact
       "ascii",
     );
 
-    const developmentRejected = run(process.execPath, [fixtureAudit], fixture);
+    const developmentRejected = run(
+      process.execPath,
+      [fixtureAudit],
+      fixture,
+      releaseAuditEnv,
+    );
     assert.equal(developmentRejected.status, 1);
     assert.match(
       developmentRejected.stderr,
@@ -179,6 +214,66 @@ test("normal release audit allows only an empty artifacts directory or the exact
         `${developmentName.replaceAll(".", "\\.")}: unexpected release artifact entry`,
       ),
     );
+  } finally {
+    fs.rmSync(fixture, {
+      recursive: true,
+      force: true,
+      maxRetries: 3,
+      retryDelay: 50,
+    });
+  }
+});
+
+test("development audit accepts only strict, verified development artifact pairs", () => {
+  const fixture = copyAuditFixture();
+  try {
+    const fixtureAudit = path.join(fixture, "scripts", "security-audit.cjs");
+    const version = JSON.parse(
+      fs.readFileSync(path.join(fixture, "package.json"), "utf8"),
+    ).version;
+    const installerName = `OpenBot-Setup-${version}-DEVELOPMENT-20260823T123456789Z-abcdef123456.exe`;
+    const artifacts = path.join(fixture, "artifacts");
+    const installer = path.join(artifacts, installerName);
+    const sidecar = `${installer}.sha256`;
+    const installerBytes = Buffer.from("verified development fixture\n");
+    const hash = crypto
+      .createHash("sha256")
+      .update(installerBytes)
+      .digest("hex");
+    fs.mkdirSync(artifacts, { recursive: true });
+    fs.writeFileSync(installer, installerBytes);
+    fs.writeFileSync(sidecar, `${hash}  ${installerName}\n`, "ascii");
+
+    const ordinaryRelease = run(
+      process.execPath,
+      [fixtureAudit],
+      fixture,
+      releaseAuditEnv,
+    );
+    assert.equal(ordinaryRelease.status, 1);
+    assert.match(ordinaryRelease.stderr, /unexpected release artifact entry/);
+
+    const development = run(
+      process.execPath,
+      [fixtureAudit],
+      fixture,
+      developmentAuditEnv,
+    );
+    assert.equal(
+      development.status,
+      0,
+      development.stderr || development.stdout,
+    );
+
+    fs.writeFileSync(sidecar, `${"0".repeat(64)}  ${installerName}\n`, "ascii");
+    const tampered = run(
+      process.execPath,
+      [fixtureAudit],
+      fixture,
+      developmentAuditEnv,
+    );
+    assert.equal(tampered.status, 1);
+    assert.match(tampered.stderr, /does not match the development installer/);
   } finally {
     fs.rmSync(fixture, {
       recursive: true,

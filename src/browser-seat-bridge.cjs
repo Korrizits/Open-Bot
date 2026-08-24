@@ -948,6 +948,14 @@ function startViewServer({
           sendJson(response, 200, { ok: true, status });
           return;
         }
+        if (action === "openrouter-connect") {
+          requireExactBodyKeys(body, ["action", "apiKey"]);
+          const status = await connectionManager.configureOpenRouterProvider({
+            apiKey: body.apiKey,
+          });
+          sendJson(response, 200, { ok: true, status });
+          return;
+        }
         if (action === "vertex-import") {
           requireExactBodyKeys(body, ["action", "provider", "serviceAccount"]);
           if (body.provider !== "vertex")

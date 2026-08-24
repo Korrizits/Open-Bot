@@ -6,7 +6,7 @@ This page distinguishes Open Bot's implementation claims from upstream product d
 
 | Component       | Purpose                                  | Source                                                                    |
 | --------------- | ---------------------------------------- | ------------------------------------------------------------------------- |
-| Grok Bot 0.18.0 | User-supplied compatible desktop runtime | [Official Grok Bot page](https://x.ai/bot)                                |
+| Grok Bot 0.24.0 | User-supplied compatible desktop runtime | [Official Grok Bot page](https://x.ai/bot)                                |
 | CLIProxyAPI     | Local multi-provider routing sidecar     | [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) |
 | noVNC           | RFB viewer used by the vendor computer   | [noVNC repository](https://github.com/novnc/noVNC)                        |
 | Playwright      | Private Chromium automation              | [Playwright documentation](https://playwright.dev/docs/intro)             |
@@ -23,6 +23,8 @@ Exact versions, hashes, signer identities, file inventories, and licenses are re
 - [Google Vertex AI authentication](https://cloud.google.com/vertex-ai/docs/authentication)
 - [Moonshot AI platform](https://platform.moonshot.ai/docs/)
 - [xAI API documentation](https://docs.x.ai/)
+- [OpenRouter quickstart](https://openrouter.ai/docs/quickstart)
+- [OpenRouter model catalog](https://openrouter.ai/models)
 
 ## Trademark and licensing note
 

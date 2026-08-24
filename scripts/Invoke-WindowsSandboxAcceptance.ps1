@@ -809,7 +809,7 @@ function Test-InstalledCodexRuntime {
         $manifest = Get-Content -Raw -LiteralPath $ManifestPath | ConvertFrom-Json
         if ([int]$manifest.schemaVersion -ne 1 -or
             [string]$manifest.product -cne 'Grok Bot' -or
-            [string]$manifest.version -cne '0.18.0' -or
+            [string]$manifest.version -cne '0.24.0' -or
             [string]$manifest.platform -cne 'windows-x64') {
             return [pscustomobject]$result
         }
@@ -903,7 +903,7 @@ function Get-PostInstallReport {
     $vendorExecutable = Join-Path $vendorRoot 'Grok Bot.exe'
     $copiedVendorExecutable = Join-Path $codexRoot 'app\Grok Bot.exe'
     $runtimeVerifier = Join-Path $codexRoot 'tools\integrity\Verify-GrokBotRuntime.ps1'
-    $runtimeManifest = Join-Path $codexRoot 'tools\integrity\grok-bot-0.18.0-windows-x64.manifest.json'
+    $runtimeManifest = Join-Path $codexRoot 'tools\integrity\grok-bot-0.24.0-windows-x64.manifest.json'
     $vendorRuntimeVerified = $false
 
     if ((Test-Path -LiteralPath $runtimeVerifier -PathType Leaf) -and
@@ -1132,7 +1132,7 @@ try {
     if ($Scenario -eq 'Interactive') {
         Write-Host ''
         Write-Host 'Open Bot interactive acceptance (manual decisions only)'
-        Write-Host '1. In Setup, select the option to download and install pinned Grok Bot 0.18.0.'
+        Write-Host '1. In Setup, select the option to download and install pinned Grok Bot 0.24.0.'
         Write-Host '2. Review and handle any SmartScreen or permission decision yourself.'
         Write-Host '3. Keep Launch Open Bot selected, then complete Setup.'
         Write-Host 'The harness does not click Setup, SmartScreen, permissions, or authentication UI.'

@@ -11,6 +11,7 @@ Open Bot routes one selected provider at a time. It never silently falls back to
 | Google Vertex AI   | Service-account JSON               | Imported locally, then the temporary upload is deleted                 | [Vertex authentication](https://cloud.google.com/vertex-ai/docs/authentication)     |
 | Moonshot Kimi      | Moonshot authorization             | A successful login may still require an active Kimi coding entitlement | [Moonshot platform](https://platform.moonshot.ai/docs/)                             |
 | xAI                | xAI authorization                  | Availability and models depend on the connected account                | [xAI API docs](https://docs.x.ai/)                                                  |
+| OpenRouter         | OpenRouter API key                 | OpenAI-compatible route with Ox Alpha selected by default              | [OpenRouter keys](https://openrouter.ai/keys)                                       |
 | Local server       | Loopback URL                       | Ollama, LM Studio, vLLM, or another OpenAI-compatible server           | [Local models](#local-models)                                                       |
 
 ## Local models
@@ -26,7 +27,11 @@ The endpoint must use `http://127.0.0.1:<port>/v1` or an equivalent loopback add
 
 OAuth credentials are owned by the bundled local CLIProxyAPI sidecar. Direct OpenAI keys and vendor-computer state are protected for the current Windows user. Secrets are excluded from logs and public status responses. See [Privacy](../PRIVACY.md) and [Security](../SECURITY.md).
 
-The OpenAI API key field only accepts a direct `sk-...` key created at [platform.openai.com](https://platform.openai.com/api-keys). A Composio project key (such as `ak_...`) belongs in **Connected apps**, and an OpenRouter key (such as `sk-or-v1-...`) cannot be used with OpenAI's API endpoint.
+The OpenAI API key field only accepts a direct `sk-...` key created at [platform.openai.com](https://platform.openai.com/api-keys). A Composio project key (such as `ak_...`) belongs in **Connected apps**. An OpenRouter key (such as `sk-or-v1-...`) has its own provider entry: select **OpenRouter**, paste the key there, and it is verified against `openrouter.ai` before use.
+
+## OpenRouter
+
+OpenRouter uses the OpenAI Chat Completions wire format. Open Bot verifies the key against OpenRouter's current-key endpoint, protects it for the current Windows user, and sends chat requests to `https://openrouter.ai/api/v1`. Ox Alpha (`stealth/ox-alpha`) is the default model, with additional reviewed OpenRouter models available in the picker. Fast mode and GPT Image 2 remain direct-OpenAI features and are not available on this route.
 
 ## Changing models
 

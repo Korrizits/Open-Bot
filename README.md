@@ -24,7 +24,7 @@
 </p>
 
 > [!IMPORTANT]
-> Open Bot is an independent community project. It is not affiliated with or endorsed by xAI, OpenAI, Anthropic, Google, or Moonshot AI. Public releases contain no Grok Bot binary. Setup can reuse a user-owned exact installation or, with explicit consent, fetch the pinned installer directly from the vendor.
+> Open Bot is an independent community project. It is not affiliated with or endorsed by xAI, OpenAI, Anthropic, Google, Moonshot AI, or OpenRouter. Public releases contain no Grok Bot binary. Setup can reuse a user-owned exact installation or, with explicit consent, fetch the pinned installer directly from the vendor.
 
 ## One desk. A whole team.
 
@@ -47,11 +47,12 @@ This is not a single chat box wrapped in a desktop window:
     <td align="center" width="16%"><img src="assets/provider-icons/google-vertex.png" width="38" alt="Google logo"><br><strong>Google</strong></td>
     <td align="center" width="16%"><img src="assets/provider-icons/moonshot-kimi.png" width="48" alt="Moonshot AI logo"><br><strong>Kimi</strong></td>
     <td align="center" width="16%"><img src="assets/provider-icons/xai.png" width="38" alt="xAI logo"><br><strong>xAI</strong></td>
+    <td align="center" width="16%"><img src="assets/provider-icons/openrouter.png" width="38" alt="OpenRouter logo"><br><strong>OpenRouter</strong></td>
     <td align="center" width="16%"><img src="assets/codex-bot.svg" width="38" alt="Open Bot mark"><br><strong>Local models</strong></td>
   </tr>
 </table>
 
-Open Bot supports reviewed CLIProxyAPI sign-in routes, a direct OpenAI API key, Vertex AI service-account import, and loopback servers such as Ollama, LM Studio, or vLLM through OpenAI-compatible streaming chat completions and tool calling. Capability depends on the model and server; that independently installed server may itself download models, contact a remote backend, or retain data.
+Open Bot supports reviewed CLIProxyAPI sign-in routes, direct OpenAI and OpenRouter API keys, Vertex AI service-account import, and loopback servers such as Ollama, LM Studio, or vLLM through OpenAI-compatible streaming chat completions and tool calling. OpenRouter starts with Ox Alpha selected. Capability depends on the model and server; that independently installed server may itself download models, contact a remote backend, or retain data.
 
 [Compare provider setup, models, and limitations →](docs/PROVIDERS.md)
 
@@ -70,7 +71,7 @@ Open Bot supports reviewed CLIProxyAPI sign-in routes, a direct OpenAI API key, 
 ## Start here
 
 1. Download the current Windows installer from [GitHub Releases](https://github.com/LimonLimez/Open-Bot/releases).
-2. Let Setup reuse a verified Grok Bot 0.18.0 installation, or explicitly authorize the separate vendor-hosted download.
+2. Let Setup reuse a verified Grok Bot 0.24.0 installation, or explicitly authorize the separate vendor-hosted download.
 3. Launch Open Bot and choose a provider. Authentication opens only reviewed official pages; Open Bot never asks for the provider password.
 4. Create a coworker, choose its model, and give it a real job.
 
@@ -102,7 +103,7 @@ Experimental vendor mode uses one persistent account box shared by every coworke
 When dependency download is authorized, Setup fetches the exact pinned file from `downloads.cursor.com` and verifies its size, version, Authenticode identity, and SHA-256:
 
 ```text
-464079A15EF5FA8B61CCEA8FFFCC78F63CFCF6DF65FB0AD5E725D8B95F7E437E
+CA83A45EE489371D18D919B17FA49C547F9E9229B8CB0A2406B8E708D59DFF7D
 ```
 
 Silent bootstrap requires `/BOOTSTRAPGROKBOT=1`. The separate Grok Bot installation remains installed if Open Bot Setup is canceled, fails, or Open Bot is later removed. Review the vendor's terms of service before opting in.
@@ -132,4 +133,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
 Canonical builds require a clean worktree, the exact supported vendor tree, reviewed dependency pins, and passing release audits. Development installers are marked **DO NOT PUBLISH** and cannot be promoted into release artifacts.
 
-Open Bot supports Windows 10/11 x64 and pins Grok Bot 0.18.0 by exact source hash. Upstream drift fails closed. Open Bot source is available under the [MIT License](LICENSE); third-party and compatibility notices are listed in [NOTICE.md](NOTICE.md).
+Open Bot supports Windows 10/11 x64 and pins Grok Bot 0.24.0 by exact source hash. Upstream drift fails closed. Open Bot source is available under the [MIT License](LICENSE); third-party and compatibility notices are listed in [NOTICE.md](NOTICE.md).

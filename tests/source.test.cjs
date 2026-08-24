@@ -216,8 +216,8 @@ test("the derived app disables vendor network, telemetry, experiments, and label
   assert.match(patcher, /PrivacyMode\.NO_TRAINING/);
   assert.match(patcher, /host followup labeling isolation/);
   assert.match(patcher, /host post-turn labeling isolation/);
-  assert.match(patcher, /host experiment refresh isolation/);
-  assert.match(patcher, /desktop experiment refresh isolation/);
+  assert.match(patcher, /patchHostInferenceIsolationSource/);
+  assert.match(patcher, /patchHostExtensionIsolationSource/);
   assert.match(patcher, /Renderer Sentry is disabled/);
   assert.match(patcher, /codebase telemetry isolation/);
   assert.match(patcher, /managed vendor setup isolation/);
@@ -230,7 +230,7 @@ test("patcher supports one exact vendor archive and contains no personal fallbac
   );
   assert.match(
     patcher,
-    /38e85c0e5042c0257db7925e1e55709d6d155d90d92fe26ad654127d509766e0/,
+    /a4069303cddd59174b3c1b5491f5715f0423dc7b94832d75e71a4f9c4c3f9a1a/,
   );
   assert.doesNotMatch(patcher, /[A-Za-z]:\\Users\\/);
   assert.match(patcher, /GROK_BOT_CLIPROXY_BRIDGE is required/);
@@ -319,13 +319,16 @@ test("release inputs are explicit, third-party bits are pinned, and uninstall of
   assert.match(builder, /Release builds require a clean Git worktree/);
   assert.match(builder, /DEVELOPMENT TEST BUILD/);
   assert.match(builder, /Remove-Item -LiteralPath \$staleOutput -Force/);
-  assert.match(manifest, /#define AppCanonicalVersion "0\.1\.10"/);
+  assert.match(manifest, /#define AppCanonicalVersion "0\.1\.11"/);
   assert.match(
     manifest,
     /#define DevelopmentBuild GetEnv\("CODEX_BOT_INSTALLER_DEVELOPMENT"\)/,
   );
   assert.match(manifest, /#define AppName "Open Bot DEVELOPMENT TEST BUILD"/);
-  assert.match(manifest, /#define AppVersion "0\.1\.10 DEVELOPMENT TEST BUILD"/);
+  assert.match(
+    manifest,
+    /#define AppVersion "0\.1\.11 DEVELOPMENT TEST BUILD"/,
+  );
   assert.match(
     manifest,
     /#define AppVersionInfoDescription "Open Bot DEVELOPMENT TEST installer - DO NOT PUBLISH"/,
@@ -336,7 +339,7 @@ test("release inputs are explicit, third-party bits are pinned, and uninstall of
   );
   assert.match(
     manifest,
-    /#define AppOutputBaseFilename "OpenBot-Setup-0\.1\.10"/,
+    /#define AppOutputBaseFilename "OpenBot-Setup-0\.1\.11"/,
   );
   assert.match(manifest, /OutputBaseFilename=\{#AppOutputBaseFilename\}/);
   assert.match(
@@ -366,7 +369,7 @@ test("production PowerShell launches use the absolute system executable", () => 
       manifest.match(/\{sys\}\\WindowsPowerShell\\v1\.0\\powershell\.exe/gi) ||
       []
     ).length,
-    4,
+    7,
   );
   assert.equal((manifest.match(/\{sys\}\\wscript\.exe/gi) || []).length, 3);
 
@@ -563,6 +566,7 @@ test("the first-run provider gate blocks the workspace and offers every reviewed
   assert.match(ui, /data-login-kind/);
   assert.match(ui, /data-codex-vertex-form/);
   assert.match(ui, /data-codex-local-form/);
+  assert.match(ui, /data-codex-openrouter-form/);
   assert.match(ui, /action: "local-connect"/);
   assert.match(ui, /Use OpenAI API key/);
   assert.match(ui, /child\.inert = true/);
@@ -574,6 +578,26 @@ test("the first-run provider gate blocks the workspace and offers every reviewed
   assert.match(ui, /onboarding\?\.remove\(\)/);
   assert.match(ui, /Manage AI provider/);
   assert.doesNotMatch(ui, /\u00c2|\u00c3|\u00e2[\u0080-\u00bf]|\uFFFD/);
+});
+
+test("OpenRouter and Ox Alpha are wired through connection, bridge, renderer, and installer", () => {
+  const ui = read("src/renderer/codex-ui.js");
+  const bridge = read("src/browser-seat-bridge.cjs");
+  const connection = read("src/codex-connection.cjs");
+  const patcher = read("scripts/patch-app.cjs");
+  const installer = read("installer/CodexBot.iss");
+
+  assert.match(ui, /openrouter: "__OPEN_BOT_ICON_OPENROUTER__"/);
+  assert.match(ui, /data-codex-openrouter-form/);
+  assert.match(ui, /action: "openrouter-connect"/);
+  assert.match(bridge, /openrouter-connect/);
+  assert.match(connection, /OPENROUTER_BASE_URL/);
+  assert.match(connection, /id: "stealth\/ox-alpha"/);
+  assert.match(connection, /validateOpenRouterApiKey/);
+  assert.match(connection, /verifyOpenRouterApiKey/);
+  assert.match(connection, /configureOpenRouterProvider/);
+  assert.match(patcher, /__OPEN_BOT_ICON_OPENROUTER__/);
+  assert.match(installer, /provider-icons\\openrouter\.png/);
 });
 
 test("local model support is documented as loopback-only and capability-dependent", () => {

@@ -45,6 +45,7 @@ const PROVIDER_ICON_DATA = Object.freeze({
   kimi: "__OPEN_BOT_ICON_KIMI__",
   xai: "__OPEN_BOT_ICON_XAI__",
   vertex: "__OPEN_BOT_ICON_VERTEX__",
+  openrouter: "__OPEN_BOT_ICON_OPENROUTER__",
 });
 const agentStatusCache = new Map();
 const pendingAgentStatusLoads = new Map();
@@ -271,6 +272,12 @@ function providerLogo(providerId) {
   if (providerId === "local")
     return `<svg ${common}><rect x="2" y="2" width="36" height="36" rx="11" fill="#2f7d68"/><rect x="9" y="10" width="22" height="15" rx="3" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M14 30h12M20 25v5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="14" cy="17.5" r="1.5" fill="#fff"/><path d="M19 17.5h7" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>`;
   return `<svg ${common}><rect x="2" y="2" width="36" height="36" rx="11" fill="#7357ff"/><path d="m20 8 10.5 12L20 32 9.5 20 20 8Zm0 6.4L15.1 20l4.9 5.6 4.9-5.6-4.9-5.6Z" fill="#fff"/></svg>`;
+}
+
+function providerStateIcon(connected) {
+  return connected
+    ? '<svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 10.2 3.1 3.1L15 6.7"/></svg>'
+    : '<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5.5 10h9M11 6.5l3.5 3.5-3.5 3.5"/></svg>';
 }
 
 function formatNumber(value) {
@@ -583,24 +590,23 @@ function officialComputerHtml(status) {
       <div class="codex-card-heading">
         <div>
           <h3 id="codex-computer-mode-title">Computer mode</h3>
-          <p>Private browser is the default. Official mode is one shared vendor-managed cloud computer for all employees.</p>
+          <p>Choose the computer employees use.</p>
         </div>
         <span class="codex-route-badge${routeBadgeClass}">${routeBadge}</span>
       </div>
       <button class="codex-computer-option${privateSelected ? " is-selected" : ""}" type="button" aria-pressed="${privateSelected ? "true" : "false"}" data-codex-computer-private${active && !officialComputerOperationInFlight ? "" : " disabled"}>
         <span class="codex-computer-radio" aria-hidden="true"><span></span></span>
-        <span><strong>Private browser</strong><small>Up to three independent persistent browser profiles. Codex plans and acts locally.</small></span>
+        <span><strong>Private browser</strong><small>Private, persistent browser profiles.</small></span>
       </button>
       <div class="codex-official-computer${active ? " is-active" : providerUnavailable ? " is-unavailable" : ""}" aria-labelledby="codex-official-computer-title">
         <div class="codex-official-heading">
           <span><strong id="codex-official-computer-title">Official vendor cloud computer</strong><small>One shared primary screen for every employee &middot; experimental</small></span>
           <span class="codex-official-state" data-state="${escapeHtml(computer.state)}">${escapeHtml(stateLabel)}</span>
         </div>
-        <div class="codex-computer-disclosure" id="codex-official-warning" role="note">
-          <strong>This is not a free or Codex-only computer.</strong>
-          <span>It connects to a vendor-managed VM and may use included or on-demand vendor credits. Authentication, provisioning, and remote-display traffic go to vendor infrastructure.</span>
-          <span>Codex remains this app's chat and planning model, and this client sends only screen/input primitives. The vendor VM still contains its own inference, telemetry, transcript, and automation services, so zero vendor-model activity, zero telemetry, and zero charges cannot be guaranteed.</span>
-        </div>
+        <details class="codex-computer-disclosure" id="codex-official-warning">
+          <summary>Vendor computer details</summary>
+          <div><strong>This is not a free or Codex-only computer.</strong><span>It connects to a vendor-managed VM and may use included or on-demand vendor credits. Authentication, provisioning, and remote-display traffic go to vendor infrastructure.</span><span>Codex remains this app's chat and planning model, and this client sends only screen/input primitives. The vendor VM still contains its own inference, telemetry, transcript, and automation services, so zero vendor-model activity, zero telemetry, and zero charges cannot be guaranteed.</span></div>
+        </details>
         ${computer.lastError ? `<p class="codex-official-error" role="alert">${escapeHtml(computer.lastError)}</p>` : ""}
         ${computer.retrying ? `<p class="codex-settings-notice" data-tone="info" role="status">Automatic retries are throttled to protect your account${computer.retryStage ? ` while recovering the ${escapeHtml(computer.retryStage)}` : ""}.</p>` : ""}
         ${!computer.connected && !providerUnavailable ? '<p class="codex-official-login-domain">Sign in at <strong>cursor.com</strong> with the Cursor account that has cloud-computer access. No separate Grok Bot installation or saved Grok Bot sign-in is required.</p>' : ""}
@@ -631,7 +637,7 @@ function vendorComputerPermissionsHtml(status) {
       <div class="codex-card-heading">
         <div>
           <h2 id="codex-permissions-title">Computer permissions</h2>
-          <p>Choose separately for the Private browser and the vendor cloud computer.</p>
+          <p>Set approval behavior for each computer.</p>
         </div>
         <span class="codex-route-badge">Provider-specific</span>
       </div>
@@ -640,18 +646,18 @@ function vendorComputerPermissionsHtml(status) {
           <div><strong>Private browser</strong><small>Each employee's isolated local browser</small></div>
           <span class="codex-route-badge${privateEnabled ? " is-active" : ""}">${privateEnabled ? "Always allow" : "Ask each time"}</span>
         </div>
-        <div class="codex-permission-warning" id="codex-private-permission-warning" role="note">
-          <strong>Always allow lets employees control their Private browsers without asking for every action.</strong>
-          <span>Clicks, typing, key presses, form submissions, and navigation will run without an approval card. Take control, session changes, deadlines, and browser safety limits still stop work when needed.</span>
-        </div>
+        <details class="codex-permission-warning" id="codex-private-permission-warning">
+          <summary>What Always allow does</summary>
+          <div><strong>Employees can control their Private browsers without asking for every action.</strong><span>Clicks, typing, key presses, form submissions, and navigation run without an approval card. Take control, session changes, deadlines, and browser safety limits still stop work when needed.</span></div>
+        </details>
         ${
           privateEnabled
             ? ""
-            : `<label class="codex-computer-ack"><input type="checkbox" data-codex-private-permission-ack aria-describedby="codex-private-permission-warning"${!privateComputer.available || privateBusy ? " disabled" : ""} /><span>I understand that employees can act in their Private browsers without asking each time.</span></label>`
+            : `<label class="codex-computer-ack"><input type="checkbox" data-codex-private-permission-ack aria-describedby="codex-private-permission-warning"${!privateComputer.available || privateBusy ? " disabled" : ""} /><span>Allow Private browser actions without asking</span></label>`
         }
         <button class="codex-switch-row" type="button" role="switch" aria-checked="${privateEnabled ? "true" : "false"}" aria-describedby="codex-private-permission-warning" data-codex-private-always-allow${privateDisabled ? " disabled" : ""}>
           <span class="codex-switch-icon" aria-hidden="true">${boltIcon({ size: 15 })}</span>
-          <span><strong>Always allow Private browser actions</strong><small>${privateEnabled ? "On. Private browser actions run without approval cards; turn this off to ask in chat again." : "Off. Non-automatic Private browser actions ask in the chat."}</small></span>
+          <span><strong>Always allow</strong><small>${privateEnabled ? "Actions run without approval cards." : "Ask in chat before actions."}</small></span>
           <span class="codex-switch-track" aria-hidden="true"><span></span></span>
         </button>
         ${!privateComputer.available ? '<p class="codex-official-error" role="alert">The Private browser service is unavailable, so this permission cannot be changed.</p>' : ""}
@@ -662,19 +668,18 @@ function vendorComputerPermissionsHtml(status) {
           <div><strong>Vendor cloud computer</strong><small>One shared remote computer for every employee</small></div>
           <span class="codex-route-badge${vendorEnabled ? " is-vendor" : ""}">${vendorEnabled ? "Always allow" : "Ask each time"}</span>
         </div>
-        <div class="codex-permission-warning" id="codex-vendor-permission-warning" role="note">
-          <strong>Always allow gives employees broad control of the shared vendor computer.</strong>
-          <span>They may click, drag, type, press keys, submit forms, and navigate without showing an approval card for each action. This never changes the Private browser permission above.</span>
-          <span>Take control, session and screen-generation changes, action deadlines, and safety stops still interrupt work. This choice is protected for this Windows user with Windows DPAPI.</span>
-        </div>
+        <details class="codex-permission-warning" id="codex-vendor-permission-warning">
+          <summary>What Always allow does</summary>
+          <div><strong>Employees get broad control of the shared vendor computer.</strong><span>Clicks, typing, submissions, and navigation run without individual approval cards. Take control, session and screen-generation changes, deadlines, and safety stops still interrupt work. This never changes the Private browser permission above.</span><span>This choice is protected for this Windows user with Windows DPAPI.</span>${vendorEnabled ? `<span>${escapeHtml(vendorEnabledDescription)}</span>` : ""}</div>
+        </details>
         ${
           vendorEnabled
             ? ""
-            : `<label class="codex-computer-ack"><input type="checkbox" data-codex-vendor-permission-ack aria-describedby="codex-vendor-permission-warning"${vendorLocked || vendorBusy ? " disabled" : ""} /><span>I understand that employees can act on the shared vendor computer without asking each time.</span></label>`
+            : `<label class="codex-computer-ack"><input type="checkbox" data-codex-vendor-permission-ack aria-describedby="codex-vendor-permission-warning"${vendorLocked || vendorBusy ? " disabled" : ""} /><span>Allow vendor computer actions without asking</span></label>`
         }
         <button class="codex-switch-row" type="button" role="switch" aria-checked="${vendorEnabled ? "true" : "false"}" aria-describedby="codex-vendor-permission-warning" data-codex-vendor-always-allow${vendorDisabled ? " disabled" : ""}>
           <span class="codex-switch-icon" aria-hidden="true">${boltIcon({ size: 15 })}</span>
-          <span><strong>Always allow vendor computer actions</strong><small>${vendorEnabled ? vendorEnabledDescription : "Off. Non-automatic vendor actions ask in the chat."}</small></span>
+          <span><strong>Always allow</strong><small>${vendorEnabled ? "Actions run without approval cards." : "Ask in chat before actions."}</small></span>
           <span class="codex-switch-track" aria-hidden="true"><span></span></span>
         </button>
         ${vendorLocked ? `<p class="codex-official-error" role="alert">${unavailable ? (vendorEnabled ? "The official provider helper is unavailable. Always allow remains stored and cannot be changed until the helper returns." : "The official provider helper is unavailable, so Always allow cannot be enabled.") : "Connect the official vendor account before enabling this permission."}</p>` : !computer.connected && vendorEnabled ? '<p class="codex-official-error" role="alert">The vendor computer is disconnected, but Always allow is still stored locally. Turn it off here or reconnect the account.</p>' : ""}
@@ -695,24 +700,20 @@ function defaultInferenceHtml(status) {
   return `
     <section class="codex-card codex-default-inference" aria-labelledby="codex-default-inference-title">
       <div class="codex-card-heading">
-        <div>
-          <h3 id="codex-default-inference-title">Default response</h3>
-          <p>Used by every employee unless that chat has its own override.</p>
-        </div>
-        <span class="codex-route-badge">${escapeHtml(modelMeta(defaults.model, state).label)}</span>
+        <div><h3 id="codex-default-inference-title">Default response</h3></div>
       </div>
       <div class="codex-setting-grid">
-        <label>Model<select data-codex-default-model>${modelOptions}</select></label>
+        <label class="codex-setting-row"><span><strong>Model</strong><small>New chats</small></span><select data-codex-default-model>${modelOptions}</select></label>
       </div>
       ${reasoningSliderHtml(state.reasoningEfforts, defaults.reasoningEffort, { attribute: "data-codex-default-reasoning", id: "codex-default-reasoning" })}
       <div class="codex-mode-picker" role="radiogroup" aria-label="Default response mode">
-        <button type="button" role="radio" aria-checked="${defaults.responseMode === "chat"}" data-codex-default-mode="chat"><strong>Chat</strong><small>Fast, conversational answers.</small></button>
-        <button type="button" role="radio" aria-checked="${defaults.responseMode === "search"}" data-codex-default-mode="search"><strong>Search</strong><small>Quick web lookup with links.</small></button>
-        <button type="button" role="radio" aria-checked="${defaults.responseMode === "research"}" data-codex-default-mode="research"><strong>Research</strong><small>Browse, verify, and cite sources.</small></button>
+        <button type="button" role="radio" aria-checked="${defaults.responseMode === "chat"}" data-codex-default-mode="chat"><strong>Chat</strong></button>
+        <button type="button" role="radio" aria-checked="${defaults.responseMode === "search"}" data-codex-default-mode="search"><strong>Search</strong></button>
+        <button type="button" role="radio" aria-checked="${defaults.responseMode === "research"}" data-codex-default-mode="research"><strong>Research</strong></button>
       </div>
       <button class="codex-switch-row" type="button" role="switch" aria-checked="${defaults.fastMode && state.fastCapability?.supported !== false ? "true" : "false"}" data-codex-default-fast${state.fastCapability?.supported === false ? " disabled" : ""}>
         <span class="codex-switch-icon">${boltIcon({ size: 15 })}</span>
-        <span><strong>Fast mode</strong><small>${state.fastCapability?.supported === false ? "This provider does not expose Fast mode through CLIProxyAPI." : "Prioritizes lower latency. Direct API keys use premium per-token pricing; Codex OAuth can consume allowance faster."}</small></span>
+        <span><strong>Fast mode</strong><small>${state.fastCapability?.supported === false ? "Unavailable for this provider." : "Lower latency; may use allowance faster or premium per-token pricing."}</small></span>
         <span class="codex-switch-track"><span></span></span>
       </button>
       <p class="codex-settings-notice" data-codex-settings-notice aria-live="polite"></p>
@@ -731,16 +732,10 @@ function alwaysOnHtml(status) {
       <div class="codex-card-heading">
         <div>
           <h3 id="codex-always-on-title">Always On</h3>
-          <p>Keeps routines and employees available after the window closes.</p>
         </div>
         <span class="codex-route-badge${active ? "" : " is-unavailable"}">${active ? "Worker active" : "Worker unavailable"}</span>
       </div>
-      <ul>
-        <li>Missed schedules recover from the last ${escapeHtml(alwaysOn.catchupHours || 24)} hours without replay storms.</li>
-        <li>Duplicate scans and duplicate in-flight runs are blocked.</li>
-        <li>Windows retries the worker up to ${escapeHtml(alwaysOn.restartAttempts || 10)} times after a crash.</li>
-      </ul>
-      <p class="codex-settings-notice" data-tone="${active ? "info" : "error"}">${active ? "Routines continue locally while this Windows account is signed in." : "Restart Open Bot to restore the local routine worker."}</p>
+      ${active ? "" : '<p class="codex-settings-notice" data-tone="error">Restart Open Bot to restore routines.</p>'}
     </section>`;
 }
 
@@ -1224,11 +1219,13 @@ function onboardingProviderStepHtml(status) {
               ? "Import key"
               : provider.loginKind === "local"
                 ? "Configure server"
-                : "Sign in";
+                : provider.loginKind === "api-key"
+                  ? "Add API key"
+                  : "Sign in";
       return `<button class="codex-provider-tile${active ? " is-active" : ""}" type="button" data-codex-onboarding-provider="${escapeHtml(provider.id)}" aria-pressed="${active ? "true" : "false"}"${pending ? " disabled" : ""}>
         <span class="codex-provider-logo">${providerLogo(provider.id)}</span>
         <span class="codex-provider-tile-copy"><strong>${escapeHtml(provider.label)}</strong><small>${escapeHtml(state)}</small></span>
-        <span class="codex-provider-state" aria-hidden="true">${active || provider.signedIn ? "✓" : "→"}</span>
+        <span class="codex-provider-state">${providerStateIcon(active || provider.signedIn)}</span>
       </button>`;
     })
     .join("");
@@ -1258,6 +1255,11 @@ function onboardingProviderStepHtml(status) {
       <input id="codex-onboarding-local-key" data-codex-local-key type="password" autocomplete="off" spellcheck="false" maxlength="4096" aria-describedby="codex-onboarding-local-help" />
       <button type="submit">Connect & discover models</button>
       <small id="codex-onboarding-local-help">Only a literal 127.0.0.1 address is accepted. Your server and selected model must support OpenAI-compatible streaming and tool calling.</small>
+    </form>
+    <form class="codex-openrouter-form" data-codex-openrouter-form${selected?.id === "openrouter" ? "" : " hidden"}>
+      <label for="codex-onboarding-openrouter-key">OpenRouter API key</label>
+      <div><input id="codex-onboarding-openrouter-key" type="password" autocomplete="off" spellcheck="false" maxlength="4096" aria-describedby="codex-onboarding-openrouter-help" placeholder="sk-or-v1-..." required /><button type="submit">Verify & use Ox Alpha</button></div>
+      <small id="codex-onboarding-openrouter-help">Create a key at openrouter.ai/keys. Open Bot verifies it directly, then protects it for this Windows user.</small>
     </form>
     <form class="codex-key-form" data-codex-key-form hidden>
       <label for="codex-onboarding-api-key">OpenAI API key</label>
@@ -1370,6 +1372,8 @@ function connectionPanelHtml(status, { firstRun = false } = {}) {
         ];
   const usage = status.usage || {};
   const apiKeyActive = connection.mode === "api-key";
+  const openRouterActive = connection.mode === "openrouter";
+  const protectedKeyActive = apiKeyActive || openRouterActive;
   const localActive = connection.mode === "local";
   const connectedProviderId =
     connection.provider === "openai-api-key"
@@ -1402,10 +1406,12 @@ function connectionPanelHtml(status, { firstRun = false } = {}) {
     : null;
   const accountName = apiKeyActive
     ? "OpenAI API key connected"
-    : account.signedIn
-      ? account.name
-      : "Not connected";
-  const accountDetail = apiKeyActive
+    : openRouterActive
+      ? "OpenRouter API key connected"
+      : account.signedIn
+        ? account.name
+        : "Not connected";
+  const accountDetail = protectedKeyActive
     ? "Stored securely for this Windows user"
     : localActive
       ? connectedProvider.baseUrl || "Loopback model endpoint"
@@ -1415,12 +1421,14 @@ function connectionPanelHtml(status, { firstRun = false } = {}) {
   const connectionDetail =
     apiKeyActive && !account.signedIn
       ? "Direct OpenAI API"
-      : plan || connectedProvider.label;
+      : openRouterActive
+        ? "Direct OpenRouter API"
+        : plan || connectedProvider.label;
   const avatar =
-    !apiKeyActive && account.avatarUrl
+    !protectedKeyActive && account.avatarUrl
       ? `<img class="codex-avatar" src="${escapeHtml(account.avatarUrl)}" alt="" />`
-      : `<span class="codex-avatar codex-initials">${escapeHtml(apiKeyActive ? "OA" : initials(account.name))}</span>`;
-  const activeOAuth = !apiKeyActive && !localActive;
+      : `<span class="codex-avatar codex-initials">${escapeHtml(apiKeyActive ? "OA" : openRouterActive ? "OR" : initials(account.name))}</span>`;
+  const activeOAuth = !protectedKeyActive && !localActive;
   const providerActionLabel = selectedProvider.signedIn
     ? activeOAuth
       ? connectedProvider.id === selectedProvider.id
@@ -1446,17 +1454,20 @@ function connectionPanelHtml(status, { firstRun = false } = {}) {
         <div class="codex-account-copy">
           <strong>${escapeHtml(accountName)}</strong>
           <span>${escapeHtml(accountDetail)}</span>
-          <span>${escapeHtml(connectionDetail)} &middot; ${escapeHtml(connection.route)}</span>
+          <span>${escapeHtml(connectionDetail)}</span>
         </div>
       </div>
       ${currentAvailability}
       <div class="codex-provider-picker">
         <label for="codex-provider-select">AI provider</label>
-        <select id="codex-provider-select" data-codex-provider>${providerOptions}</select>
+        <div class="codex-provider-select-shell">
+          <span class="codex-provider-inline-logo" data-codex-provider-inline-logo>${providerLogo(selectedProvider.id)}</span>
+          <select id="codex-provider-select" data-codex-provider>${providerOptions}</select>
+        </div>
         <p data-codex-provider-description>${escapeHtml(selectedProvider.description)}</p>
       </div>
       <div class="codex-actions">
-        <button type="button" data-codex-provider-connect${["service-account", "local"].includes(selectedProvider.loginKind) ? " hidden" : ""}>${escapeHtml(providerActionLabel)}</button>
+        <button type="button" data-codex-provider-connect${["service-account", "local", "api-key"].includes(selectedProvider.loginKind) ? " hidden" : ""}>${escapeHtml(providerActionLabel)}</button>
         <button type="button" data-codex-key-toggle>Use OpenAI API key</button>
       </div>
       <form class="codex-vertex-form" data-codex-vertex-form${selectedProvider.loginKind === "service-account" ? "" : " hidden"}>
@@ -1473,6 +1484,11 @@ function connectionPanelHtml(status, { firstRun = false } = {}) {
         <button type="submit">Connect & discover models</button>
         <small id="codex-local-help">Works with Ollama, LM Studio, vLLM, and other OpenAI-compatible servers on this PC. Only literal 127.0.0.1 endpoints are allowed; tool calling and streaming are required for employee workflows.</small>
       </form>
+      <form class="codex-openrouter-form" data-codex-openrouter-form${selectedProvider.id === "openrouter" ? "" : " hidden"}>
+        <label for="codex-openrouter-key">OpenRouter API key</label>
+        <div><input id="codex-openrouter-key" type="password" autocomplete="off" spellcheck="false" maxlength="4096" aria-describedby="codex-openrouter-help" placeholder="sk-or-v1-..." required /><button type="submit">Verify & use Ox Alpha</button></div>
+        <small id="codex-openrouter-help">Create a key at openrouter.ai/keys. It is verified directly, protected for this Windows user, and never written to logs.</small>
+      </form>
       <form class="codex-key-form" data-codex-key-form hidden>
         <label for="codex-api-key">OpenAI API key</label>
         <div><input id="codex-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-..." required /><button type="submit">Verify & use</button></div>
@@ -1485,18 +1501,16 @@ function connectionPanelHtml(status, { firstRun = false } = {}) {
       firstRun
         ? ""
         : `
-    <section class="codex-card" aria-label="Open Bot usage">
-      <h3>Local bridge usage</h3>
+    <details class="codex-settings-disclosure">
+      <summary><span><strong>Usage details</strong><small>${formatNumber(usage.requests)} requests</small></span></summary>
       <div class="codex-metrics">
-        <div><strong>${formatNumber(usage.requests)}</strong><span>requests</span></div>
         <div><strong>${formatNumber(usage.totalTokens)}</strong><span>total tokens</span></div>
         <div><strong>${formatNumber(usage.promptTokens)}</strong><span>input tokens</span></div>
         <div><strong>${formatNumber(usage.completionTokens)}</strong><span>output tokens</span></div>
         <div><strong>${formatNumber(usage.toolCalls)}</strong><span>tool calls</span></div>
       </div>
-      <p>${escapeHtml(connection.model)} &middot; reasoning ${escapeHtml(connection.reasoningEffort)} &middot; last completion ${escapeHtml(formatDate(usage.lastCompletedAt))}</p>
-      <small>These are measured local bridge totals, not a provider quota. Remaining subscription or account allowance may not be available through the selected route.</small>
-    </section>
+      <small>${escapeHtml(connection.model)} &middot; ${escapeHtml(connection.reasoningEffort)} reasoning &middot; ${escapeHtml(connection.route)} &middot; ${escapeHtml(formatDate(usage.lastCompletedAt))}</small>
+    </details>
     ${defaultInferenceHtml(status)}`
     }`;
 }
@@ -1730,14 +1744,18 @@ function syncProviderControls(panel) {
   const activeOAuth = lastStatus?.connection?.mode !== "api-key";
   const description = panel.querySelector("[data-codex-provider-description]");
   if (description) description.textContent = provider.description;
+  const inlineLogo = panel.querySelector("[data-codex-provider-inline-logo]");
+  if (inlineLogo) inlineLogo.innerHTML = providerLogo(provider.id);
   const connect = panel.querySelector("[data-codex-provider-connect]");
   const vertexForm = panel.querySelector("[data-codex-vertex-form]");
   const localForm = panel.querySelector("[data-codex-local-form]");
   const vertex = provider.loginKind === "service-account";
   const local = provider.loginKind === "local";
+  const openRouter =
+    provider.loginKind === "api-key" && provider.id === "openrouter";
   const pending = pendingOAuthDevice?.provider === provider.id;
   if (connect) {
-    connect.hidden = vertex || local;
+    connect.hidden = vertex || local || openRouter;
     connect.disabled = pending;
     connect.textContent = pending
       ? `Waiting for ${provider.label}`
@@ -1748,6 +1766,8 @@ function syncProviderControls(panel) {
         : `Connect ${provider.label}`;
   }
   if (vertexForm) vertexForm.hidden = !vertex;
+  const openRouterForm = panel.querySelector("[data-codex-openrouter-form]");
+  if (openRouterForm) openRouterForm.hidden = !openRouter;
   if (localForm) {
     localForm.hidden = !local;
     const endpoint = localForm.querySelector("[data-codex-local-url]");
@@ -1800,10 +1820,14 @@ function wireConnectionPanel(panel) {
         });
       providerConnectionNotice = { message: "", tone: "info" };
       const provider = syncProviderControls(panel);
-      if (!["service-account", "local"].includes(provider?.loginKind))
+      if (
+        !["service-account", "local", "api-key"].includes(provider?.loginKind)
+      )
         panel.querySelector("[data-codex-provider-connect]")?.click();
       else if (provider?.loginKind === "local")
         panel.querySelector("[data-codex-local-url]")?.focus();
+      else if (provider?.id === "openrouter")
+        panel.querySelector("[data-codex-openrouter-form] input")?.focus();
       else panel.querySelector("[data-codex-vertex-form] input")?.focus();
     });
   }
@@ -2209,6 +2233,47 @@ function wireConnectionPanel(panel) {
         notice.dataset.tone = "error";
       } finally {
         submit.disabled = false;
+      }
+    });
+  panel
+    .querySelector("[data-codex-openrouter-form]")
+    ?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = event.currentTarget.querySelector("input");
+      const submit = event.currentTarget.querySelector("button[type='submit']");
+      const notice = panel.querySelector("[data-codex-notice]");
+      submit.disabled = true;
+      notice.textContent = "Verifying directly with OpenRouter...";
+      notice.dataset.tone = "info";
+      try {
+        const result = await request("/api/codex/auth", {
+          action: "openrouter-connect",
+          apiKey: input.value,
+        });
+        input.value = "";
+        selectedProviderId = "openrouter";
+        if (pendingOAuthDevice)
+          await cancelPendingProviderLogin(panel, {
+            message:
+              "Provider sign-in cancelled; using the verified OpenRouter key.",
+          });
+        if (result.status) {
+          acceptAuthoritativeStatus(result.status);
+          providerConnectionNotice = {
+            message: "OpenRouter key verified. New requests will use Ox Alpha.",
+            tone: "info",
+          };
+          applyUi();
+        } else {
+          notice.textContent =
+            "OpenRouter key verified. New requests will use Ox Alpha.";
+          await loadStatus();
+        }
+      } catch (error) {
+        notice.textContent = error.message;
+        notice.dataset.tone = "error";
+      } finally {
+        if (submit.isConnected) submit.disabled = false;
       }
     });
   panel
@@ -3171,6 +3236,7 @@ function syncOfficialApprovalPolling() {
 }
 
 function applyUi() {
+  syncOpenBotColorScheme();
   replaceVisibleBranding();
   hideUnavailableSurfaces();
   installCodexOnboarding(lastStatus);
@@ -3181,6 +3247,44 @@ function applyUi() {
     syncOfficialApprovalPolling();
     syncGroupTaskPolling();
   }
+}
+
+function syncOpenBotColorScheme() {
+  const raw = getComputedStyle(document.documentElement)
+    .getPropertyValue("--sand-bg-base")
+    .trim();
+  let channels = null;
+  const hex = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (hex) {
+    const value =
+      hex[1].length === 3
+        ? hex[1]
+            .split("")
+            .map((channel) => channel + channel)
+            .join("")
+        : hex[1];
+    channels = [0, 2, 4].map((offset) =>
+      Number.parseInt(value.slice(offset, offset + 2), 16),
+    );
+  } else {
+    const numericChannels = raw.match(/\d+(?:\.\d+)?/g);
+    if (numericChannels?.length >= 3)
+      channels = numericChannels.slice(0, 3).map(Number);
+  }
+  if (!channels) {
+    const backdrop =
+      getComputedStyle(document.body).backgroundColor ||
+      getComputedStyle(document.documentElement).backgroundColor;
+    const numericChannels = backdrop.match(/\d+(?:\.\d+)?/g);
+    if (numericChannels?.length >= 3)
+      channels = numericChannels.slice(0, 3).map(Number);
+  }
+  const luminance = channels
+    ? channels[0] * 0.299 + channels[1] * 0.587 + channels[2] * 0.114
+    : 0;
+  const scheme = luminance > 150 ? "light" : "dark";
+  if (document.documentElement.dataset.openbotColorScheme !== scheme)
+    document.documentElement.dataset.openbotColorScheme = scheme;
 }
 
 document.addEventListener(
@@ -3566,8 +3670,14 @@ globalThis.OpenBotConnectedApps = Object.freeze({ open: openConnectedApps });
 
 const style = document.createElement("style");
 style.textContent = `
-  [data-codex-local] { display:grid; gap:16px; margin-bottom:16px; color:var(--sand-text-primary,#eee); }
-  .codex-card { border:1px solid rgba(127,127,127,.28); background:rgba(127,127,127,.06); border-radius:12px; padding:16px; display:grid; gap:12px; }
+  [data-codex-local] { --openbot-surface:var(--sand-bg-elevated,#1d1d1d); --openbot-border:var(--sand-border-default,rgba(127,127,127,.28)); display:grid; gap:0; margin-bottom:16px; color:var(--sand-text-primary,#eee); color-scheme:dark; }
+  html[data-openbot-color-scheme="light"] [data-codex-local] { --openbot-surface:var(--sand-bg-elevated,#fff); --openbot-border:var(--sand-border-default,rgba(20,20,20,.16)); color:var(--sand-text-primary,#171717); color-scheme:light; }
+  [data-codex-local] ::selection,.openbot-apps-shell ::selection { color:#111; background:#b9d7ff; }
+  [data-codex-local],.openbot-apps-shell { scrollbar-color:#5f5f5f transparent; scrollbar-width:thin; }
+  [data-codex-local] ::-webkit-scrollbar,.openbot-apps-shell ::-webkit-scrollbar { width:10px; height:10px; }
+  [data-codex-local] ::-webkit-scrollbar-thumb,.openbot-apps-shell ::-webkit-scrollbar-thumb { border:3px solid transparent; border-radius:999px; background:#5f5f5f; background-clip:padding-box; }
+  .codex-card { border:0; border-bottom:1px solid var(--openbot-border); background:transparent; border-radius:0; padding:14px 4px; display:grid; gap:10px; }
+  .codex-card:first-child { padding-top:4px; }
   .codex-card h2,.codex-card h3,.codex-card p { margin:0; }
   .codex-card-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
   .codex-card-heading>div { display:grid; gap:4px; }
@@ -3576,25 +3686,34 @@ style.textContent = `
   .codex-card small,.codex-account-copy span { color:var(--sand-text-tertiary,#aaa); line-height:1.45; }
   .codex-account-row { display:flex; align-items:center; gap:12px; }
   .codex-avatar { width:42px; height:42px; border-radius:50%; object-fit:cover; flex:none; }
-  .codex-initials { display:grid; place-items:center; background:#202020; border:1px solid rgba(255,255,255,.16); font-weight:650; }
+  .codex-initials { display:grid; place-items:center; background:var(--sand-fill-secondary-solid,var(--openbot-surface)); border:1px solid var(--openbot-border); font-weight:650; }
   .codex-account-copy { display:grid; gap:2px; min-width:0; }
-  .codex-actions,.codex-key-form>div { display:flex; flex-wrap:wrap; gap:8px; }
-  .codex-provider-picker,.codex-vertex-form,.codex-local-form { display:grid; gap:7px; }
-  .codex-provider-picker>label,.codex-vertex-form>label,.codex-local-form>label { color:var(--sand-text-secondary,#d5d5d5); font-size:12px; font-weight:600; }
-  .codex-provider-picker>select { width:100%; min-height:40px; border:1px solid rgba(127,127,127,.38); border-radius:10px; padding:0 11px; color:inherit; background:#1d1d1d; color-scheme:dark; }
+  .codex-actions,.codex-key-form>div,.codex-openrouter-form>div { display:flex; flex-wrap:wrap; gap:8px; }
+  .codex-provider-picker,.codex-vertex-form,.codex-local-form,.codex-openrouter-form { display:grid; gap:7px; }
+  .codex-provider-picker>label,.codex-vertex-form>label,.codex-local-form>label,.codex-openrouter-form>label,.codex-key-form>label { color:var(--sand-text-secondary,#d5d5d5); font-size:12px; font-weight:600; }
+  .codex-provider-select-shell { min-height:40px; display:grid; grid-template-columns:28px minmax(0,1fr); align-items:center; gap:9px; padding:3px 9px; border:1px solid var(--sand-border-strong,rgba(127,127,127,.38)); border-radius:9px; background:var(--openbot-surface); transition:border-color 140ms ease,background 140ms ease; }
+  .codex-provider-select-shell:focus-within { border-color:var(--sand-border-accent,#8db5ff); background:var(--sand-fill-elevated,var(--openbot-surface)); box-shadow:0 2px 8px var(--sand-shadow-control,rgba(0,0,0,.16)); }
+  .codex-provider-inline-logo { width:30px; height:30px; display:grid; place-items:center; overflow:hidden; border-radius:8px; }
+  .codex-provider-inline-logo img,.codex-provider-inline-logo svg { width:100%; height:100%; display:block; object-fit:contain; }
+  .codex-provider-picker select { width:100%; min-width:0; min-height:32px; border:0; outline:0; padding:0 4px 0 0; color:var(--sand-text-primary,#eee); background:transparent; color-scheme:dark; font:inherit; cursor:pointer; }
+  .codex-provider-picker select option,.codex-setting-grid select option,.codex-image-options select option { color:#f2f2f2; background:#1d1d1d; }
   .codex-provider-picker>p { color:var(--sand-text-tertiary,#aaa); font-size:12px; line-height:1.45; }
-  .codex-vertex-form,.codex-local-form { padding:11px; border:1px solid rgba(127,127,127,.28); border-radius:10px; background:rgba(127,127,127,.055); }
+  .codex-vertex-form,.codex-local-form,.codex-openrouter-form { padding:12px; border:1px solid rgba(127,127,127,.28); border-radius:11px; background:rgba(127,127,127,.055); }
   .codex-vertex-form input[type="file"] { width:100%; min-height:38px; color:var(--sand-text-secondary,#d5d5d5); font-size:12px; }
   .codex-vertex-form input[type="file"]::file-selector-button { margin-inline-end:9px; border:1px solid rgba(127,127,127,.35); border-radius:8px; padding:7px 10px; color:inherit; background:rgba(127,127,127,.14); cursor:pointer; }
-  .codex-local-form input { width:100%; min-height:38px; border:1px solid rgba(127,127,127,.35); border-radius:8px; padding:8px 10px; color:inherit; background:rgba(127,127,127,.08); }
+  .codex-local-form input,.codex-openrouter-form input { width:100%; min-width:220px; min-height:38px; flex:1; border:1px solid var(--sand-border-strong,rgba(127,127,127,.35)); border-radius:8px; padding:8px 10px; color:inherit; background:var(--sand-bg-elevated,var(--openbot-surface)); caret-color:var(--sand-text-accent,#8db5ff); }
+  .codex-openrouter-form input::placeholder { color:#a0a0a0; }
   .codex-local-form label span { color:var(--sand-text-tertiary,#9a9a9a); font-weight:400; }
-  .codex-card button { border:1px solid rgba(127,127,127,.35); border-radius:999px; color:inherit; background:rgba(127,127,127,.14); padding:7px 12px; cursor:pointer; }
-  .codex-card button:hover { background:rgba(127,127,127,.23); }
+  .codex-card button { border:1px solid var(--sand-border-default,rgba(127,127,127,.35)); border-radius:8px; color:inherit; background:var(--sand-fill-secondary,rgba(127,127,127,.14)); padding:6px 10px; cursor:pointer; }
+  .codex-card button:hover { background:var(--sand-fill-secondary-hover,rgba(127,127,127,.23)); }
   .codex-card button:disabled { opacity:.55; cursor:wait; }
-  .codex-card button:focus-visible,.codex-card input:focus-visible,.codex-card select:focus-visible,.codex-notice a:focus-visible { outline:2px solid #9dc6ff; outline-offset:2px; }
+  .codex-card button:focus-visible,.codex-card input:focus-visible,.codex-notice a:focus-visible { outline:2px solid #9dc6ff; outline-offset:2px; }
   .codex-setting-grid { display:grid; grid-template-columns:1fr; gap:10px; }
   .codex-setting-grid label { display:grid; gap:6px; color:var(--sand-text-tertiary,#aaa); font-size:12px; }
-  .codex-setting-grid select { width:100%; min-height:36px; border:1px solid rgba(127,127,127,.35); border-radius:9px; padding:0 10px; color:inherit; background:#1d1d1d; color-scheme:dark; }
+  .codex-setting-row { grid-template-columns:minmax(0,1fr) minmax(190px,42%); align-items:center; gap:14px !important; min-height:44px; }
+  .codex-setting-row>span { display:grid; gap:2px; }
+  .codex-setting-row strong { color:var(--sand-text-primary,#eee); font-size:13px; }
+  .codex-setting-grid select,.codex-image-options select { width:100%; min-height:34px; border:1px solid var(--sand-border-strong,rgba(127,127,127,.35)); border-radius:8px; padding:0 10px; color:var(--sand-text-primary,#eee); background:var(--sand-bg-elevated,#1d1d1d); color-scheme:dark; }
   .codex-reasoning-slider { display:grid; grid-template-rows:auto 28px; gap:7px; padding:10px 11px 11px; border:1px solid rgba(127,127,127,.28); border-radius:10px; background:rgba(127,127,127,.055); }
   .codex-reasoning-slider-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--sand-text-tertiary,#aaa); font-size:12px; }
   .codex-reasoning-slider-heading strong { color:var(--sand-text-primary,#f4f4f4); font-size:12px; font-weight:650; }
@@ -3605,19 +3724,26 @@ style.textContent = `
   .codex-reasoning-slider input[type="range"]:focus-visible { outline:2px solid #9dc6ff; outline-offset:4px; border-radius:999px; }
   .codex-reasoning-slider input[type="range"]:disabled { opacity:.48; cursor:not-allowed; }
   .codex-reasoning-stops { z-index:1; display:flex; align-items:center; justify-content:space-between; height:28px; margin-inline:8px; pointer-events:none; }
-  .codex-reasoning-stops>span { width:4px; height:4px; border-radius:50%; background:#7b7b7b; box-shadow:0 0 0 2px #1d1d1d; }
+  .codex-reasoning-stops>span { width:4px; height:4px; border-radius:50%; background:var(--sand-text-tertiary,#7b7b7b); box-shadow:0 0 0 2px var(--sand-bg-elevated,#1d1d1d); }
   .codex-reasoning-stops>span.is-active { background:#d9e5ff; }
   .codex-reasoning-slider.is-compact { padding:8px 9px 9px; }
   .codex-visually-hidden { position:absolute !important; width:1px !important; height:1px !important; padding:0 !important; margin:-1px !important; overflow:hidden !important; clip:rect(0,0,0,0) !important; white-space:nowrap !important; border:0 !important; }
-  .codex-switch-row { width:100%; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; text-align:left; border-radius:10px !important; padding:10px !important; }
+  .codex-switch-row { width:100%; min-height:44px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; text-align:left; border:0 !important; border-radius:0 !important; padding:7px 0 !important; background:transparent !important; }
+  .codex-switch-row:hover:not(:disabled) { background:transparent !important; }
   .codex-switch-row>span:nth-child(2) { display:grid; gap:2px; }
-  .codex-switch-icon { display:grid; place-items:center; width:28px; height:28px; border-radius:8px; color:#9cbcff; background:rgba(91,130,255,.14); }
+  .codex-switch-icon { display:none; }
   .codex-switch-track { width:34px; height:20px; padding:2px; border-radius:999px; background:rgba(127,127,127,.36); transition:background 140ms ease; }
   .codex-switch-track>span { display:block; width:16px; height:16px; border-radius:50%; background:#eee; transform:translateX(0); transition:transform 140ms cubic-bezier(.2,.8,.2,1); }
   .codex-switch-row[aria-checked="true"] .codex-switch-track { background:#6b8cff; }
   .codex-switch-row[aria-checked="true"] .codex-switch-track>span { transform:translateX(14px); }
   .codex-settings-notice { min-height:16px; color:#9dc6ff; font-size:11px; line-height:1.45; overflow-wrap:anywhere; }
   .codex-settings-notice[data-tone="error"],[data-codex-model-save-status][data-tone="error"] { color:#ff9b9b; }
+  .codex-settings-disclosure { padding:11px 4px; border-bottom:1px solid var(--openbot-border); }
+  .codex-settings-disclosure>summary { display:flex; align-items:center; min-height:38px; color:var(--sand-text-primary,#eee); cursor:pointer; }
+  .codex-settings-disclosure>summary>span { display:grid; gap:2px; }
+  .codex-settings-disclosure>summary small { color:var(--sand-text-tertiary,#aaa); font-size:11px; font-weight:400; }
+  .codex-settings-disclosure>.codex-metrics { margin-top:10px; }
+  .codex-settings-disclosure>small { display:block; margin-top:8px; color:var(--sand-text-tertiary,#aaa); }
   .codex-computer-card { gap:14px; }
   .codex-route-badge.is-vendor { max-width:24ch; border-color:rgba(235,179,87,.42); color:#f3d49b; background:rgba(125,82,21,.2); line-height:1.35; text-align:end; white-space:normal; }
   .codex-route-badge.is-unavailable { max-width:24ch; border-color:rgba(255,142,142,.42); color:#ffb3b3; background:rgba(160,34,34,.16); line-height:1.35; text-align:end; white-space:normal; }
@@ -3639,11 +3765,11 @@ style.textContent = `
   .codex-official-state[data-state="ready"] { border-color:rgba(102,201,137,.42); color:#a8e7bc; background:rgba(38,119,67,.18); }
   .codex-official-state[data-state="signing-in"],.codex-official-state[data-state="checking-access"],.codex-official-state[data-state="provisioning"],.codex-official-state[data-state="connecting-view"] { border-color:rgba(157,198,255,.4); color:#bed8ff; background:rgba(62,102,165,.18); }
   .codex-official-state[data-state="payment-required"],.codex-official-state[data-state="sign-in-error"],.codex-official-state[data-state="sign-in-blocked"],.codex-official-state[data-state="unavailable"],.codex-official-state[data-state="helper-unavailable"] { border-color:rgba(255,142,142,.42); color:#ffb3b3; background:rgba(160,34,34,.16); }
-  .codex-computer-disclosure { padding:11px 12px; border:1px solid rgba(235,179,87,.34); border-radius:9px; color:#decba9; background:rgba(125,82,21,.13); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
-  .codex-computer-disclosure strong { color:#f4ddb2; }
-  .codex-permission-warning { display:grid; gap:4px; padding:11px 12px; border:1px solid rgba(235,179,87,.4); border-radius:9px; color:#decba9; background:rgba(125,82,21,.15); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
-  .codex-permission-warning strong { color:#f4ddb2; }
-  .codex-permission-scope { display:grid; gap:10px; padding-block:14px; border-top:1px solid rgba(255,255,255,.1); }
+  .codex-computer-disclosure,.codex-permission-warning { color:var(--sand-text-secondary,#ccc); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+  .codex-computer-disclosure summary,.codex-permission-warning summary { width:max-content; color:var(--sand-text-secondary,#ccc); cursor:pointer; }
+  .codex-computer-disclosure>div,.codex-permission-warning>div { display:grid; gap:4px; margin-top:8px; padding:10px 11px; border:1px solid var(--sand-border-warning-subtle,rgba(235,179,87,.34)); border-radius:8px; color:var(--sand-text-warning,#decba9); background:var(--sand-fill-warning-subtle,rgba(125,82,21,.13)); }
+  .codex-computer-disclosure strong,.codex-permission-warning strong { color:var(--sand-text-warning,#f4ddb2); }
+  .codex-permission-scope { display:grid; gap:8px; padding-block:12px; border-top:1px solid var(--sand-border-subtle,rgba(127,127,127,.16)); }
   .codex-card-heading + .codex-permission-scope { padding-top:4px; border-top:0; }
   .codex-permission-scope-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
   .codex-permission-scope-heading>div { min-width:0; display:grid; gap:2px; }
@@ -3657,10 +3783,10 @@ style.textContent = `
   .codex-computer-ack input[aria-invalid="true"] { outline:2px solid #ff9b9b; outline-offset:2px; }
   .codex-official-error { padding:9px 10px; border:1px solid rgba(255,142,142,.42); border-radius:8px; color:#ffb3b3; background:rgba(160,34,34,.16); font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
   .codex-computer-card[aria-busy="true"] { cursor:progress; }
-  .codex-key-form { display:grid; gap:7px; }
-  .codex-key-form[hidden] { display:none; }
-  .codex-key-form input { min-width:220px; flex:1; border:1px solid rgba(127,127,127,.35); border-radius:8px; color:inherit; background:rgba(0,0,0,.18); padding:8px 10px; }
-  .codex-key-form input::placeholder { color:#929292; }
+  .codex-key-form { display:grid; gap:7px; padding:12px; border:1px solid rgba(127,127,127,.28); border-radius:11px; background:rgba(127,127,127,.055); }
+  .codex-key-form[hidden],.codex-openrouter-form[hidden] { display:none; }
+  .codex-key-form input { min-width:220px; flex:1; border:1px solid var(--sand-border-strong,rgba(127,127,127,.35)); border-radius:8px; color:inherit; background:var(--sand-bg-elevated,var(--openbot-surface)); padding:8px 10px; }
+  .codex-key-form input::placeholder { color:#a0a0a0; }
   .codex-notice { min-height:1.4em; color:#9dc6ff; }
   .codex-notice[data-tone="error"] { color:#ff8e8e; }
   .codex-notice a { color:#b9d7ff; text-underline-offset:3px; }
@@ -3681,7 +3807,7 @@ style.textContent = `
   .codex-research-mark { display:grid; place-items:center; width:16px; height:16px; border-radius:5px; background:#dbe8ff; color:#17243e; font-size:9px; font-weight:800; }
   .codex-model-pill-reasoning { color:var(--sand-text-tertiary,#999); }
   .codex-mode-picker { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:2px 0; }
-  .codex-mode-picker>button { min-width:0; padding:10px 12px; border:1px solid rgba(127,127,127,.28); border-radius:10px; color:var(--sand-text-primary,#eee); background:rgba(127,127,127,.055); text-align:left; cursor:pointer; }
+  .codex-mode-picker>button { min-width:0; padding:7px 10px; border:1px solid var(--sand-border-default,rgba(127,127,127,.28)); border-radius:8px; color:var(--sand-text-primary,#eee); background:transparent; text-align:center; cursor:pointer; }
   .codex-mode-picker>button:hover:not(:disabled) { border-color:rgba(157,198,255,.48); background:rgba(116,151,211,.1); }
   .codex-mode-picker>button[aria-checked="true"] { border-color:rgba(157,198,255,.72); background:rgba(116,151,211,.16); box-shadow:0 3px 12px rgba(21,42,79,.18); }
   .codex-mode-picker strong,.codex-mode-picker small { display:block; }
@@ -3697,6 +3823,16 @@ style.textContent = `
   .codex-image-result a { width:max-content; color:#9dc6ff; text-decoration-thickness:1px; text-underline-offset:3px; }
   .codex-image-unavailable { max-width:68ch; color:var(--sand-text-secondary,#ccc); }
   .codex-always-on ul { display:grid; gap:5px; margin:0; padding-left:19px; color:var(--sand-text-secondary,#ccc); font-size:11px; line-height:1.45; }
+  html[data-openbot-color-scheme="light"] .codex-provider-picker select,
+  html[data-openbot-color-scheme="light"] .codex-setting-grid select,
+  html[data-openbot-color-scheme="light"] .codex-image-options select { color:#171717; background:#fff; color-scheme:light; }
+  html[data-openbot-color-scheme="light"] .codex-provider-picker select option,
+  html[data-openbot-color-scheme="light"] .codex-setting-grid select option,
+  html[data-openbot-color-scheme="light"] .codex-image-options select option { color:#171717; background:#fff; }
+  html[data-openbot-color-scheme="light"] .codex-notice,
+  html[data-openbot-color-scheme="light"] .codex-settings-notice { color:#245c9e; }
+  html[data-openbot-color-scheme="light"] .codex-notice[data-tone="error"],
+  html[data-openbot-color-scheme="light"] .codex-settings-notice[data-tone="error"] { color:#a12626; }
   .codex-model-popover { position:fixed; z-index:2147483646; width:min(356px,calc(100vw - 20px)); max-height:min(620px,calc(100vh - 20px)); overflow:auto; display:grid; gap:14px; padding:12px; border:1px solid rgba(255,255,255,.14); border-radius:14px; color:#eee; background:#171717; box-shadow:0 18px 54px rgba(0,0,0,.46); animation:codex-popover-enter 130ms cubic-bezier(.2,.8,.2,1) both; }
   .codex-model-popover-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
   .codex-model-popover-heading>div { display:grid; gap:2px; }
@@ -3823,7 +3959,7 @@ style.textContent = `
   .codex-first-run-card [data-codex-provider-connect] { border-color:#f2f2f2; background:#f2f2f2; color:#111; font-weight:650; }
   .codex-first-run-card [data-codex-provider-connect]:hover { background:#fff; }
   .codex-visually-hidden { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip:rect(0 0 0 0) !important; clip-path:inset(50%) !important; white-space:nowrap !important; }
-  .codex-vertex-form[hidden],.codex-local-form[hidden],.codex-key-form[hidden] { display:none !important; }
+  .codex-vertex-form[hidden],.codex-local-form[hidden],.codex-openrouter-form[hidden],.codex-key-form[hidden] { display:none !important; }
   .codex-onboarding-panel { display:grid; gap:20px; padding:clamp(20px,4vw,30px); border:1px solid rgba(255,255,255,.15); border-radius:18px; background:#171717; box-shadow:0 24px 70px rgba(0,0,0,.32); }
   .codex-onboarding-heading { display:grid; gap:7px; }
   .codex-onboarding-heading h2 { margin:0; max-width:28ch; font-size:clamp(24px,4vw,32px); line-height:1.08; letter-spacing:-.035em; text-wrap:balance; }
@@ -3840,7 +3976,8 @@ style.textContent = `
   .codex-provider-tile-copy strong,.codex-provider-tile-copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .codex-provider-tile-copy strong { font-size:13px; }
   .codex-provider-tile-copy small { color:#aaa; font-size:11px; }
-  .codex-provider-state { color:#91b8ff; font-size:15px; }
+  .codex-provider-state { width:20px; height:20px; display:grid; place-items:center; color:#91b8ff; }
+  .codex-provider-state svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   .codex-onboarding-detail { display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:24px; }
   .codex-onboarding-detail p { margin:0; color:#aaa; font-size:12px; line-height:1.45; }
   .codex-text-action { border:0; padding:6px 0; color:#a9c7ff; background:transparent; font:inherit; font-size:12px; cursor:pointer; }
@@ -3886,7 +4023,7 @@ style.textContent = `
   @media (max-width:560px) {
     [data-codex-onboarding] { place-items:start center; }
     .codex-first-run-brand { align-items:flex-start; }
-    .codex-first-run-card .codex-actions,.codex-first-run-card .codex-key-form>div { display:grid; }
+    .codex-first-run-card .codex-actions,.codex-first-run-card .codex-key-form>div,.codex-first-run-card .codex-openrouter-form>div { display:grid; }
     .codex-first-run-card button,.codex-first-run-card input { width:100%; min-width:0; }
     .codex-setting-grid { grid-template-columns:1fr; }
     .codex-card-heading,.codex-official-heading { display:grid; gap:9px; }
@@ -3920,7 +4057,12 @@ const observer = new MutationObserver(() => {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(applyUi, 40);
 });
-observer.observe(document.documentElement, { childList: true, subtree: true });
+observer.observe(document.documentElement, {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ["class", "style", "data-theme", "data-color-scheme"],
+});
 applyUi();
 loadStatus();
 setInterval(loadStatus, 15000);

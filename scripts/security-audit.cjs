@@ -66,6 +66,10 @@ const ALLOWED_BINARY_ASSETS = new Map([
     "assets/provider-icons/google-vertex.png",
     "fd0e5aafdf5f4ca83f15e2e3c99275bbdabf6311b678f4bdd35a0b1f872dd4fd",
   ],
+  [
+    "assets/provider-icons/openrouter.png",
+    "b5b99e8f074fdab8a5ad91ce87149f32f4effab04bfa0a66589075620698d4e9",
+  ],
 ]);
 const FORBIDDEN_PATHS = [
   /(^|\/)browser-seats\/profiles(\/|$)/i,
@@ -200,6 +204,13 @@ function auditArtifactStaging(projectRoot) {
 
   const installerName = `OpenBot-Setup-${version}.exe`;
   const sidecarName = `${installerName}.sha256`;
+  const allowDevelopmentArtifacts =
+    process.env.OPEN_BOT_AUDIT_DEVELOPMENT_ARTIFACTS === "1";
+  const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const developmentArtifactPattern = new RegExp(
+    `^OpenBot-Setup-${escapedVersion}-DEVELOPMENT-\\d{8}T\\d{9}Z-[a-f0-9]{7,12}\\.exe(?:\\.sha256)?$`,
+    "i",
+  );
   const allowed = new Set([
     `artifacts/${installerName}`,
     `artifacts/${sidecarName}`,
@@ -208,43 +219,92 @@ function auditArtifactStaging(projectRoot) {
   if (inventory.length === 0) return issues;
 
   const accepted = new Map();
+  const acceptedDevelopment = new Map();
   for (const entry of inventory) {
-    if (
-      !allowed.has(entry.relative) ||
-      !entry.fileEntry ||
-      entry.directory ||
-      entry.symlink
-    ) {
-      issues.push(
-        `${entry.relative}: unexpected release artifact entry; only ${installerName} and ${sidecarName} are allowed`,
-      );
+    const isRealFile = entry.fileEntry && !entry.directory && !entry.symlink;
+    if (allowed.has(entry.relative) && isRealFile) {
+      accepted.set(entry.relative, entry.file);
       continue;
     }
-    accepted.set(entry.relative, entry.file);
+    const artifactName = entry.relative.startsWith("artifacts/")
+      ? entry.relative.slice("artifacts/".length)
+      : "";
+    if (
+      allowDevelopmentArtifacts &&
+      isRealFile &&
+      developmentArtifactPattern.test(artifactName)
+    ) {
+      const developmentInstallerName = artifactName.replace(/\.sha256$/i, "");
+      const pair = acceptedDevelopment.get(developmentInstallerName) || {};
+      if (/\.sha256$/i.test(artifactName)) pair.sidecar = entry.file;
+      else pair.installer = entry.file;
+      acceptedDevelopment.set(developmentInstallerName, pair);
+      continue;
+    }
+    issues.push(
+      `${entry.relative}: unexpected release artifact entry; only ${installerName} and ${sidecarName}${allowDevelopmentArtifacts ? " or strict DEVELOPMENT installer/checksum pairs" : ""} are allowed`,
+    );
   }
 
-  for (const expected of allowed) {
-    if (!accepted.has(expected)) {
-      issues.push(`${expected}: canonical release artifact pair is incomplete`);
+  if (!allowDevelopmentArtifacts || accepted.size > 0) {
+    for (const expected of allowed) {
+      if (!accepted.has(expected)) {
+        issues.push(
+          `${expected}: canonical release artifact pair is incomplete`,
+        );
+      }
+    }
+  }
+  for (const [developmentInstallerName, pair] of acceptedDevelopment) {
+    if (!pair.installer || !pair.sidecar) {
+      issues.push(
+        `artifacts/${developmentInstallerName}: development artifact pair is incomplete`,
+      );
     }
   }
   if (issues.length) return issues;
 
-  const installerPath = accepted.get(`artifacts/${installerName}`);
-  const sidecarPath = accepted.get(`artifacts/${sidecarName}`);
-  const sidecarStat = fs.statSync(sidecarPath);
-  if (sidecarStat.size > 1024) {
-    return [`artifacts/${sidecarName}: checksum sidecar is unexpectedly large`];
+  function verifyArtifactPair(
+    pairInstallerName,
+    installerPath,
+    sidecarPath,
+    label,
+  ) {
+    const pairSidecarName = `${pairInstallerName}.sha256`;
+    const sidecarStat = fs.statSync(sidecarPath);
+    if (sidecarStat.size > 1024) {
+      issues.push(
+        `artifacts/${pairSidecarName}: checksum sidecar is unexpectedly large`,
+      );
+      return;
+    }
+    const hash = crypto
+      .createHash("sha256")
+      .update(fs.readFileSync(installerPath))
+      .digest("hex");
+    const expectedSidecar = `${hash}  ${pairInstallerName}`;
+    const actualSidecar = fs.readFileSync(sidecarPath, "utf8").trim();
+    if (actualSidecar !== expectedSidecar) {
+      issues.push(
+        `artifacts/${pairSidecarName}: checksum sidecar does not match the ${label} installer`,
+      );
+    }
   }
-  const hash = crypto
-    .createHash("sha256")
-    .update(fs.readFileSync(installerPath))
-    .digest("hex");
-  const expectedSidecar = `${hash}  ${installerName}`;
-  const actualSidecar = fs.readFileSync(sidecarPath, "utf8").trim();
-  if (actualSidecar !== expectedSidecar) {
-    issues.push(
-      `artifacts/${sidecarName}: checksum sidecar does not match the canonical installer`,
+
+  if (accepted.size === 2) {
+    verifyArtifactPair(
+      installerName,
+      accepted.get(`artifacts/${installerName}`),
+      accepted.get(`artifacts/${sidecarName}`),
+      "canonical",
+    );
+  }
+  for (const [developmentInstallerName, pair] of acceptedDevelopment) {
+    verifyArtifactPair(
+      developmentInstallerName,
+      pair.installer,
+      pair.sidecar,
+      "development",
     );
   }
   return issues;
@@ -335,7 +395,7 @@ if (
     installerManifest.match(
       /\{sys\}\\WindowsPowerShell\\v1\.0\\powershell\.exe/gi,
     ) || []
-  ).length !== 4
+  ).length !== 7
 ) {
   failures.push(
     "installer/CodexBot.iss: every installer, shortcut, launch, and uninstall PowerShell entry must use the absolute {sys} path",
@@ -438,7 +498,7 @@ const documentationRequirements = {
     "Windows DPAPI",
     "verified remote deletion",
     "downloads.cursor.com",
-    "464079A15EF5FA8B61CCEA8FFFCC78F63CFCF6DF65FB0AD5E725D8B95F7E437E",
+    "CA83A45EE489371D18D919B17FA49C547F9E9229B8CB0A2406B8E708D59DFF7D",
     "/BOOTSTRAPGROKBOT=1",
     "remains installed if Open Bot Setup is canceled",
     "terms of service",
@@ -450,7 +510,7 @@ const documentationRequirements = {
     "billing is possible",
     "current-user Windows DPAPI",
     "verified remote deletion",
-    "125,825,552-byte Grok Bot 0.18.0 installer",
+    "124,035,544-byte Grok Bot 0.24.0 installer",
     "/BOOTSTRAPGROKBOT=1",
     "not part of the Open Bot rollback boundary",
   ],
@@ -535,12 +595,17 @@ if (
 const supportedRuntimeManifestPath = path.join(
   ROOT,
   "assets",
-  "grok-bot-0.18.0-windows-x64.manifest.json",
+  "grok-bot-0.24.0-windows-x64.manifest.json",
 );
 const supportedRuntimeVerifierPath = path.join(
   ROOT,
   "scripts",
   "Verify-GrokBotRuntime.ps1",
+);
+const vendorRuntimeAliasHelperPath = path.join(
+  ROOT,
+  "scripts",
+  "Prepare-VendorRuntimeAlias.ps1",
 );
 const supportedInstallerVerifierPath = path.join(
   ROOT,
@@ -554,14 +619,14 @@ const supportedManifestGeneratorPath = path.join(
 );
 const expectedSignerSubject =
   'CN="Anysphere, Inc.", O="Anysphere, Inc.", L=San Francisco, S=California, C=US';
-const expectedSignerThumbprint = "67E878CBE262D364A6D059B77DAC002E2C064F0E";
+const expectedSignerThumbprint = "F75049E38B57DDEBA519FF19AAAFB3E3E1F2DAA5";
 const expectedInstallerIssuer =
-  "CN=Microsoft ID Verified CS AOC CA 03, O=Microsoft Corporation, C=US";
+  "CN=Microsoft ID Verified CS EOC CA 03, O=Microsoft Corporation, C=US";
 const expectedInstallerUrl =
-  "https://downloads.cursor.com/grokbot/stable/win32-x64/0.18.0/Grok_Bot_0.18.0_Setup.exe";
+  "https://downloads.cursor.com/grokbot/stable/win32-x64/0.24.0/Grok_Bot_0.24.0_Setup.exe";
 const expectedInstallerSha256 =
-  "464079A15EF5FA8B61CCEA8FFFCC78F63CFCF6DF65FB0AD5E725D8B95F7E437E";
-const expectedInstallerSize = "125825552";
+  "CA83A45EE489371D18D919B17FA49C547F9E9229B8CB0A2406B8E708D59DFF7D";
+const expectedInstallerSize = "124035544";
 try {
   const manifest = JSON.parse(
     fs.readFileSync(supportedRuntimeManifestPath, "utf8"),
@@ -569,11 +634,11 @@ try {
   if (
     manifest.schemaVersion !== 1 ||
     manifest.product !== "Grok Bot" ||
-    manifest.version !== "0.18.0" ||
+    manifest.version !== "0.24.0" ||
     manifest.platform !== "windows-x64"
   ) {
     failures.push(
-      "assets/grok-bot-0.18.0-windows-x64.manifest.json: unexpected supported-runtime identity",
+      "assets/grok-bot-0.24.0-windows-x64.manifest.json: unexpected supported-runtime identity",
     );
   }
   if (
@@ -581,14 +646,14 @@ try {
     manifest.signer?.thumbprint !== expectedSignerThumbprint
   ) {
     failures.push(
-      "assets/grok-bot-0.18.0-windows-x64.manifest.json: signer identity is not the reviewed pin",
+      "assets/grok-bot-0.24.0-windows-x64.manifest.json: signer identity is not the reviewed pin",
     );
   }
   const files = Array.isArray(manifest.files) ? manifest.files : [];
   const paths = files.map((entry) => entry?.path);
   if (files.length !== 657)
     failures.push(
-      "assets/grok-bot-0.18.0-windows-x64.manifest.json: expected the reviewed 657-file runtime tree",
+      "assets/grok-bot-0.24.0-windows-x64.manifest.json: expected the reviewed 657-file runtime tree",
     );
   if (
     paths.some(
@@ -598,7 +663,7 @@ try {
     )
   ) {
     failures.push(
-      "assets/grok-bot-0.18.0-windows-x64.manifest.json: paths must be unique and ordinally sorted",
+      "assets/grok-bot-0.24.0-windows-x64.manifest.json: paths must be unique and ordinally sorted",
     );
   }
   if (
@@ -606,7 +671,7 @@ try {
     paths.length
   ) {
     failures.push(
-      "assets/grok-bot-0.18.0-windows-x64.manifest.json: paths must be case-insensitively unique",
+      "assets/grok-bot-0.24.0-windows-x64.manifest.json: paths must be case-insensitively unique",
     );
   }
   if (
@@ -622,26 +687,26 @@ try {
     )
   ) {
     failures.push(
-      "assets/grok-bot-0.18.0-windows-x64.manifest.json: entries must contain canonical relative paths and lowercase SHA-256 values",
+      "assets/grok-bot-0.24.0-windows-x64.manifest.json: entries must contain canonical relative paths and lowercase SHA-256 values",
     );
   }
   const byPath = new Map(files.map((entry) => [entry.path, entry.sha256]));
   if (
     byPath.get("resources/app.asar") !==
-    "38e85c0e5042c0257db7925e1e55709d6d155d90d92fe26ad654127d509766e0"
+    "a4069303cddd59174b3c1b5491f5715f0423dc7b94832d75e71a4f9c4c3f9a1a"
   ) {
     failures.push(
-      "assets/grok-bot-0.18.0-windows-x64.manifest.json: app.asar hash does not match the supported archive",
+      "assets/grok-bot-0.24.0-windows-x64.manifest.json: app.asar hash does not match the supported archive",
     );
   }
   if (
     byPath.get("Grok Bot.exe") !==
-      "86719c9dcbfc580b7bc29ece62302401a7622ae577e2cff42b4c525db674f1ca" ||
+      "a862182f1be1ab670a9cdfec6b4efe480fa33a9cb1798c9259a531338ec19a41" ||
     byPath.get("Uninstall Grok Bot.exe") !==
-      "4e4045884146e852beb42b22d95c509d6a5439e362236410eb5d45cc9cfe380a"
+      "f1e53b124e233fc6c5e13fc7402417c6ddd1e19cd3ecca844c9d8589cb604233"
   ) {
     failures.push(
-      "assets/grok-bot-0.18.0-windows-x64.manifest.json: executable hashes do not match the reviewed installed tree",
+      "assets/grok-bot-0.24.0-windows-x64.manifest.json: executable hashes do not match the reviewed installed tree",
     );
   }
   for (const required of [
@@ -655,12 +720,12 @@ try {
   ]) {
     if (!/^[a-f0-9]{64}$/.test(byPath.get(required) || ""))
       failures.push(
-        `assets/grok-bot-0.18.0-windows-x64.manifest.json: missing required runtime file ${required}`,
+        `assets/grok-bot-0.24.0-windows-x64.manifest.json: missing required runtime file ${required}`,
       );
   }
 } catch (error) {
   failures.push(
-    `assets/grok-bot-0.18.0-windows-x64.manifest.json: could not validate manifest (${error instanceof Error ? error.message : String(error)})`,
+    `assets/grok-bot-0.24.0-windows-x64.manifest.json: could not validate manifest (${error instanceof Error ? error.message : String(error)})`,
   );
 }
 
@@ -687,25 +752,41 @@ try {
       installerManifest,
     );
   const installedManifest =
-    /Source: "\.\.\\assets\\grok-bot-0\.18\.0-windows-x64\.manifest\.json"; DestDir: "\{app\}\\tools\\integrity"; Flags: ignoreversion/i.test(
+    /Source: "\.\.\\assets\\grok-bot-0\.24\.0-windows-x64\.manifest\.json"; DestDir: "\{app\}\\tools\\integrity"; Flags: ignoreversion/i.test(
       installerManifest,
     );
   const temporaryManifest =
-    /Source: "\.\.\\assets\\grok-bot-0\.18\.0-windows-x64\.manifest\.json"; Flags: dontcopy/i.test(
+    /Source: "\.\.\\assets\\grok-bot-0\.24\.0-windows-x64\.manifest\.json"; Flags: dontcopy/i.test(
+      installerManifest,
+    );
+  const temporaryUpgradeShutdown =
+    /Source: "\.\.\\src\\runtime\\Disable-Always-On\.ps1"; Flags: dontcopy/i.test(
+      installerManifest,
+    );
+  const temporaryVendorRuntimeAlias =
+    /Source: "\.\.\\scripts\\Prepare-VendorRuntimeAlias\.ps1"; Flags: dontcopy/i.test(
       installerManifest,
     );
   if (
     !installedVerifier ||
     !temporaryVerifier ||
     !installedManifest ||
-    !temporaryManifest
+    !temporaryManifest ||
+    !temporaryUpgradeShutdown ||
+    !temporaryVendorRuntimeAlias
   ) {
     failures.push(
-      "installer/CodexBot.iss: verifier and manifest must be explicitly packaged for both preflight and copied-tree checks",
+      "installer/CodexBot.iss: verifier, manifest, vendor alias, and upgrade shutdown helpers must be explicitly packaged for preflight use",
     );
   }
   if (
     !/function PrepareToInstall[\s\S]*PrepareVendorDependency/i.test(
+      installerManifest,
+    ) ||
+    !/function PrepareToInstall[\s\S]*PrepareVendorCopySource/i.test(
+      installerManifest,
+    ) ||
+    !/function PrepareToInstall[\s\S]*StopInstalledOpenBotForUpgrade/i.test(
       installerManifest,
     ) ||
     !/function VerifyVendorCandidate[\s\S]*Verify-GrokBotRuntime\.ps1[\s\S]*ewWaitUntilTerminated/i.test(
@@ -713,7 +794,35 @@ try {
     )
   ) {
     failures.push(
-      "installer/CodexBot.iss: selected vendor tree must be verified before external files are installed",
+      "installer/CodexBot.iss: selected vendor tree must be verified and the installed Always On runtime stopped before external files are installed",
+    );
+  }
+
+  const vendorAliasHelper = fs.readFileSync(
+    vendorRuntimeAliasHelperPath,
+    "utf8",
+  );
+  for (const required of [
+    "System32\\subst.exe",
+    "AliasPathFile",
+    "OrdinalIgnoreCase",
+    "The installer vendor runtime alias record already exists.",
+  ]) {
+    if (!vendorAliasHelper.includes(required))
+      failures.push(
+        `scripts/Prepare-VendorRuntimeAlias.ps1: required short-path safety control is missing (${required})`,
+      );
+  }
+  if (
+    !/function GetVendorRoot[\s\S]*VendorCopyRoot[\s\S]*VerifiedVendorRoot/i.test(
+      installerManifest,
+    ) ||
+    !/function PrepareVendorCopySource[\s\S]*Prepare-VendorRuntimeAlias\.ps1[\s\S]*ewWaitUntilTerminated/i.test(
+      installerManifest,
+    )
+  ) {
+    failures.push(
+      "installer/CodexBot.iss: external vendor files must be copied through the verified short-path runtime alias",
     );
   }
 
@@ -724,7 +833,7 @@ try {
   for (const required of [
     expectedInstallerSize,
     expectedInstallerSha256,
-    "0.18.0",
+    "0.24.0",
     "Grok Bot",
     "SpaceXAI",
     expectedSignerSubject,
@@ -752,7 +861,7 @@ try {
 
   const generator = fs.readFileSync(supportedManifestGeneratorPath, "utf8");
   for (const required of [
-    "$expectedVersion = '0.18.0'",
+    "$expectedVersion = '0.24.0'",
     expectedSignerSubject,
     expectedSignerThumbprint,
     "FileAttributes]::ReparsePoint",
@@ -783,14 +892,14 @@ try {
     "Nothing will be downloaded until you deliberately select the authorization option",
     "InvalidateInteractiveVendorChoiceCache",
     "PrepareVendorDependencyAndRecordExitCode",
-    "exact separate 120 MiB per-user installer",
+    "exact separate 119 MiB per-user installer",
     "remains installed if Open Bot Setup fails, is canceled, or Open Bot is later uninstalled",
     "VendorChoicePage.SelectedValueIndex = 0",
     "HasConflictingPerUserVendor",
     "will not repair, overwrite, update, or downgrade",
     "https://cursor.com/terms-of-service",
     "https://cursor.com/privacy",
-    "ExternalSize: 496010226",
+    "ExternalSize: 467270919",
   ]) {
     if (!installerManifest.includes(required)) {
       failures.push(
@@ -832,7 +941,7 @@ try {
     );
   }
   if (
-    /Source:\s*"[^\r\n]*(?:Grok_Bot_0\.18\.0_Setup|CursorUserSetup-x64-0\.18\.0)\.exe"/i.test(
+    /Source:\s*"[^\r\n]*(?:Grok_Bot_0\.24\.0_Setup|CursorUserSetup-x64-0\.24\.0)\.exe"/i.test(
       installerManifest,
     ) ||
     /New-GrokBotRuntimeManifest\.ps1/i.test(installerManifest)
@@ -862,7 +971,8 @@ try {
   for (const required of [
     "Verify-GrokBotInstaller.ps1",
     "Verify-GrokBotRuntime.ps1",
-    "grok-bot-0.18.0-windows-x64.manifest.json",
+    "Prepare-VendorRuntimeAlias.ps1",
+    "grok-bot-0.24.0-windows-x64.manifest.json",
     "@('check', 'test', 'audit:release')",
   ]) {
     if (!builder.includes(required)) {
@@ -872,7 +982,7 @@ try {
     }
   }
   if (
-    /downloads\.cursor\.com|Grok_Bot_0\.18\.0_Setup\.exe|CursorUserSetup-x64-0\.18\.0\.exe/i.test(
+    /downloads\.cursor\.com|Grok_Bot_0\.24\.0_Setup\.exe|CursorUserSetup-x64-0\.24\.0\.exe/i.test(
       builder,
     )
   ) {
@@ -929,6 +1039,6 @@ if (failures.length) {
   process.exitCode = 1;
 } else {
   process.stdout.write(
-    "Release source audit passed: source boundaries are clean and artifact staging is empty or contains only the verified canonical installer pair.\n",
+    "Release source audit passed: source boundaries are clean and artifact staging contains only verified canonical or explicitly authorized development installer pairs.\n",
   );
 }

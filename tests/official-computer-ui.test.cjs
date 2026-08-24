@@ -19,10 +19,21 @@ const { verifyLiveSeatAliasIsolationSource } = require(
 );
 
 function transformedLiveSeatSource() {
-  return liveSeat
-    .replaceAll("__CODEX_VIEW_PORT__", "18318")
-    .replace(/\bT\./g, "S.")
-    .replace(/\bh\./g, "p.");
+  return (
+    "const GBJsxRuntime = p;\n" +
+    liveSeat
+      .replaceAll("__CODEX_VIEW_PORT__", "18318")
+      .replace(/\bT\./g, "S.")
+      .replace(/\bh\./g, "GBJsxRuntime.") +
+    `
+function ComputerPreview({ isStatusUnavailable, subjectLabel }) {
+  return p.jsxs("div", {
+    className: "sand-computer-preview__frame",
+    children: [p.jsx(GBLiveSeat, { subjectLabel })],
+  });
+}
+`
+  );
 }
 
 function sourceBetween(source, startMarker, endMarker) {
@@ -899,6 +910,7 @@ test("live seats distinguish the shared vendor display without weakening takeove
   assert.match(liveSeat, /o && W\s*\? h\.jsx\("input"/s);
   assert.match(liveSeat, /aria-label": "Browser address"/);
   assert.match(liveSeat, /children: o \? "Release control" : "Take control"/);
+  assert.match(liveSeat, /aT\.current\?\.getBoundingClientRect/);
   assert.match(liveSeat, /action: "acquire"/);
   assert.match(liveSeat, /action: "heartbeat"/);
   assert.match(liveSeat, /action: "release"/);
@@ -1031,7 +1043,7 @@ test("Take control expands private and official computers, then Release control 
     tree = harness.render();
     let nodes = virtualDescendants(tree);
     assert.equal(harness.stateSlots[2], true);
-    assert.equal(tree.type, "dialog");
+    assert.equal(tree.type, "div");
     assert.equal(tree.props.role, "dialog");
     assert.equal(tree.props["aria-modal"], true);
     assert.equal(tree.props["aria-keyshortcuts"], "Escape");
@@ -1053,8 +1065,40 @@ test("Take control expands private and official computers, then Release control 
         node.type === "button" && node.props?.children === "Release control",
     );
     assert.equal(releaseControl.props.style.minHeight, 44);
-    releaseControl.props.onClick({ stopPropagation() {} });
+    const overlay = nodes.find((node) => node.props?.["data-gb-overlay"] === "1");
+    assert.equal(overlay.props.style.pointerEvents, "auto");
+    assert.equal(overlay.props.style.zIndex, 2147483647);
+    assert.equal(overlay.props.style.WebkitAppRegion, "no-drag");
+    assert.equal(releaseControl.props.style.WebkitAppRegion, "no-drag");
+    const cleanupModal = harness.effects()[2]();
+    const pointerEvent = {
+      clientX: 20,
+      clientY: 20,
+      defaultPrevented: false,
+      propagationStopped: false,
+      immediatePropagationStopped: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+      stopPropagation() {
+        this.propagationStopped = true;
+      },
+      stopImmediatePropagation() {
+        this.immediatePropagationStopped = true;
+      },
+    };
+    releaseControl.props.onPointerDown(pointerEvent);
+    releaseControl.props.onClick({
+      detail: 1,
+      preventDefault() {},
+      stopPropagation() {},
+    });
     await flush();
+    cleanupModal();
+    assert.equal(pointerEvent.defaultPrevented, false);
+    assert.equal(pointerEvent.propagationStopped, true);
+    assert.equal(pointerEvent.immediatePropagationStopped, false);
+    assert.equal(harness.documentListeners.has("pointerdown:true"), false);
 
     tree = harness.render();
     nodes = virtualDescendants(tree);
@@ -1075,6 +1119,37 @@ test("Take control expands private and official computers, then Release control 
       ["acquire", "release"],
     );
   }
+});
+
+test("Release control accepts an accessibility click without a preceding pointer event", async () => {
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const harness = createLiveSeatHarness();
+  let tree = harness.render();
+  const takeControl = virtualDescendants(tree).find(
+    (node) => node.type === "button" && node.props?.children === "Take control",
+  );
+  takeControl.props.onClick({ detail: 1, preventDefault() {}, stopPropagation() {} });
+  await flush();
+
+  tree = harness.render();
+  const releaseControl = virtualDescendants(tree).find(
+    (node) =>
+      node.type === "button" && node.props?.children === "Release control",
+  );
+  releaseControl.props.onClick({
+    detail: 0,
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  await flush();
+
+  assert.equal(harness.stateSlots[2], false);
+  assert.deepEqual(
+    harness.requests
+      .filter(({ requestPath }) => requestPath === "/api/control")
+      .map(({ body }) => body.action),
+    ["acquire", "release"],
+  );
 });
 
 test("Escape closes the modal, unlocks the page, and restores takeover-button focus", async () => {
@@ -1249,14 +1324,14 @@ test("transformed live-seat aliases execute without local TDZ or JSX shadowing",
       verifyLiveSeatAliasIsolationSource(
         transformed.replace("aF = S.useRef(!1)", "p = S.useRef(!1)"),
       ),
-    /cannot shadow renderer aliases S or p/,
+    /cannot shadow renderer aliases/,
   );
   assert.throws(
     () =>
       verifyLiveSeatAliasIsolationSource(
         transformed.replace("zM = S.useCallback", "S = S.useCallback"),
       ),
-    /cannot shadow renderer aliases S or p/,
+    /cannot shadow renderer aliases/,
   );
   const state = [];
   const refs = [];

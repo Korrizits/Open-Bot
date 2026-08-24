@@ -73,12 +73,17 @@ function createCursorAccountEdgePort(deps) {
       return { state: "granted", reason: "none" };
     };
     return {
-      getSandAccess: async () => access(),
-      getSandAccessFresh: async () => access(),
+      getSandAccess: access,
+      getSandAccessFresh: access,
       getAuthStatus: async () => identity(),
       login: async () => identity(),
+      addAccount: async () => identity(),
+      switchAccount: async () => identity(),
+      listAccounts: async () => ({ accounts: [], activeAccountId: null, corrupt: false }),
       cancelLogin: async () => identity(),
       logout: async () => identity(),
+      getMachines: async () => null,
+      updateMachineLabel: async () => null,
       cancelTrial: async () => ({
         ok: false,
         message: "Vendor account services are disabled in Open Bot local-only mode."
@@ -93,6 +98,7 @@ var cursorAuthWiring = createCursorAuthWiring({
     if (process.env.GROK_BOT_LOCAL_ONLY === "1") return;
     await import_electron51.shell.openExternal(url3);
   },
+  reportSessionSettlement: () => {},
 });
 var { ensureCursorAuthService } = cursorAuthWiring;
 `;
@@ -113,6 +119,19 @@ function mGn(n) {
     },
     async loginCursor(t) {
       return codexLocalAuthIdentity();
+    },
+    async addCursorAccount(t) {
+      return codexLocalAuthIdentity();
+    },
+    async switchCursorAccount(t) {
+      return codexLocalAuthIdentity();
+    },
+    async listCursorAccounts(t) {
+      return {
+        accounts: [{ id: "codex-bot-local", name: "Open Bot" }],
+        activeAccountId: "codex-bot-local",
+        corrupt: false,
+      };
     },
     async cancelCursorLogin(t) {
       return codexLocalAuthIdentity();
@@ -138,7 +157,13 @@ function mGn(n) {
     async getSandAccessFresh(t) {
       return access();
     },
-    async getSandPrReviewPreferences(t) {
+    async getSandMachines(t) {
+      return null;
+    },
+    async updateSandMachineLabel(t, s) {
+      return null;
+    },
+    async getCursorPrReviewPreferences(t) {
       return null;
     },
     async getCursorPrivacyModeEnabled(t) {
@@ -162,8 +187,9 @@ function authTransitions() {
   return { noteSignedOut: () => {}, forceOnboarding: () => {} };
 }
 function shell() {
-  /* Renderer Sentry is disabled in the Open Bot local-only build. */
-  return { children: p.jsx(Gzn, {}) };
+  const onboardingRunId = null;
+  void onboardingRunId;
+  return { children: p.jsx(Gzn, {}) /* Open Bot local workspace shell */ };
 }
 function uJt() {
   // sand_client_pause belongs to vendor computer setup.
@@ -179,22 +205,29 @@ function s0n(n) {
   };
 }
 function RDn() {
-  return { label: "Jump to", composerActions: [] };
+  return {
+    id: "overlay:plugins",
+    label: "Connected apps",
+    run: () => globalThis.OpenBotConnectedApps?.open?.(),
+    composerActions: [],
+  };
 }
 function _bn() {
-  return p.jsx("div", {
-    className: "sand-computer-preview__frame",
-    style: { aspectRatio: "1280 / 800" },
-    children: p.jsx(GBLiveSeat, {}),
-  });
+  return (
+    p.jsxs("div", {
+      className: "sand-computer-preview__frame",
+      style: { aspectRatio: "1280 / 800" },
+      children: [p.jsx(GBLiveSeat, {})],
+    })
+  );
 }
-function QOn(n, e) {
+function zKn(n, e) {
   const t = Lbn(n.handoffs, e);
   Cr(() => {
-    jbn(t, { openBox: GBOpenComputer, handBack: n.handBack, dismiss: n.dismiss });
+    sJn(t, { openBox: GBOpenComputer, handBack: n.handBack, dismiss: n.dismiss });
   });
 }
-const wDn = [{ id: "general", label: "General", icon: "settings-gear" }];
+const $ts = [{ id: "general", label: "General", icon: "settings-gear" }];
 function IDn() {
   const u = 640;
   const state = S.useSyncExternalStore(EDn, () => ({ windowWidth: window.innerWidth, paneWidth: u })) || !0,
@@ -228,7 +261,7 @@ function evaluateWrappedLaunchEnvironment(env) {
   );
 }
 
-test("post-patch local auth verifier accepts the fully isolated 0.18 shape", () => {
+test("post-patch local auth verifier accepts the fully isolated 0.24 shape", () => {
   assert.doesNotThrow(() =>
     verifyLocalAuthIsolationSources(validMainSource(), validRendererSource()),
   );
@@ -260,23 +293,25 @@ test("post-patch verifier rejects a renderer vendor profile mutation", () => {
   );
 });
 
-test("post-patch verifier rejects a reachable vendor plugin shortcut", () => {
-  const mutated = `${validRendererSource()}
-function uSe() {
-  Rme.open(Uf.plugins());
-}
-function globalPluginShortcut() {
-  return {
-    id: "sand.openTools",
-    label: "Customize",
-    hotkey: "mod+shift+m",
-    run: uSe,
-  };
-}
-`;
+test("post-patch verifier rejects a missing 0.24 saved-account capability", () => {
+  const mutated = validRendererSource().replace(
+    "async listCursorAccounts(t)",
+    "async listSavedAccounts(t)",
+  );
   assert.throws(
     () => verifyLocalAuthIsolationSources(validMainSource(), mutated),
-    /vendor plugin overlays have no reachable global action, shortcut, or opener/,
+    /renderer account edge cannot reach vendor auth, access, profile, or usage services/,
+  );
+});
+
+test("post-patch verifier rejects a reachable vendor plugin shortcut", () => {
+  const mutated = validRendererSource().replace(
+    "run: () => globalThis.OpenBotConnectedApps?.open?.()",
+    "run: () => Rme.open(Uf.plugins())",
+  );
+  assert.throws(
+    () => verifyLocalAuthIsolationSources(validMainSource(), mutated),
+    /command palette routes Connected apps locally/,
   );
 });
 
@@ -287,7 +322,18 @@ test("post-patch verifier rejects reconnecting the stock Plugins sidebar", () =>
   );
   assert.throws(
     () => verifyLocalAuthIsolationSources(validMainSource(), mutated),
-    /stock sidebar entry opens only the local connected-apps experience/,
+    /sidebar opens only the local connected-apps experience/,
+  );
+});
+
+test("post-patch verifier rejects a local preview wired to the wrong JSX runtime", () => {
+  const mutated = validRendererSource().replace(
+    "children: [p.jsx(GBLiveSeat, {})]",
+    "children: [q.jsx(GBLiveSeat, {})]",
+  );
+  assert.throws(
+    () => verifyLocalAuthIsolationSources(validMainSource(), mutated),
+    /computer preview renders the local browser seat with its React runtime/,
   );
 });
 
@@ -422,7 +468,7 @@ test("post-patch verifier rejects a synchronous handoff that ignores launcher fa
   );
 });
 
-test("patching cannot pack an archive before the 0.18 local auth verifier", () => {
+test("patching cannot pack an archive before the 0.24 local auth verifier", () => {
   const patcher = fs.readFileSync(
     path.join(root, "scripts", "patch-app.cjs"),
     "utf8",

@@ -18,14 +18,14 @@ trap {
     }
     exit 1
 }
-$expectedLength = 125825552L
-$expectedSha256 = '464079A15EF5FA8B61CCEA8FFFCC78F63CFCF6DF65FB0AD5E725D8B95F7E437E'
-$expectedVersion = '0.18.0'
+$expectedLength = 124035544L
+$expectedSha256 = 'CA83A45EE489371D18D919B17FA49C547F9E9229B8CB0A2406B8E708D59DFF7D'
+$expectedVersion = '0.24.0'
 $expectedProduct = 'Grok Bot'
 $expectedCompany = 'SpaceXAI'
 $expectedSignerSubject = 'CN="Anysphere, Inc.", O="Anysphere, Inc.", L=San Francisco, S=California, C=US'
-$expectedSignerThumbprint = '67E878CBE262D364A6D059B77DAC002E2C064F0E'
-$expectedSignerIssuer = 'CN=Microsoft ID Verified CS AOC CA 03, O=Microsoft Corporation, C=US'
+$expectedSignerThumbprint = 'F75049E38B57DDEBA519FF19AAAFB3E3E1F2DAA5'
+$expectedSignerIssuer = 'CN=Microsoft ID Verified CS EOC CA 03, O=Microsoft Corporation, C=US'
 
 if (-not (Test-Path -LiteralPath $InstallerPath -PathType Leaf)) {
     throw "The pinned Grok Bot installer is missing: $InstallerPath"
@@ -62,7 +62,7 @@ if ([string]$version.FileVersion -cne $expectedVersion -or
     [string]$version.ProductVersion -cne $expectedVersion -or
     [string]$version.ProductName -cne $expectedProduct -or
     [string]$version.CompanyName -cne $expectedCompany) {
-    throw 'The pinned Grok Bot installer version metadata does not match the reviewed 0.18.0 user installer.'
+    throw 'The pinned Grok Bot installer version metadata does not match the reviewed 0.24.0 user installer.'
 }
 
 $authenticodeCommand = Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue

@@ -4,7 +4,7 @@
 
 1. Download the installer and its `.sha256` sidecar from the same GitHub release.
 2. Verify the hash, then run Setup as the Windows user who will use Open Bot.
-3. Choose whether to reuse an exact Grok Bot 0.18.0 installation or authorize the separate vendor-hosted download. Setup does not download it by default.
+3. Choose whether to reuse an exact Grok Bot 0.24.0 installation or authorize the separate vendor-hosted download. Setup does not download it by default.
 4. Setup verifies the complete vendor tree, copies it, applies the reviewed patch, verifies the result, and installs the local bridge.
 5. Launch Open Bot and connect a provider.
 
@@ -15,7 +15,7 @@ The separately downloaded vendor installer is pinned by URL, size, SHA-256, vers
 Silent dependency download remains explicit:
 
 ```powershell
-OpenBot-Setup-0.1.10.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /BOOTSTRAPGROKBOT=1
+OpenBot-Setup-0.1.11.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /BOOTSTRAPGROKBOT=1
 ```
 
 Without `/BOOTSTRAPGROKBOT=1`, silent setup requires an already verified compatible tree and fails closed if none exists.

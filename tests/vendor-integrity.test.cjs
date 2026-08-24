@@ -11,6 +11,11 @@ const { setTimeout: delay } = require("node:timers/promises");
 
 const root = path.resolve(__dirname, "..");
 const runtimeVerifier = path.join(root, "scripts", "Verify-GrokBotRuntime.ps1");
+const vendorRuntimeAliasHelper = path.join(
+  root,
+  "scripts",
+  "Prepare-VendorRuntimeAlias.ps1",
+);
 const installerVerifier = path.join(
   root,
   "scripts",
@@ -24,18 +29,18 @@ const manifestGenerator = path.join(
 const releaseManifestPath = path.join(
   root,
   "assets",
-  "grok-bot-0.18.0-windows-x64.manifest.json",
+  "grok-bot-0.24.0-windows-x64.manifest.json",
 );
 const expectedSignerSubject =
   'CN="Anysphere, Inc.", O="Anysphere, Inc.", L=San Francisco, S=California, C=US';
-const expectedSignerThumbprint = "67E878CBE262D364A6D059B77DAC002E2C064F0E";
+const expectedSignerThumbprint = "F75049E38B57DDEBA519FF19AAAFB3E3E1F2DAA5";
 const expectedInstallerIssuer =
-  "CN=Microsoft ID Verified CS AOC CA 03, O=Microsoft Corporation, C=US";
+  "CN=Microsoft ID Verified CS EOC CA 03, O=Microsoft Corporation, C=US";
 const expectedInstallerUrl =
-  "https://downloads.cursor.com/grokbot/stable/win32-x64/0.18.0/Grok_Bot_0.18.0_Setup.exe";
+  "https://downloads.cursor.com/grokbot/stable/win32-x64/0.24.0/Grok_Bot_0.24.0_Setup.exe";
 const expectedInstallerHash =
-  "464079A15EF5FA8B61CCEA8FFFCC78F63CFCF6DF65FB0AD5E725D8B95F7E437E";
-const expectedInstallerSize = 125825552;
+  "CA83A45EE489371D18D919B17FA49C547F9E9229B8CB0A2406B8E708D59DFF7D";
+const expectedInstallerSize = 124035544;
 const powershell = path.join(
   process.env.SystemRoot || "C:\\Windows",
   "System32",
@@ -71,7 +76,7 @@ function createFixture(t, additionalFiles = []) {
   const manifest = {
     schemaVersion: 1,
     product: "Grok Bot",
-    version: "0.18.0",
+    version: "0.24.0",
     platform: "windows-x64",
     signer: {
       subject: expectedSignerSubject,
@@ -87,7 +92,11 @@ function createFixture(t, additionalFiles = []) {
   return { temporary, tree, manifestPath };
 }
 
-function verifyFixture(fixture, signerThumbprint = expectedSignerThumbprint) {
+function verifyFixture(
+  fixture,
+  signerThumbprint = expectedSignerThumbprint,
+  diagnosticPath = "",
+) {
   const command = String.raw`
 $ErrorActionPreference = 'Stop'
 function Get-AuthenticodeSignature {
@@ -100,7 +109,14 @@ function Get-AuthenticodeSignature {
     }
   }
 }
-& $env:CODEX_BOT_TEST_VERIFIER -InstallRoot $env:CODEX_BOT_TEST_TREE -ManifestPath $env:CODEX_BOT_TEST_MANIFEST | ConvertTo-Json -Compress
+$verifyParameters = @{
+  InstallRoot = $env:CODEX_BOT_TEST_TREE
+  ManifestPath = $env:CODEX_BOT_TEST_MANIFEST
+}
+if (-not [string]::IsNullOrWhiteSpace($env:CODEX_BOT_TEST_DIAGNOSTIC)) {
+  $verifyParameters.DiagnosticPath = $env:CODEX_BOT_TEST_DIAGNOSTIC
+}
+& $env:CODEX_BOT_TEST_VERIFIER @verifyParameters | ConvertTo-Json -Compress
 `;
   return childProcess.spawnSync(
     powershell,
@@ -122,12 +138,13 @@ function Get-AuthenticodeSignature {
         CODEX_BOT_TEST_MANIFEST: fixture.manifestPath,
         CODEX_BOT_TEST_SIGNER_SUBJECT: expectedSignerSubject,
         CODEX_BOT_TEST_SIGNER_THUMBPRINT: signerThumbprint,
+        CODEX_BOT_TEST_DIAGNOSTIC: diagnosticPath,
       },
     },
   );
 }
 
-test("the reviewed 0.18 runtime manifest is complete, canonical, and pinned", () => {
+test("the reviewed 0.24 runtime manifest is complete, canonical, and pinned", () => {
   const manifest = JSON.parse(fs.readFileSync(releaseManifestPath, "utf8"));
   assert.deepEqual(
     {
@@ -139,7 +156,7 @@ test("the reviewed 0.18 runtime manifest is complete, canonical, and pinned", ()
     {
       schemaVersion: 1,
       product: "Grok Bot",
-      version: "0.18.0",
+      version: "0.24.0",
       platform: "windows-x64",
     },
   );
@@ -166,15 +183,15 @@ test("the reviewed 0.18 runtime manifest is complete, canonical, and pinned", ()
   );
   assert.equal(
     byPath.get("resources/app.asar"),
-    "38e85c0e5042c0257db7925e1e55709d6d155d90d92fe26ad654127d509766e0",
+    "a4069303cddd59174b3c1b5491f5715f0423dc7b94832d75e71a4f9c4c3f9a1a",
   );
   assert.equal(
     byPath.get("Grok Bot.exe"),
-    "86719c9dcbfc580b7bc29ece62302401a7622ae577e2cff42b4c525db674f1ca",
+    "a862182f1be1ab670a9cdfec6b4efe480fa33a9cb1798c9259a531338ec19a41",
   );
   assert.equal(
     byPath.get("Uninstall Grok Bot.exe"),
-    "4e4045884146e852beb42b22d95c509d6a5439e362236410eb5d45cc9cfe380a",
+    "f1e53b124e233fc6c5e13fc7402417c6ddd1e19cd3ecca844c9d8589cb604233",
   );
   for (const required of [
     "d3dcompiler_47.dll",
@@ -195,6 +212,264 @@ test("the runtime verifier accepts a complete matching tree with the pinned sign
   const result = verifyFixture(fixture);
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.equal(JSON.parse(result.stdout).ok, true);
+});
+
+test("the Windows PowerShell runtime verifier hashes files beyond MAX_PATH", (t) => {
+  const longRelativePath = `resources/payload-${"a".repeat(220)}.bin`;
+  const fixture = createFixture(t, [[longRelativePath, "long path bytes\n"]]);
+  assert.ok(
+    path.join(fixture.tree, ...longRelativePath.split("/")).length > 260,
+    "the fixture must exercise a path longer than legacy MAX_PATH",
+  );
+  const result = verifyFixture(fixture);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(JSON.parse(result.stdout).ok, true);
+});
+
+test("the installer short-path drive alias keeps deep verified runtime files readable", (t) => {
+  const temporary = fs.mkdtempSync(
+    path.join(os.tmpdir(), "open-bot-vendor-alias-"),
+  );
+  const target = path.join(temporary, `runtime-${"a".repeat(80)}`);
+  const aliasParent = path.join(temporary, "installer-temp");
+  const targetPathFile = path.join(aliasParent, "target.txt");
+  const aliasPathFile = path.join(aliasParent, "alias.txt");
+  const deepRelative = path.join(
+    "resources",
+    "app.asar.unpacked",
+    "dist",
+    "deps",
+    "tree-sitter",
+    "build",
+    "Release",
+    "obj",
+    "tree_sitter_runtime_binding",
+    "tree_sit.E0CE0B96.tlog",
+    "tree_sitter_runtime_binding.lastbuildstate",
+  );
+  const deepTarget = path.join(target, deepRelative);
+  t.after(() => {
+    if (fs.existsSync(aliasPathFile)) {
+      childProcess.spawnSync(
+        powershell,
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          vendorRuntimeAliasHelper,
+          "-TargetPathFile",
+          targetPathFile,
+          "-AliasPathFile",
+          aliasPathFile,
+          "-Remove",
+        ],
+        { encoding: "utf8" },
+      );
+    }
+    fs.rmSync(temporary, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.dirname(deepTarget), { recursive: true });
+  fs.mkdirSync(aliasParent);
+  fs.writeFileSync(deepTarget, "deep runtime file\n");
+  fs.writeFileSync(targetPathFile, target);
+  assert.ok(deepTarget.length > 260, "the source fixture must exceed MAX_PATH");
+
+  const result = childProcess.spawnSync(
+    powershell,
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      vendorRuntimeAliasHelper,
+      "-TargetPathFile",
+      targetPathFile,
+      "-AliasPathFile",
+      aliasPathFile,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const aliasRoot = fs.readFileSync(aliasPathFile, "utf8").trim();
+  assert.match(aliasRoot, /^[R-Z]:\\$/);
+  const deepAlias = path.join(aliasRoot, deepRelative);
+  assert.ok(deepAlias.length < 260, "the alias fixture must fit below MAX_PATH");
+  assert.equal(fs.readFileSync(deepAlias, "utf8"), "deep runtime file\n");
+  const remove = childProcess.spawnSync(
+    powershell,
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      vendorRuntimeAliasHelper,
+      "-TargetPathFile",
+      targetPathFile,
+      "-AliasPathFile",
+      aliasPathFile,
+      "-Remove",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(remove.status, 0, remove.stderr || remove.stdout);
+  assert.equal(fs.existsSync(aliasRoot), false);
+});
+
+test(
+  "real Inno external copying reads a deep runtime through the short-path drive alias",
+  { timeout: 30_000 },
+  (t) => {
+    if (process.platform !== "win32")
+      return t.skip("The Inno external-copy probe is Windows-only.");
+    const isccCandidates = [
+      process.env.CODEX_BOT_ISCC,
+      path.join(
+        process.env.LOCALAPPDATA || "",
+        "Programs",
+        "Inno Setup 6",
+        "ISCC.exe",
+      ),
+      path.join(
+        process.env.ProgramFiles || "C:\\Program Files",
+        "Inno Setup 6",
+        "ISCC.exe",
+      ),
+      path.join(
+        process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)",
+        "Inno Setup 6",
+        "ISCC.exe",
+      ),
+    ].filter(Boolean);
+    const iscc = isccCandidates.find((candidate) => fs.existsSync(candidate));
+    if (!iscc) return t.skip("Inno Setup 6 is not installed.");
+
+    const temporary = fs.mkdtempSync(
+      path.join(os.tmpdir(), "open-bot-inno-external-alias-"),
+    );
+    const target = path.join(temporary, `runtime-${"b".repeat(80)}`);
+    const records = path.join(temporary, "records");
+    const targetPathFile = path.join(records, "target.txt");
+    const aliasPathFile = path.join(records, "alias.txt");
+    const installRoot = path.join(temporary, "installed");
+    const deepRelative = path.join(
+      "resources",
+      "app.asar.unpacked",
+      "dist",
+      "deps",
+      "tree-sitter",
+      "build",
+      "Release",
+      "obj",
+      "tree_sitter_runtime_binding",
+      "tree_sit.E0CE0B96.tlog",
+      "tree_sitter_runtime_binding.lastbuildstate",
+    );
+    const deepTarget = path.join(target, deepRelative);
+    t.after(() => {
+      if (fs.existsSync(aliasPathFile)) {
+        childProcess.spawnSync(
+          powershell,
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            vendorRuntimeAliasHelper,
+            "-TargetPathFile",
+            targetPathFile,
+            "-AliasPathFile",
+            aliasPathFile,
+            "-Remove",
+          ],
+          { encoding: "utf8" },
+        );
+      }
+      fs.rmSync(temporary, { recursive: true, force: true });
+    });
+    fs.mkdirSync(path.dirname(deepTarget), { recursive: true });
+    fs.mkdirSync(records);
+    fs.writeFileSync(deepTarget, "copied through subst\n");
+    fs.writeFileSync(targetPathFile, target);
+    assert.ok(deepTarget.length > 260, "the source fixture must exceed MAX_PATH");
+
+    const alias = childProcess.spawnSync(
+      powershell,
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        vendorRuntimeAliasHelper,
+        "-TargetPathFile",
+        targetPathFile,
+        "-AliasPathFile",
+        aliasPathFile,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(alias.status, 0, alias.stderr || alias.stdout);
+    const aliasRoot = fs.readFileSync(aliasPathFile, "utf8").trim();
+    const probePath = path.join(temporary, "external-copy-probe.iss");
+    fs.writeFileSync(
+      probePath,
+      String.raw`[Setup]
+AppId={{674295FD-91D1-40DC-8BDE-83CFD0858919}
+AppName=Open Bot external copy probe
+AppVersion=1.0
+DefaultDirName=${installRoot}
+Uninstallable=no
+PrivilegesRequired=lowest
+OutputDir=${temporary}
+OutputBaseFilename=external-copy-probe
+
+[Files]
+Source: "${aliasRoot}*"; DestDir: "{app}\\copied"; Flags: external ignoreversion recursesubdirs createallsubdirs
+`,
+    );
+    const compile = childProcess.spawnSync(iscc, ["/Qp", probePath], {
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    assert.equal(
+      compile.status,
+      0,
+      compile.stderr || compile.stdout || compile.error?.message,
+    );
+    const setup = path.join(temporary, "external-copy-probe.exe");
+    const execution = childProcess.spawnSync(
+      setup,
+      ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"],
+      { encoding: "utf8", timeout: 20_000 },
+    );
+    assert.equal(
+      execution.status,
+      0,
+      execution.stderr || execution.stdout || execution.error?.message,
+    );
+    assert.equal(
+      fs.readFileSync(path.join(installRoot, "copied", deepRelative), "utf8"),
+      "copied through subst\n",
+    );
+  },
+);
+
+test("the runtime verifier records a bounded installer diagnostic on failure", (t) => {
+  const fixture = createFixture(t);
+  const diagnosticPath = path.join(fixture.temporary, "verification.txt");
+  fs.appendFileSync(path.join(fixture.tree, "Grok Bot.exe"), "changed\n");
+  const result = verifyFixture(
+    fixture,
+    expectedSignerThumbprint,
+    diagnosticPath,
+  );
+  assert.notEqual(result.status, 0);
+  assert.match(fs.readFileSync(diagnosticPath, "utf8"), /hash mismatch/i);
 });
 
 test("the runtime verifier rejects missing, extra, and hash-mismatched files", async (t) => {
@@ -255,7 +530,7 @@ test("the vendor-installer verifier pins size, bytes, metadata, and artifact sig
   for (const pin of [
     String(expectedInstallerSize),
     expectedInstallerHash,
-    "0.18.0",
+    "0.24.0",
     "Grok Bot",
     "SpaceXAI",
     expectedSignerSubject,
@@ -277,7 +552,7 @@ test("the vendor-installer verifier pins size, bytes, metadata, and artifact sig
     path.join(os.tmpdir(), "codex-bot-installer-verifier-"),
   );
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
-  const fakeInstaller = path.join(temporary, "Grok_Bot_0.18.0_Setup.exe");
+  const fakeInstaller = path.join(temporary, "Grok_Bot_0.24.0_Setup.exe");
   fs.writeFileSync(fakeInstaller, "not the reviewed installer\n");
   const result = childProcess.spawnSync(
     powershell,
@@ -297,10 +572,10 @@ test("the vendor-installer verifier pins size, bytes, metadata, and artifact sig
   assert.match(result.stderr, /length is wrong/i);
 });
 
-test("manifest generation is deterministic and restricted to a clean signed 0.18 tree", () => {
+test("manifest generation is deterministic and restricted to a clean signed 0.24 tree", () => {
   const source = fs.readFileSync(manifestGenerator, "utf8");
   for (const required of [
-    "$expectedVersion = '0.18.0'",
+    "$expectedVersion = '0.24.0'",
     expectedSignerSubject,
     expectedSignerThumbprint,
     "FileAttributes]::ReparsePoint",
@@ -326,7 +601,7 @@ test("the bootstrap downloads only the explicitly authorized vendor-hosted pinne
   assert.ok(inno.includes(String(expectedInstallerSize)));
   assert.doesNotMatch(
     inno,
-    /Source:\s*"[^\r\n]*(?:Grok_Bot_0\.18\.0_Setup|CursorUserSetup-x64-0\.18\.0)\.exe"/i,
+    /Source:\s*"[^\r\n]*(?:Grok_Bot_0\.24\.0_Setup|CursorUserSetup-x64-0\.24\.0)\.exe"/i,
   );
   assert.match(
     inno,
@@ -343,7 +618,7 @@ test("the bootstrap downloads only the explicitly authorized vendor-hosted pinne
   );
   assert.match(inno, /cursor\.com\/terms-of-service/);
   assert.match(inno, /cursor\.com\/privacy/);
-  assert.match(inno, /exact separate 120 MiB per-user installer/);
+  assert.match(inno, /exact separate 119 MiB per-user installer/);
   assert.match(
     inno,
     /remains installed if Open Bot Setup fails, is canceled, or Open Bot is later uninstalled/,
@@ -403,7 +678,7 @@ test("interactive vendor acquisition requires a deliberate choice and rejects mi
   assert.match(existingOnly, /No download will occur/);
   assert.match(
     existingOnly,
-    /Setup did not find an exact, signed Grok Bot 0\.18\.0 installation/,
+    /Setup did not find an exact, signed Grok Bot 0\.24\.0 installation/,
   );
   assert.match(existingOnly, /Result := False;[\s\S]*Exit;/);
   assert.doesNotMatch(existingOnly, /DownloadAndVerifyVendorInstaller/);
@@ -1133,6 +1408,71 @@ test("bootstrap discovery is ordered, fail-closed, and ownership-safe", () => {
   );
 });
 
+test("installer accepts one quoted GROKBOTDIR wrapper and quiesces Always On before file-use checks", () => {
+  const inno = fs.readFileSync(
+    path.join(root, "installer", "CodexBot.iss"),
+    "utf8",
+  );
+  const disableAlwaysOn = fs.readFileSync(
+    path.join(root, "src", "runtime", "Disable-Always-On.ps1"),
+    "utf8",
+  );
+  const normalize = inno.slice(
+    inno.indexOf("function NormalizeCandidate"),
+    inno.indexOf("function CandidateFromCommandLine"),
+  );
+  assert.match(
+    normalize,
+    /Value\[1\] = '"'[\s\S]*Value\[Length\(Value\)\] = '"'/,
+  );
+  assert.match(
+    normalize,
+    /Delete\(Value, Length\(Value\), 1\);[\s\S]*Delete\(Value, 1, 1\);/,
+  );
+  assert.match(normalize, /Pos\('"', Value\) > 0/);
+  assert.match(
+    inno,
+    /Disable-Always-On\.ps1"; Flags: dontcopy/,
+    "the current shutdown helper must be available before [Files] replaces the installed copy",
+  );
+  assert.match(inno, /ExtractTemporaryFile\('Disable-Always-On\.ps1'\)/);
+  assert.match(
+    inno,
+    /Prepare-VendorRuntimeAlias\.ps1"; Flags: dontcopy/,
+  );
+  assert.match(
+    inno,
+    /ExtractTemporaryFile\('Prepare-VendorRuntimeAlias\.ps1'\)/,
+  );
+  assert.match(
+    inno,
+    /function GetVendorRoot[\s\S]*VendorCopyRoot[\s\S]*VerifiedVendorRoot/,
+  );
+  assert.match(
+    inno,
+    /function PrepareVendorCopySource[\s\S]*OpenBot-verified-vendor-root\.txt[\s\S]*OpenBot-vendor-alias\.txt[\s\S]*Prepare-VendorRuntimeAlias\.ps1[\s\S]*AliasPathFile[\s\S]*ewWaitUntilTerminated/,
+  );
+  assert.match(
+    inno,
+    /function StopInstalledOpenBotForUpgrade[\s\S]*Disable-Always-On\.ps1[\s\S]*-InstallRoot/,
+  );
+  const prepareToInstall = inno.slice(
+    inno.indexOf("function PrepareToInstall"),
+    inno.indexOf("function NextButtonClick"),
+  );
+  assert.ok(
+    prepareToInstall.indexOf("PrepareVendorCopySource") <
+      prepareToInstall.indexOf("StopInstalledOpenBotForUpgrade"),
+    "the verified runtime must have a short copy alias before file-use checks",
+  );
+  assert.match(prepareToInstall, /StopInstalledOpenBotForUpgrade/);
+  assert.match(disableAlwaysOn, /param\([\s\S]*\[string\]\$InstallRoot/);
+  assert.match(
+    disableAlwaysOn,
+    /Unregister-ScheduledTask -TaskName 'Open Bot'/,
+  );
+});
+
 test("bootstrap silent, cancellation, and rollback semantics are explicit", () => {
   const inno = fs.readFileSync(
     path.join(root, "installer", "CodexBot.iss"),
@@ -1182,7 +1522,7 @@ test("both installer phases verify the complete runtime before Grok Bot.exe can 
   assert.match(inno, /Verify-GrokBotRuntime\.ps1"; Flags: dontcopy/);
   assert.match(
     inno,
-    /grok-bot-0\.18\.0-windows-x64\.manifest\.json"; Flags: dontcopy/,
+    /grok-bot-0\.24\.0-windows-x64\.manifest\.json"; Flags: dontcopy/,
   );
   assert.match(inno, /function PrepareToInstall[\s\S]*PrepareVendorDependency/);
   assert.match(
@@ -1191,11 +1531,11 @@ test("both installer phases verify the complete runtime before Grok Bot.exe can 
   );
   assert.match(
     inno,
-    /grok-bot-0\.18\.0-windows-x64\.manifest\.json"; DestDir: "\{app\}\\tools\\integrity"/,
+    /grok-bot-0\.24\.0-windows-x64\.manifest\.json"; DestDir: "\{app\}\\tools\\integrity"/,
   );
   assert.match(
     inno,
-    /Source: "\{code:GetVendorRoot\}\\\*"[\s\S]*ExternalSize: 496010226/,
+    /Source: "\{code:GetVendorRoot\}\\\*"[\s\S]*ExternalSize: 467270919/,
   );
   const verification = install.indexOf(
     "& $runtimeVerifier -InstallRoot $appRoot -ManifestPath $runtimeManifest",
@@ -1239,8 +1579,10 @@ test("release building gates bootstrap inputs and never stages the proprietary i
   for (const required of [
     "Verify-GrokBotInstaller.ps1",
     "Verify-GrokBotRuntime.ps1",
-    "grok-bot-0.18.0-windows-x64.manifest.json",
+    "Prepare-VendorRuntimeAlias.ps1",
+    "grok-bot-0.24.0-windows-x64.manifest.json",
     "@('check', 'test', 'audit:release')",
+    "OPEN_BOT_AUDIT_DEVELOPMENT_ARTIFACTS",
   ]) {
     assert.ok(
       builder.includes(required),
@@ -1249,7 +1591,7 @@ test("release building gates bootstrap inputs and never stages the proprietary i
   }
   assert.doesNotMatch(
     builder,
-    /downloads\.cursor\.com|Grok_Bot_0\.18\.0_Setup\.exe|CursorUserSetup-x64-0\.18\.0\.exe/i,
+    /downloads\.cursor\.com|Grok_Bot_0\.24\.0_Setup\.exe|CursorUserSetup-x64-0\.24\.0\.exe/i,
   );
   const inno = fs.readFileSync(
     path.join(root, "installer", "CodexBot.iss"),

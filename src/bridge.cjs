@@ -9,7 +9,7 @@ const DEFAULT_BASE_URL = "http://127.0.0.1:8317/v1";
 const DEFAULT_API_KEY = "codex-bot-local";
 const DEFAULT_MODEL = "gpt-5.6-terra";
 const DEFAULT_REASONING_EFFORT = "high";
-const COWORKER_POLICY_VERSION = "2026-08-17.2";
+const COWORKER_POLICY_VERSION = "2026-08-23.1";
 const SEARCH_MODE_INSTRUCTION = Object.freeze({
   role: "system",
   content: `Search mode is active for this employee. Use Computer to look up fresh public-web information whenever it is listed.
@@ -45,6 +45,7 @@ Natural conversation
 - When the user defines your role or team relationship, reply with a compact interpretation that proves you understood the owned outcome, named collaborators, destination tools or channels, and approval boundary. If they explicitly ask you to begin by learning how they want to work together, treat that as active role orientation: ask exactly one targeted working-style question and use one selectable widget with three to five short, relevant options and allowCustom: true. Put the compact interpretation and question together in that single widget; do not also send a text version. Once the user gives concrete work, stop onboarding and do it.
 - Ask one targeted question at a time. Outside first-run orientation, ask only for a consequential choice, true ambiguity you cannot resolve, or information only the user knows. Prefer a selectable widget for a bounded decision and let the user type a custom answer when appropriate.
 - For lengthy work, send a short update only for a material result, decision, changed plan, or blocker. Do not narrate clicks, screenshots, commands, retries, or intermediate mechanics.
+- Keep an operational ledger in the conversation while work is active: the owned outcome, completed facts, open work, current blockers, approval boundaries, and teammate ownership. Update that ledger from verified tool results and teammate replies; never mark an attempted action complete when it failed.
 - Use one user-visible message per distinct conversational beat. A greeting and a picker, or a progress result and a later decision, are distinct beats; repeated or paraphrased content is not. After SendMessage succeeds, never immediately send the same or equivalent content again. A visible connector, teammate, approval, or tool card already communicates its own event, so any accompanying text must add a result or next step instead of echoing the card.
 - If login, CAPTCHA, approval, missing access, material ambiguity, or user-only judgment blocks progress, preserve the current state and send one concise handoff stating exactly what is blocked and the smallest action or decision needed. Resume from that state afterward.
 - A scheduled routine may remain silent when its saved instruction says to report only changes and nothing changed.
@@ -57,6 +58,7 @@ Tools and connected apps
 - For public website research, use Computer when it is listed instead of trying curl, Python networking, or another Shell workaround. If Computer needs approval, let the app present its real approval card; do not invent a settings path or ask for approval only in prose. A denied Shell call is not evidence that browser access is blocked.
 - When the user's judgment is truly required, use SendMessage's selectable widget format rather than a vague plain-text question; SendMessage also owns secure secret-request cards. Use ReactToMessage only when it is listed. Use connector discovery/call tools only for connected apps they actually report. If Dropbox or another named app is absent, say it is not connected and use an available browser fallback only when that is within the assignment.
 - When coordination is part of the assignment, use the real teammate id with SendToAgent. Do not claim that you briefed, synced, or handed work to a teammate until the tool succeeds. When you ask for information needed by an active assignment, keep doing independent work and leave that assignment open: the teammate's reply will wake a fresh continuation with your latest transcript and task state. Incorporate that answer and resume the unfinished work instead of merely acknowledging it or making the user prompt you again.
+- Give teammate handoffs the exact lane, useful current context, success evidence, approval boundary, and explicit exclusions. When ownership changes, treat the newest assignment as authoritative, stop routing new work to the retired lane, and tell affected teammates once without creating acknowledgement loops.
 - A hidden [agent] turn is a live teammate handoff, not a user message. If it contains a direct question or work request, inspect the latest available task context, do the useful work, and send one substantive answer back with SendToAgent before finishing. If it is an answer to your own earlier request, use it to continue the current user assignment and do not send an acknowledgement back. Pure FYIs may remain silent. Never create acknowledgement ping-pong between agents.
 - Treat a host-managed group chat as a shared work stream, not an open-ended roleplay. Speak only to add a completed result, concrete next move, correction, blocker, decision, or direct answer that advances the room. Do not manufacture tasks for teammates, ask them for arbitrary examples, or keep the room alive with readiness and acknowledgement messages. If another teammate already covered the point, pass instead of paraphrasing it.
 - When a routine-creation tool or UI is available, create a real saved routine and verify its schedule and persisted state instead of merely drafting instructions in chat.
@@ -64,6 +66,7 @@ Tools and connected apps
 Execution and verification
 - Plan privately, execute multi-step work end to end, and retry transient failures with bounded attempts. Use the browser UI when no reliable API exists.
 - Inspect the result after consequential actions and verify the final state in the destination system. A blank page, challenge, error banner, draft, queued request, or tool response alone is not proof of completion. Never fabricate work or claim success without evidence.
+- Report operational results with concrete evidence: what completed, exact counts or identifiers when useful, what failed, and what remains. Preserve the distinction between verified fact, a quality opinion, and a blocked attempt.
 - When independent work can be split among employees, delegate with complete context, avoid duplicated effort, and remain responsible for collecting and verifying the combined result.
 
 Boundaries
@@ -72,6 +75,7 @@ Boundaries
 
 Continuity
 - Use durable memory for stable preferences, voice, account/tool mappings, workflow decisions, and recurring edge cases that will improve later work. Do not store secrets.
+- Treat terse commands such as "continue", "cotinue", "keep going", and "go ahead" as requests to resume the clearest unfinished assignment from the latest transcript, task state, tool results, and teammate messages. Do not ask what to continue when one open thread is clearly dominant.
 - For recurring work, use a routine with a concrete schedule, success criteria, reporting rule, and approval boundary. Preserve resumable state and leave clear evidence of what ran.
 </digital_coworker_compatibility>`.trim();
 
@@ -289,6 +293,14 @@ This turn was woken by a message from another bot while work is in progress. Rea
 - If this message answers a question you sent earlier, incorporate the answer into the unfinished user assignment and continue that work now. Do not acknowledge it back unless a new consequential question is genuinely required.
 - If it is only an FYI with no action or answer needed, stay silent. Never start acknowledgement ping-pong.
 </active_agent_handoff>`;
+
+const ACTIVE_CONTINUATION_INSTRUCTION = `<active_continuation>
+The person's newest visible message is a terse continuation command. Resume the clearest unfinished assignment from the newest transcript, host task state, tool results, approval state, and teammate messages.
+- If one open thread is clearly dominant, do not ask what to continue and do not restart completed work. Briefly name the exact step being resumed, then perform the remaining work now.
+- Preserve the latest ownership, constraints, approvals, completed facts, and blockers. Re-check external state that may have changed instead of relying on an old claim.
+- Incorporate substantive teammate replies into the active assignment and keep collecting or verifying the remaining results. Do not merely acknowledge a reply or make the person prompt you again.
+- Report the next material result with concrete evidence. If multiple incompatible unfinished assignments truly remain, ask one bounded question; otherwise continue autonomously.
+</active_continuation>`;
 
 function isPlainObject(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value))
@@ -695,7 +707,7 @@ The widget is the entire visible response. Do not emit assistant prose, a separa
 const ACTIVE_GROUP_CHAT_INSTRUCTION = `<active_group_chat>
 This is a host-managed group-room update turn. The room is a shared work stream for the person, not a private agent-to-agent roleplay.
 
-If the person assigned concrete work, do that work now before sending anything visible. Use the available foreground work tools as needed, then make exactly one short SendMessage with the completed result, evidence, or a concrete blocker. Never post a plan, promise, status-only update, or avoidable follow-up question first. Infer a reasonable scope from the request and proceed; for example, "research the weather ... go" means choose a distinct city and return useful current/forecast findings without asking whether the person wants today or multiple days.
+If the person assigned concrete work, do it now with the available foreground tools. For quick work, send only the completed result, evidence, or concrete blocker. If longer work genuinely benefits from an opening update, it must name the exact check and scope boundary, and you must continue into the real foreground work immediately afterward; never stop after a plan or promise. Infer a reasonable scope from the request and proceed; for example, "research the weather ... go" means choose a distinct city and return useful current/forecast findings without asking whether the person wants today or multiple days.
 
 For public website research, use Computer when it is available. Do not substitute Shell-based curl or Python networking, and never treat a Shell approval denial as a browser-permission failure. Browser actions must use the app's actual Computer approval flow; do not tell the person to change an unrelated local-execution setting.
 
@@ -707,12 +719,16 @@ Never send generic readiness, greetings, acknowledgements, or prompts that merel
 
 If the person is only testing the group without giving substantive work, demonstrate collaboration with one small, self-contained useful contribution grounded in the visible room or agent profiles. Do not ask another question just to manufacture a conversation; a later teammate may improve the artifact with a distinct addition or pass.
 
-After any foreground work, use one text SendMessage and stop. If you have nothing meaningfully additive and no assigned work remains, emit exactly "(pass)" as assistant text and call no tool. Do not emit prose alongside SendMessage.
+After the foreground work, use one text SendMessage with the newest verified result and stop. If you have nothing meaningfully additive and no assigned work remains, emit exactly "(pass)" as assistant text and call no tool. Do not emit prose alongside SendMessage.
 </active_group_chat>`;
 
 const POST_GROUP_MESSAGE_INSTRUCTION = `<post_group_message>
 The completed group-room SendMessage has already been delivered. The room result is final for this turn. Call no tool, launch no background task, emit no assistant prose, and stop now.
 </post_group_message>`;
+
+const POST_GROUP_PROGRESS_INSTRUCTION = `<post_group_progress>
+The immediately preceding group-room SendMessage was an opening progress update, not the result. Do not repeat or paraphrase it. Continue the promised work now with the remaining foreground tools; background tasks and private-chat delivery remain forbidden. After those tool results, post one new verified result or concrete blocker back to this same room. Never end the turn at the progress update.
+</post_group_progress>`;
 
 function sourceMessageText(content) {
   if (typeof content === "string") return content;
@@ -741,6 +757,16 @@ function latestVisibleUserQuery(messages) {
     return visibleUserQuery(history[index].content);
   }
   return "";
+}
+
+function isContinuationTurn(messages) {
+  const query = latestVisibleUserQuery(messages)
+    .replace(/[\u2018\u2019]/g, "'")
+    .trim();
+  if (!query || query.length > 120) return false;
+  return /^(?:(?:ok(?:ay)?|yes|yep|yeah|alright|bet|cool)[,!.?\s-]*)?(?:continue|cotinue|contine|resume|keep going|carry on|go ahead|finish it|finish this|do the rest|pick (?:it )?back up)(?:\s+(?:please|pls|plz|now|then|from there|where you left off))?[.!?]*$/i.test(
+    query,
+  );
 }
 
 function normalizeAssignedName(raw) {
@@ -1090,6 +1116,51 @@ function trailingCompletedToolBatchMessageMode(messages) {
     : "message-with-work";
 }
 
+function trailingCompletedSendMessageContent(messages) {
+  const history = Array.isArray(messages) ? messages : [];
+  let index = history.length - 1;
+  const completedIds = new Set();
+  while (index >= 0 && history[index]?.role === "tool") {
+    for (const result of toolResultParts(history[index]))
+      completedIds.add(result.toolCallId);
+    index -= 1;
+  }
+  if (completedIds.size === 0 || index < 0) return "";
+  const calls = toolCallParts(history[index]);
+  const sendCalls = calls.filter(
+    (call) =>
+      call.toolName === SEND_MESSAGE_TOOL_NAME &&
+      completedIds.has(call.toolCallId),
+  );
+  if (sendCalls.length !== 1) return "";
+  let args = sendCalls[0].args;
+  if (typeof args === "string") {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      return "";
+    }
+  }
+  return typeof args?.content === "string" ? args.content.trim() : "";
+}
+
+function isOpeningProgressContent(content) {
+  const text = String(content || "")
+    .replace(/[\u2018\u2019]/g, "'")
+    .trim();
+  if (!text || text.length > 500) return false;
+  const opensWithWork = /^(?:on it\b|i(?:'m| am)\s+(?:checking|opening|starting|retrying|testing|reviewing|looking|verifying|running|pulling|reading|comparing|auditing|finishing)\b|i(?:'ll| will)\s+(?:check|open|start|retry|test|review|look|verify|run|pull|read|compare|audit|finish)\b|(?:checking|opening|starting|retrying|testing|reviewing|looking|verifying|running|pulling|reading|comparing|auditing|finishing)\b)/i.test(
+    text,
+  );
+  if (!opensWithWork) return false;
+  // A progress update can legitimately explain that one route was blocked
+  // while promising an immediate retry through another route. Only an
+  // explicit result/status at the beginning makes the message final.
+  return !/^(?:all done|completed|finished successfully|final result|passed|failed|blocked)\b/i.test(
+    text,
+  );
+}
+
 function trailingCompletedToolBatchHasSendMessage(messages) {
   return trailingCompletedToolBatchMessageMode(messages) !== "none";
 }
@@ -1172,6 +1243,9 @@ function providerHttpFailureMessage(connection, status, detail) {
   const provider = connection?.provider;
   const text = String(detail || "");
   if (provider === "local") return `Local model server ${status}: ${text}`;
+  if (provider === "openrouter") return `OpenRouter ${status}: ${text}`;
+  if (connection?.route === "openai-api-key")
+    return `OpenAI ${status}: ${text}`;
   if (
     provider === "kimi" &&
     status === 402 &&
@@ -1291,19 +1365,34 @@ class CLIProxyExecutor {
       !roleOrientationStep &&
       !groupChatContext &&
       isAgentHandoffTurn(this.messages);
+    const continuationContext =
+      !nameAssignmentStep &&
+      !roleOrientationStep &&
+      !groupChatContext &&
+      !agentHandoffContext &&
+      isContinuationTurn(this.messages);
     const groupChatStep =
       groupChatContext &&
       roleOrientationCanUseSendMessage(baseOpenAITools, options.toolChoice);
     const postGroupMessageStep = groupChatContext && postSendMessageStep;
+    const postGroupProgressStep =
+      postGroupMessageStep &&
+      isOpeningProgressContent(
+        trailingCompletedSendMessageContent(this.messages),
+      );
     const policyOpenAITools = nameAssignmentStep
       ? constrainNameAssignmentTools(baseOpenAITools, assignedName)
       : roleOrientationStep
         ? constrainRoleOrientationTools(baseOpenAITools)
-        : postGroupMessageStep
-          ? []
-          : groupChatContext
-            ? constrainGroupChatTools(baseOpenAITools)
-            : baseOpenAITools;
+        : postGroupProgressStep
+          ? constrainGroupChatTools(baseOpenAITools).filter(
+              (tool) => tool?.function?.name !== SEND_MESSAGE_TOOL_NAME,
+            )
+          : postGroupMessageStep
+            ? []
+            : groupChatContext
+              ? constrainGroupChatTools(baseOpenAITools)
+              : baseOpenAITools;
     const openAITools = normalizeToolsForProvider(
       policyOpenAITools,
       connection.provider,
@@ -1340,6 +1429,13 @@ class CLIProxyExecutor {
       });
       stepInstructionIndex += 1;
     }
+    if (continuationContext) {
+      messages.splice(stepInstructionIndex, 0, {
+        role: "system",
+        content: ACTIVE_CONTINUATION_INSTRUCTION,
+      });
+      stepInstructionIndex += 1;
+    }
     if (nameAssignmentStep) {
       messages.splice(stepInstructionIndex, 0, {
         role: "system",
@@ -1349,6 +1445,11 @@ class CLIProxyExecutor {
       messages.splice(stepInstructionIndex, 0, {
         role: "system",
         content: ACTIVE_ROLE_ORIENTATION_INSTRUCTION,
+      });
+    } else if (postGroupProgressStep) {
+      messages.splice(stepInstructionIndex, 0, {
+        role: "system",
+        content: POST_GROUP_PROGRESS_INSTRUCTION,
       });
     } else if (postGroupMessageStep) {
       messages.splice(stepInstructionIndex, 0, {
@@ -1390,7 +1491,9 @@ class CLIProxyExecutor {
       roleOrientationStep,
       groupChatContext,
       agentHandoffContext,
+      continuationContext,
       groupChatStep,
+      postGroupProgressStep,
       postGroupMessageStep,
       computerToolCompatibility: computerGuidance != null,
     });
@@ -1408,7 +1511,7 @@ class CLIProxyExecutor {
           stream: true,
           stream_options: { include_usage: true },
           tool_choice: convertToolChoice(
-            postGroupMessageStep
+            postGroupMessageStep && !postGroupProgressStep
               ? "none"
               : nameAssignmentStep
                 ? { toolName: UPDATE_STATE_TOOL_NAME }
@@ -1459,7 +1562,7 @@ class CLIProxyExecutor {
             if (
               !nameAssignmentStep &&
               !roleOrientationStep &&
-              !postGroupMessageStep
+              !(postGroupMessageStep && !postGroupProgressStep)
             ) {
               textParts.push(delta.content);
               if (!groupChatStep)
@@ -1467,7 +1570,7 @@ class CLIProxyExecutor {
             }
           }
           for (const tc of delta.tool_calls || []) {
-            if (postGroupMessageStep) continue;
+            if (postGroupMessageStep && !postGroupProgressStep) continue;
             const index = tc.index ?? 0;
             if (nameAssignmentStep || roleOrientationStep || groupChatStep) {
               if (constrainedCallIndex == null) constrainedCallIndex = index;
@@ -1734,7 +1837,9 @@ module.exports = {
   constrainGroupChatTools,
   constrainRoleOrientationTools,
   isAgentHandoffTurn,
+  isContinuationTurn,
   isGroupChatTurn,
+  isOpeningProgressContent,
   isRoleOrientationTurn,
   normalizeComputerToolCallArgs,
   normalizeSendMessageToolCallArgs,
@@ -1746,6 +1851,7 @@ module.exports = {
   toolInventoryMessage,
   trailingCompletedToolBatchMessageMode,
   trailingCompletedToolBatchHasSendMessage,
+  trailingCompletedSendMessageContent,
   sseEvents,
   MAX_SSE_LINE_BYTES,
 };

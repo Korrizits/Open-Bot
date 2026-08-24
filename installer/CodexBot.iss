@@ -1,23 +1,23 @@
-#define AppCanonicalVersion "0.1.10"
+#define AppCanonicalVersion "0.1.11"
 #define AppPublisher "Open Bot contributors"
 #define AppURL "https://github.com/LimonLimez/Open-Bot"
 #define DevelopmentBuild GetEnv("CODEX_BOT_INSTALLER_DEVELOPMENT")
-#define VendorVersion "0.18.0"
-#define VendorInstallerName "Grok_Bot_0.18.0_Setup.exe"
-#define VendorInstallerURL "https://downloads.cursor.com/grokbot/stable/win32-x64/0.18.0/Grok_Bot_0.18.0_Setup.exe"
-#define VendorInstallerSHA256 "464079A15EF5FA8B61CCEA8FFFCC78F63CFCF6DF65FB0AD5E725D8B95F7E437E"
-#define VendorInstallerSize "125825552"
+#define VendorVersion "0.24.0"
+#define VendorInstallerName "Grok_Bot_0.24.0_Setup.exe"
+#define VendorInstallerURL "https://downloads.cursor.com/grokbot/stable/win32-x64/0.24.0/Grok_Bot_0.24.0_Setup.exe"
+#define VendorInstallerSHA256 "CA83A45EE489371D18D919B17FA49C547F9E9229B8CB0A2406B8E708D59DFF7D"
+#define VendorInstallerSize "124035544"
 
 #if DevelopmentBuild == "1"
   #define AppName "Open Bot DEVELOPMENT TEST BUILD"
-  #define AppVersion "0.1.10 DEVELOPMENT TEST BUILD"
+  #define AppVersion "0.1.11 DEVELOPMENT TEST BUILD"
   #define AppOutputBaseFilename GetEnv("CODEX_BOT_INSTALLER_OUTPUT_BASENAME")
   #define AppVersionInfoDescription "Open Bot DEVELOPMENT TEST installer - DO NOT PUBLISH"
   #define AppVersionInfoProductName "Open Bot DEVELOPMENT TEST BUILD"
 #else
   #define AppName "Open Bot"
-  #define AppVersion "0.1.10"
-  #define AppOutputBaseFilename "OpenBot-Setup-0.1.10"
+  #define AppVersion "0.1.11"
+  #define AppOutputBaseFilename "OpenBot-Setup-0.1.11"
   #define AppVersionInfoDescription "Open Bot installer"
   #define AppVersionInfoProductName "Open Bot"
 #endif
@@ -73,6 +73,7 @@ Source: "..\src\runtime\CodexBot-Hidden-Runner.vbs"; DestDir: "{app}\tools\runti
 Source: "..\src\runtime\Local-Service-Identity.ps1"; DestDir: "{app}\tools\runtime"; Flags: ignoreversion
 Source: "..\src\runtime\Enable-Always-On.ps1"; DestDir: "{app}\tools\runtime"; Flags: ignoreversion
 Source: "..\src\runtime\Disable-Always-On.ps1"; DestDir: "{app}\tools\runtime"; Flags: ignoreversion
+Source: "..\src\runtime\Disable-Always-On.ps1"; Flags: dontcopy
 Source: "..\scripts\patch-app.cjs"; DestDir: "{app}\tools\scripts"; Flags: ignoreversion
 Source: "..\scripts\brand-executable.cjs"; DestDir: "{app}\tools\scripts"; Flags: ignoreversion
 Source: "..\scripts\Install-CodexBot.ps1"; DestDir: "{app}\tools\scripts"; Flags: ignoreversion
@@ -80,20 +81,22 @@ Source: "..\scripts\Verify-GrokBotInstaller.ps1"; DestDir: "{app}\tools\integrit
 Source: "..\scripts\Verify-GrokBotInstaller.ps1"; Flags: dontcopy
 Source: "..\scripts\Verify-GrokBotRuntime.ps1"; DestDir: "{app}\tools\integrity"; Flags: ignoreversion
 Source: "..\scripts\Verify-GrokBotRuntime.ps1"; Flags: dontcopy
-Source: "..\assets\grok-bot-0.18.0-windows-x64.manifest.json"; DestDir: "{app}\tools\integrity"; Flags: ignoreversion
-Source: "..\assets\grok-bot-0.18.0-windows-x64.manifest.json"; Flags: dontcopy
+Source: "..\scripts\Prepare-VendorRuntimeAlias.ps1"; Flags: dontcopy
+Source: "..\assets\grok-bot-0.24.0-windows-x64.manifest.json"; DestDir: "{app}\tools\integrity"; Flags: ignoreversion
+Source: "..\assets\grok-bot-0.24.0-windows-x64.manifest.json"; Flags: dontcopy
 Source: "..\assets\codex-bot.ico"; DestDir: "{app}\tools\assets"; Flags: ignoreversion
 Source: "..\assets\provider-icons\openai-codex.png"; DestDir: "{app}\tools\assets\provider-icons"; Flags: ignoreversion
 Source: "..\assets\provider-icons\anthropic-claude.png"; DestDir: "{app}\tools\assets\provider-icons"; Flags: ignoreversion
 Source: "..\assets\provider-icons\moonshot-kimi.png"; DestDir: "{app}\tools\assets\provider-icons"; Flags: ignoreversion
 Source: "..\assets\provider-icons\xai.png"; DestDir: "{app}\tools\assets\provider-icons"; Flags: ignoreversion
 Source: "..\assets\provider-icons\google-vertex.png"; DestDir: "{app}\tools\assets\provider-icons"; Flags: ignoreversion
+Source: "..\assets\provider-icons\openrouter.png"; DestDir: "{app}\tools\assets\provider-icons"; Flags: ignoreversion
 Source: "..\node_modules\*"; DestDir: "{app}\tools\node_modules"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\build\vendor\cliproxyapi\cli-proxy-api.exe"; DestDir: "{app}\tools\cliproxyapi"; Flags: ignoreversion
 Source: "..\build\vendor\cliproxyapi\LICENSE"; DestDir: "{app}\licenses"; DestName: "CLIProxyAPI-LICENSE.txt"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}\licenses"; DestName: "OpenBot-LICENSE.txt"; Flags: ignoreversion
 Source: "..\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{code:GetVendorRoot}\*"; DestDir: "{app}\app"; ExternalSize: 496010226; Flags: external ignoreversion recursesubdirs createallsubdirs
+Source: "{code:GetVendorRoot}\*"; DestDir: "{app}\app"; ExternalSize: 467270919; Flags: external ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
 Type: files; Name: "{app}\app\Open Bot.exe"
@@ -131,17 +134,25 @@ var
   VendorPrepared: Boolean;
   VendorInstalledBySetup: Boolean;
   VerifiedVendorRoot: String;
+  VendorCopyRoot: String;
+  VendorTargetPathFile: String;
+  VendorAliasPathFile: String;
   RequestedVendorRoot: String;
   LastVendorError: String;
+  LastVendorVerificationDiagnostic: String;
   VendorDownloadPolicyError: String;
+  InstalledRuntimeQuiesced: Boolean;
 
 const
   VendorUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall';
-  VendorDisplayName = 'Grok Bot 0.18.0';
+  VendorDisplayName = 'Grok Bot 0.24.0';
 
 function GetVendorRoot(Param: String): String;
 begin
-  Result := VerifiedVendorRoot;
+  if VendorCopyRoot <> '' then
+    Result := VendorCopyRoot
+  else
+    Result := VerifiedVendorRoot;
 end;
 
 function GetVendorInstallerSizeBytes: Int64;
@@ -180,22 +191,22 @@ begin
     wpSelectDir,
     'Grok Bot frontend',
     'Choose how Setup obtains the required third-party frontend.',
-    'Setup always reuses an exact Grok Bot 0.18.0 installation when one is available and never modifies it. Otherwise you can authorize Setup to download the exact separate 120 MiB per-user installer directly from downloads.cursor.com, verify its pinned SHA-256 and Anysphere signature, and install it as a separate vendor app. That app remains installed if Open Bot Setup fails, is canceled, or Open Bot is later uninstalled. Cursor Terms of Service and Privacy Policy apply: https://cursor.com/terms-of-service and https://cursor.com/privacy.',
+    'Setup always reuses an exact Grok Bot 0.24.0 installation when one is available and never modifies it. Otherwise you can authorize Setup to download the exact separate 119 MiB per-user installer directly from downloads.cursor.com, verify its pinned SHA-256 and Anysphere signature, and install it as a separate vendor app. That app remains installed if Open Bot Setup fails, is canceled, or Open Bot is later uninstalled. Cursor Terms of Service and Privacy Policy apply: https://cursor.com/terms-of-service and https://cursor.com/privacy.',
     True,
     False
   );
-  VendorChoicePage.Add('I authorize Setup to download and silently install the separate, pinned 120 MiB official Grok Bot 0.18.0 user app from downloads.cursor.com if no exact installed copy is found.');
-  VendorChoicePage.Add('Never download or install it; continue only with an exact existing Grok Bot 0.18.0 installation.');
+  VendorChoicePage.Add('I authorize Setup to download and silently install the separate, pinned 119 MiB official Grok Bot 0.24.0 user app from downloads.cursor.com if no exact installed copy is found.');
+  VendorChoicePage.Add('Never download or install it; continue only with an exact existing Grok Bot 0.24.0 installation.');
   VendorChoicePage.SelectedValueIndex := -1;
 
   DownloadPage := CreateDownloadPage(
-    'Downloading official Grok Bot 0.18.0',
+    'Downloading official Grok Bot 0.24.0',
     'The vendor installer is downloaded directly from downloads.cursor.com and is not contained in Open Bot.',
     @OnVendorDownloadProgress
   );
   DownloadPage.ShowBaseNameInsteadOfUrl := True;
   VendorProgressPage := CreateOutputMarqueeProgressPage(
-    'Preparing Grok Bot 0.18.0',
+    'Preparing Grok Bot 0.24.0',
     'Verifying and installing the separate vendor application.'
   );
 end;
@@ -206,13 +217,22 @@ begin
     Exit;
   ExtractTemporaryFile('Verify-GrokBotInstaller.ps1');
   ExtractTemporaryFile('Verify-GrokBotRuntime.ps1');
-  ExtractTemporaryFile('grok-bot-0.18.0-windows-x64.manifest.json');
+  ExtractTemporaryFile('Prepare-VendorRuntimeAlias.ps1');
+  ExtractTemporaryFile('grok-bot-0.24.0-windows-x64.manifest.json');
+  ExtractTemporaryFile('Disable-Always-On.ps1');
   IntegrityFilesExtracted := True;
 end;
 
 function NormalizeCandidate(Value: String): String;
 begin
   Value := Trim(Value);
+  if (Length(Value) >= 2) and (Value[1] = '"') and
+     (Value[Length(Value)] = '"') then
+  begin
+    Delete(Value, Length(Value), 1);
+    Delete(Value, 1, 1);
+    Value := Trim(Value);
+  end;
   if (Value = '') or (Pos('"', Value) > 0) or (Pos('\\', Value) = 1) then
   begin
     Result := '';
@@ -254,14 +274,20 @@ function VerifyVendorCandidate(Candidate: String): Boolean;
 var
   ResultCode: Integer;
   Parameters: String;
+  DiagnosticPath: String;
+  DiagnosticText: AnsiString;
 begin
   Result := False;
+  LastVendorVerificationDiagnostic := '';
   Candidate := NormalizeCandidate(Candidate);
   if (Candidate = '') or (not DirExists(Candidate)) then
     Exit;
+  DiagnosticPath := ExpandConstant('{tmp}\OpenBot-vendor-verification.txt');
+  DeleteFile(DiagnosticPath);
   Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{tmp}\Verify-GrokBotRuntime.ps1') + '" -InstallRoot "' + Candidate +
-    '" -ManifestPath "' + ExpandConstant('{tmp}\grok-bot-0.18.0-windows-x64.manifest.json') + '"';
+    '" -ManifestPath "' + ExpandConstant('{tmp}\grok-bot-0.24.0-windows-x64.manifest.json') +
+    '" -DiagnosticPath "' + DiagnosticPath + '"';
   if Exec(
     ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     Parameters,
@@ -274,6 +300,9 @@ begin
     VerifiedVendorRoot := Candidate;
     Result := True;
   end;
+  if (not Result) and LoadStringFromFile(DiagnosticPath, DiagnosticText) then
+    LastVendorVerificationDiagnostic := Copy(Trim(String(DiagnosticText)), 1, 1024);
+  DeleteFile(DiagnosticPath);
 end;
 
 function RegistryCandidate(RootKey: Integer; Subkey: String): String;
@@ -373,7 +402,13 @@ begin
   begin
     Result := VerifyVendorCandidate(RequestedVendorRoot);
     if not Result then
-      LastVendorError := 'The /GROKBOTDIR folder is not the exact supported, signed Grok Bot 0.18.0 Windows x64 installation.';
+    begin
+      LastVendorError := 'The /GROKBOTDIR folder is not the exact supported, signed Grok Bot 0.24.0 Windows x64 installation.';
+      if (LastVendorVerificationDiagnostic <> '') and
+         (CompareText(LastVendorVerificationDiagnostic, 'ok') <> 0) then
+        LastVendorError := LastVendorError + #13#10 + #13#10 +
+          'Verifier: ' + LastVendorVerificationDiagnostic;
+    end;
     Exit;
   end;
 
@@ -527,14 +562,14 @@ begin
   Result := False;
   if HasConflictingPerUserVendor then
   begin
-    LastVendorError := 'A per-user Grok Bot installation or install folder is already present, but it is not the exact supported 0.18.0 tree. Setup will not repair, overwrite, update, or downgrade it. Manage that separate app yourself, then rerun Setup with an exact 0.18.0 tree or /GROKBOTDIR="folder".';
+    LastVendorError := 'A per-user Grok Bot installation or install folder is already present, but it is not the exact supported 0.24.0 tree. Setup will not repair, overwrite, update, or downgrade it. Manage that separate app yourself, then rerun Setup with an exact 0.24.0 tree or /GROKBOTDIR="folder".';
     Exit;
   end;
 
   if not WizardSilent then
   begin
     VendorProgressPage.SetText(
-      'Installing the verified official Grok Bot 0.18.0 user app...',
+      'Installing the verified official Grok Bot 0.24.0 user app...',
       'This separate vendor application remains installed if Open Bot Setup is later canceled or fails.'
     );
     VendorProgressPage.Show;
@@ -550,7 +585,7 @@ begin
       ResultCode
     ) then
     begin
-      LastVendorError := 'Could not start the verified official Grok Bot 0.18.0 user installer.';
+      LastVendorError := 'Could not start the verified official Grok Bot 0.24.0 user installer.';
       Exit;
     end;
   finally
@@ -559,7 +594,7 @@ begin
   end;
   if ResultCode <> 0 then
   begin
-    LastVendorError := Format('The official Grok Bot 0.18.0 user installer failed (exit code %d). Any separate vendor files it created are not managed or removed by Open Bot Setup.', [ResultCode]);
+    LastVendorError := Format('The official Grok Bot 0.24.0 user installer failed (exit code %d). Any separate vendor files it created are not managed or removed by Open Bot Setup.', [ResultCode]);
     Exit;
   end;
   VendorInstalledBySetup := True;
@@ -585,12 +620,12 @@ begin
     Exit;
   if not BootstrapAllowed then
   begin
-    LastVendorError := 'No exact Grok Bot 0.18.0 installation was found and downloading it was not authorized. Interactive Setup can authorize the vendor-hosted download; silent Setup requires /BOOTSTRAPGROKBOT=1.';
+    LastVendorError := 'No exact Grok Bot 0.24.0 installation was found and downloading it was not authorized. Interactive Setup can authorize the vendor-hosted download; silent Setup requires /BOOTSTRAPGROKBOT=1.';
     Exit;
   end;
   if HasConflictingPerUserVendor then
   begin
-    LastVendorError := 'A per-user Grok Bot installation or install folder is already present, but it is not the exact supported 0.18.0 tree. Setup will not repair, overwrite, update, or downgrade it. Manage that separate app yourself, then rerun Setup with an exact 0.18.0 tree or /GROKBOTDIR="folder".';
+    LastVendorError := 'A per-user Grok Bot installation or install folder is already present, but it is not the exact supported 0.24.0 tree. Setup will not repair, overwrite, update, or downgrade it. Manage that separate app yourself, then rerun Setup with an exact 0.24.0 tree or /GROKBOTDIR="folder".';
     Exit;
   end;
   if not DownloadAndVerifyVendorInstaller then
@@ -599,7 +634,7 @@ begin
     Exit;
   if not FindExactVendorRoot then
   begin
-    LastVendorError := 'The separate Grok Bot installer returned success, but Setup could not locate and fully verify the exact 0.18.0 installed tree. The separate vendor installation was not rolled back.';
+    LastVendorError := 'The separate Grok Bot installer returned success, but Setup could not locate and fully verify the exact 0.24.0 installed tree. The separate vendor installation was not rolled back.';
     Exit;
   end;
   VendorPrepared := True;
@@ -626,10 +661,138 @@ begin
   Result := InstallExitCode;
 end;
 
+function StopInstalledOpenBotForUpgrade: Boolean;
+var
+  ResultCode: Integer;
+  Parameters: String;
+  ScriptPath: String;
+begin
+  Result := True;
+  if InstalledRuntimeQuiesced then
+    Exit;
+  EnsureIntegrityFilesExtracted;
+  ScriptPath := ExpandConstant('{tmp}\Disable-Always-On.ps1');
+  Parameters := '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' +
+    ScriptPath + '" -InstallRoot "' + ExpandConstant('{app}') + '"';
+  if not Exec(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Parameters,
+    ExpandConstant('{tmp}'),
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  ) then
+  begin
+    LastVendorError := 'Setup could not start the Open Bot upgrade shutdown step. Close Open Bot and try again.';
+    Result := False;
+    Exit;
+  end;
+  if ResultCode <> 0 then
+  begin
+    LastVendorError := Format('Open Bot could not stop its Always On worker before the upgrade (exit code %d). Close Open Bot and try again.', [ResultCode]);
+    Result := False;
+    Exit;
+  end;
+  InstalledRuntimeQuiesced := True;
+end;
+
+procedure RemoveVendorCopyAlias;
+var
+  ResultCode: Integer;
+  Parameters: String;
+begin
+  if VendorCopyRoot = '' then
+    Exit;
+  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\Prepare-VendorRuntimeAlias.ps1') +
+    '" -TargetPathFile "' + VendorTargetPathFile +
+    '" -AliasPathFile "' + VendorAliasPathFile + '" -Remove';
+  if not Exec(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Parameters,
+    ExpandConstant('{tmp}'),
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  ) or (ResultCode <> 0) then
+    Log('Open Bot Setup could not safely remove its temporary vendor runtime drive alias: ' + VendorCopyRoot);
+  VendorCopyRoot := '';
+end;
+
+function PrepareVendorCopySource: Boolean;
+var
+  ResultCode: Integer;
+  Parameters: String;
+  AliasText: AnsiString;
+begin
+  Result := False;
+  if VendorCopyRoot <> '' then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if VerifiedVendorRoot = '' then
+  begin
+    LastVendorError := 'Setup lost the verified Grok Bot runtime path before copying files.';
+    InstallExitCode := 8;
+    Exit;
+  end;
+  EnsureIntegrityFilesExtracted;
+  VendorTargetPathFile := ExpandConstant('{tmp}\OpenBot-verified-vendor-root.txt');
+  VendorAliasPathFile := ExpandConstant('{tmp}\OpenBot-vendor-alias.txt');
+  DeleteFile(VendorTargetPathFile);
+  DeleteFile(VendorAliasPathFile);
+  if not SaveStringToFile(VendorTargetPathFile, VerifiedVendorRoot, False) then
+  begin
+    LastVendorError := 'Setup could not prepare the verified Grok Bot runtime for copying.';
+    InstallExitCode := 8;
+    Exit;
+  end;
+  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\Prepare-VendorRuntimeAlias.ps1') +
+    '" -TargetPathFile "' + VendorTargetPathFile +
+    '" -AliasPathFile "' + VendorAliasPathFile + '"';
+  if not Exec(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Parameters,
+    ExpandConstant('{tmp}'),
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  ) or (ResultCode <> 0) or
+     (not LoadStringFromFile(VendorAliasPathFile, AliasText)) then
+  begin
+    LastVendorError := 'Setup could not create a safe short-path view of the verified Grok Bot runtime.';
+    InstallExitCode := 8;
+    Exit;
+  end;
+  VendorCopyRoot := Trim(String(AliasText));
+  if (Length(VendorCopyRoot) <> 3) or
+     (VendorCopyRoot[2] <> ':') or (VendorCopyRoot[3] <> '\') or
+     (not DirExists(VendorCopyRoot)) then
+  begin
+    RemoveVendorCopyAlias;
+    LastVendorError := 'Setup created an invalid short-path view of the verified Grok Bot runtime.';
+    InstallExitCode := 8;
+    Exit;
+  end;
+  Result := True;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if not PrepareVendorDependencyAndRecordExitCode then
+  begin
+    Result := LastVendorError;
+    Exit;
+  end;
+  if not PrepareVendorCopySource then
+  begin
+    Result := LastVendorError;
+    Exit;
+  end;
+  if not StopInstalledOpenBotForUpgrade then
     Result := LastVendorError;
 end;
 
@@ -652,7 +815,7 @@ begin
     begin
       LastVendorError := '';
       VendorProgressPage.SetText(
-        'Checking the installed Grok Bot 0.18.0 app...',
+        'Checking the installed Grok Bot 0.24.0 app...',
         'Setup is verifying the complete installed vendor application. No download will occur.'
       );
       VendorProgressPage.Show;
@@ -667,9 +830,9 @@ begin
         if LastVendorError = '' then
         begin
           if HasConflictingPerUserVendor then
-            LastVendorError := 'A per-user Grok Bot installation or install folder is present, but it is not the exact supported 0.18.0 tree. Setup will not repair, overwrite, update, or downgrade it. Manage that separate app yourself, then rerun Setup.'
+            LastVendorError := 'A per-user Grok Bot installation or install folder is present, but it is not the exact supported 0.24.0 tree. Setup will not repair, overwrite, update, or downgrade it. Manage that separate app yourself, then rerun Setup.'
           else
-            LastVendorError := 'Setup did not find an exact, signed Grok Bot 0.18.0 installation. Select the download authorization option to let this one Setup obtain it securely, or cancel Setup and install an exact copy yourself.';
+            LastVendorError := 'Setup did not find an exact, signed Grok Bot 0.24.0 installation. Select the download authorization option to let this one Setup obtain it securely, or cancel Setup and install an exact copy yourself.';
         end;
         SuppressibleMsgBox(LastVendorError, mbError, MB_OK, IDOK);
         Result := False;
@@ -693,6 +856,7 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
+    RemoveVendorCopyAlias;
     Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' +
       ExpandConstant('{app}\tools\scripts\Install-CodexBot.ps1') +
       '" -InstallRoot "' + ExpandConstant('{app}') + '"';
@@ -710,6 +874,11 @@ begin
         RaiseException(Format('Open Bot patching failed (exit code %d). The separate Grok Bot installation was not changed.', [ResultCode]));
     end;
   end;
+end;
+
+procedure DeinitializeSetup;
+begin
+  RemoveVendorCopyAlias;
 end;
 
 function InitializeUninstall(): Boolean;

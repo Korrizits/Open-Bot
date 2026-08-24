@@ -71,9 +71,9 @@ test("Settings separates Private browser and vendor Always allow permissions", (
     disabled,
     /<h2 id="codex-permissions-title">Computer permissions<\/h2>/,
   );
-  assert.match(disabled, /Choose separately for the Private browser/);
-  assert.match(disabled, /Always allow Private browser actions/);
-  assert.match(disabled, /Always allow vendor computer actions/);
+  assert.match(disabled, /Set approval behavior for each computer/);
+  assert.match(disabled, /Allow Private browser actions without asking/);
+  assert.match(disabled, /Allow vendor computer actions without asking/);
   assert.match(disabled, /data-codex-private-permission-ack/);
   assert.match(disabled, /data-codex-private-always-allow disabled/);
   assert.match(disabled, /broad control of the shared vendor computer/);
@@ -99,10 +99,10 @@ test("Settings separates Private browser and vendor Always allow permissions", (
       },
     },
   });
-  assert.match(privateEnabled, /Always allow Private browser actions/);
+  assert.match(privateEnabled, /<strong>Always allow<\/strong>/);
   assert.match(
     privateEnabled,
-    /Private browser actions run without approval cards/,
+    /Actions run without approval cards/,
   );
   assert.match(
     privateEnabled,

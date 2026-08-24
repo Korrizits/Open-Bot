@@ -322,7 +322,7 @@ function Invoke-HarnessGeneration {
 
     $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
     $packagePath = Join-Path $projectRoot 'package.json'
-    $vendorManifestPath = Join-Path $projectRoot 'assets\grok-bot-0.18.0-windows-x64.manifest.json'
+    $vendorManifestPath = Join-Path $projectRoot 'assets\grok-bot-0.24.0-windows-x64.manifest.json'
     $package = Get-Content -Raw -LiteralPath $packagePath | ConvertFrom-Json
     $version = [string]$package.version
     Get-StrictFile -LiteralPath $vendorManifestPath -Label 'Reviewed vendor runtime manifest' | Out-Null

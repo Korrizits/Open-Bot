@@ -115,7 +115,6 @@ function GBLiveSeat({ agentId: n, subjectLabel: e }) {
     m = T.useRef(null),
     f = T.useRef(null),
     aF = T.useRef(!1),
-    aP = T.useRef(!1),
     aI = T.useRef(null),
     aT = T.useRef(null),
     aR = T.useRef(null),
@@ -346,6 +345,17 @@ function GBLiveSeat({ agentId: n, subjectLabel: e }) {
     ),
     b = T.useCallback(
       (a) => {
+        const aB = o ? aT.current?.getBoundingClientRect?.() : null;
+        if (
+          aB &&
+          a.clientX >= aB.left &&
+          a.clientX <= aB.right &&
+          a.clientY >= aB.top &&
+          a.clientY <= aB.bottom
+        ) {
+          (a.preventDefault(), a.stopPropagation(), X());
+          return;
+        }
         if (a.target.closest?.('[data-gb-overlay="1"]')) return;
         if (!o) {
           H();
@@ -361,7 +371,7 @@ function GBLiveSeat({ agentId: n, subjectLabel: e }) {
         }),
           a.currentTarget.setPointerCapture?.(a.pointerId));
       },
-      [o, w, H],
+      [o, w, H, X],
     ),
     zM = T.useCallback(
       (a) => {
@@ -473,10 +483,10 @@ function GBLiveSeat({ agentId: n, subjectLabel: e }) {
     globalThis.addEventListener?.(GB_OPEN_COMPUTER_EVENT, a);
     return () => globalThis.removeEventListener?.(GB_OPEN_COMPUTER_EVENT, a);
   }, [H]);
-  return h.jsxs(o ? "dialog" : "div", {
+  return h.jsxs("div", {
     ref: d,
-    role: "application",
-    ...(o ? { role: "dialog", "aria-modal": !0 } : {}),
+    role: o ? "dialog" : "application",
+    ...(o ? { "aria-modal": !0 } : {}),
     tabIndex: 0,
     "aria-keyshortcuts": o ? "Escape" : void 0,
     "aria-label": `${o ? "Expanded control of " : ""}${e}'s ${I ? "shared official vendor cloud computer" : "live browser"}. ${L}${o ? ". Press Escape to release control and return to chat." : ""}`,
@@ -551,10 +561,12 @@ function GBLiveSeat({ agentId: n, subjectLabel: e }) {
           left: o ? 12 : 6,
           right: o ? 12 : 6,
           top: o ? 12 : 6,
+          zIndex: 2147483647,
           display: "flex",
           alignItems: "center",
           gap: o ? 8 : 6,
-          pointerEvents: "none",
+          pointerEvents: "auto",
+          WebkitAppRegion: "no-drag",
         },
         children: [
           h.jsx("button", {
@@ -565,12 +577,16 @@ function GBLiveSeat({ agentId: n, subjectLabel: e }) {
             title: o
               ? "Release control and return to chat (Escape)"
               : "Expand this computer and take control",
-            onPointerDown: (a) => a.stopPropagation(),
+            onPointerDown: (a) => {
+              a.stopPropagation();
+            },
             onClick: (a) => {
-              (a.stopPropagation(), H());
+              (a.preventDefault?.(), a.stopPropagation());
+              H();
             },
             style: {
               pointerEvents: "auto",
+              WebkitAppRegion: "no-drag",
               border: "1px solid rgba(255,255,255,.22)",
               borderRadius: 999,
               background: o ? "#2f81f7" : "rgba(20,20,20,.88)",

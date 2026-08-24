@@ -7,6 +7,7 @@ const test = require("node:test");
 const root = path.resolve(__dirname, "..");
 const {
   patchHostAgentIdentitySource,
+  patchWindowsAppUserModelIdSource,
   patchRendererComposerIdentitySource,
   patchSettingsViewSource,
   replaceFunction,
@@ -22,20 +23,40 @@ const {
   verifySettingsViewSource,
 } = require(path.join(root, "scripts", "patch-app.cjs"));
 
+test("Windows application id is inserted before the 0.24 Electron app chain", () => {
+  const source = `const ready = true;
+Ot.app
+  .whenReady()
+  .then(async () => {
+    return ready;
+  });
+`;
+  const patched = patchWindowsAppUserModelIdSource(source);
+  assert.match(
+    patched,
+    /Ot\.app\.setAppUserModelId\("io\.github\.limonlimez\.openbot"\);/,
+  );
+  assert.match(patched, /\nOt\.app\n  \.whenReady\(\)/);
+  assert.doesNotMatch(patched, /\n\s*\.setAppUserModelId/);
+});
+
 function parallelGroupDispatchFixture(parallel = true) {
   return `function groupOrchestratorDeps(session) {
   return {
     groupId: session.id,
-    groupTaskTracker: null,
+    taskTracker: process.env.GROK_BOT_WINDOWS_COMPUTER_BRIDGE
+      ? require(process.env.GROK_BOT_WINDOWS_COMPUTER_BRIDGE).groupTaskTracker
+      : null,
   };
 }
 function runGroupTurn() {
+  const groupTaskTracker = this.deps.taskTracker?.groupTaskTracker;
   this.deps.taskTracker?.begin({ groupId: this.deps.groupId });
   this.deps.taskTracker?.complete(this.deps.groupId, task?.id);
   this.deps.taskTracker?.updateMember(this.deps.groupId, task?.id, member.id, "working");
-  this.deps.taskTracker?.updateMember(this.deps.groupId, task?.id, member.id, "complete");
-  this.deps.taskTracker?.updateMember(this.deps.groupId, task?.id, member.id, "passed");
+  this.deps.taskTracker?.updateMember(this.deps.groupId, task?.id, member.id, sent.length > 0 ? "complete" : "passed");
   this.deps.taskTracker?.updateMember(this.deps.groupId, task?.id, member.id, "blocked");
+  const isWindingDown = round > 1;
   const turns = round === 0
     ? ${parallel ? "await Promise.all(speakerIds.map(runMember))" : "await speakerIds.map(runMember)"}
     : await (async () => {
@@ -53,74 +74,127 @@ test("group opening dispatch is parallel, tracked, and keeps later rounds ordere
   assert.throws(
     () =>
       verifyParallelGroupDispatchSource(parallelGroupDispatchFixture(false)),
-    /parallel/i,
+    /Promise\.all/i,
   );
 });
 
-function closedSessionDeletionFixture(withDatabaseClose = true) {
-  return `class Manager {
+function closedSessionDeletionFixture(withDatabaseClose = true, withWorkerClose = true) {
+  return `const __openBotSandDbHandles = new Map();
+function agentExists(e) { return !e.includes(".open-bot-deleted"); }
+class Manager {
+  async deleteAgents(agentIds) {
+    const ids = new Set(agentIds);
+    try {
+      return await this.runDeleteAgents(ids);
+    } catch (error4) {
+      console.error("[sand] deleteAgents failed for " + [...ids].join(",") + ": " + errorLogTag(error4));
+      throw error4;
+    }
+  }
   async runDeleteAgents(ids) {
+    const closeAgentBlobWorker = async () => {};
+    const closeAllAgentBlobWorkers = async () => {};
+    const closeTrackedAgentDbs = () => {};
+    const quarantineLockedSession = async (agentId) => {
+      const sourceDir = this.tm.sessionStore.getAgentDir(agentId);
+      await fs.writeFile(path.join(sourceDir, ".open-bot-deleted"), "{}");
+      publishTranscriptMutation({ kind: "agent-removed", agentId });
+    };
     const deleteSessionAfterWorkersStop = async (agentId) => {
-      const attempts = process.platform === "win32" ? 48 : 1;
+      const attempts = process.platform === "win32" ? 2 : 1;
       let lastError;
       for (let attempt = 0; attempt < attempts; attempt += 1) {
         try {
+          await closeAgentBlobWorker(agentId);
+          closeTrackedAgentDbs(agentId);
           await this.tm.sessionStore.deleteSession(agentId);
           return;
         } catch (error) {
           lastError = error;
           const transientLock = ["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code) ||
-            /\b(?:EBUSY|EPERM|ENOTEMPTY)\b/.test(String(error?.message || ""));
-          if (!transientLock || attempt === attempts - 1) throw error;
+            /\\b(?:EBUSY|EPERM|ENOTEMPTY)\\b/.test(String(error?.message || ""));
+          if (!transientLock) throw error;
+          if (attempt === attempts - 1) {
+            await quarantineLockedSession(agentId);
+            return;
+          }
           await new Promise((resolve) => setTimeout(resolve, Math.min(75 * (attempt + 1), 1000)));
         }
       }
       throw lastError;
     };
-    const active = { id: "active", agentStore: { dispose: async () => {} }, db: { close: () => {} } };
-    for (const id of ids) {
-      const openSession = this.tm.sessions.liveSessions.get(id);
+    this.tm.sessions.activeSession = { id: "active", agentStore: { dispose: async () => {} }, db: { close: () => {} } };
+    const active = this.tm.sessions.activeSession;
+    for (const p of ids) {
+      const openSession = this.tm.sessions.liveSessions.get(p);
       if (openSession != null) {
         await openSession.agentStore.dispose();
-        ${withDatabaseClose ? "openSession.db.close();" : ""}
+        ${withDatabaseClose ? "openSession.db.close({ checkpoint: true });" : ""}
+        ${withWorkerClose ? "await closeAgentBlobWorker(p);" : ""}
       }
-      this.tm.runnerRegistry.runners.delete(id);
-      this.tm.sessions.liveSessions.delete(id);
-      await deleteSessionAfterWorkersStop(id);
+      closeTrackedAgentDbs(p);
+      this.tm.runnerRegistry.runners.delete(p);
+      this.tm.sessions.liveSessions.delete(p);
+      await deleteSessionAfterWorkersStop(p);
     }
+    this.tm.unwatchActiveSession();
     await active.agentStore.dispose();
-    ${withDatabaseClose ? "active.db.close();" : ""}
+    ${withDatabaseClose ? "active.db.close({ checkpoint: true });" : ""}
+    this.tm.sessions.activeSession = null;
+    await this.tm.runLifecycle.retireSession(active);
+    this.tm.runLifecycle.closeSessionWhenIdle(active);
+    ${withWorkerClose ? "await closeAllAgentBlobWorkers();" : ""}
     await deleteSessionAfterWorkersStop(active.id);
   }
-  // Stops a to-be-deleted agent's in-flight work before its data is removed.
+  async interruptAgentForDeletion() {}
 }`;
 }
 
-test("bot deletion closes inactive and active databases before removing data", () => {
+test("bot deletion closes databases and blob workers before removing data", () => {
   assert.doesNotThrow(() =>
     verifyClosedSessionDeletionSource(closedSessionDeletionFixture(true)),
   );
   assert.throws(
     () =>
       verifyClosedSessionDeletionSource(closedSessionDeletionFixture(false)),
-    /closes its database/i,
+    /db\.close/i,
+  );
+  assert.throws(
+    () => verifyClosedSessionDeletionSource(closedSessionDeletionFixture(true, false)),
+    /closeAgentBlobWorker/i,
+  );
+  assert.throws(
+    () =>
+      verifyClosedSessionDeletionSource(
+        closedSessionDeletionFixture(true).replaceAll("\\b", "\b"),
+      ),
+    /EBUSY\|EPERM\|ENOTEMPTY/i,
+  );
+  assert.throws(
+    () =>
+      verifyClosedSessionDeletionSource(
+        closedSessionDeletionFixture(true).replace(
+          "const active = this.tm.sessions.activeSession;",
+          "const active = await this.tm.sessions.tryEnsureSession();",
+        ),
+      ),
+    /does not open a worker/i,
   );
 });
 
 function computerResultEvidenceFixture(includeEvidence = true) {
-  return `function describeOutcome(result, operation) {
-  const success2 = result.result.value;
-  const lines2 = ["Computer action ran on the box desktop."];
+  return `function fYa(t, e) {
+  const n = t.result.value;
+  const r = ["Computer action ran on the box desktop."];
   ${
     includeEvidence
-      ? `if (success2.log != null && success2.log.length > 0) {
-    lines2.push(success2.log);
-  }`
+      ? `n.log != null && n.log.length > 0 && r.push(n.log);`
       : ""
   }
-  return lines2.join("\\n");
+  return r.join("\\n");
 }
-function renderComputerResult(output, operation) { return output; }
+function cio(output, operation) { return output; }
+const mime = process.env.GROK_BOT_WINDOWS_COMPUTER_BRIDGE ? "image/png" : "image/webp";
 `;
 }
 
@@ -131,115 +205,89 @@ test("Computer result summaries preserve readable page evidence beside screensho
   assert.throws(
     () =>
       verifyComputerResultEvidenceSource(computerResultEvidenceFixture(false)),
-    /text evidence reaches the model/i,
+    /result text and correct screenshot MIME/i,
   );
 });
 
 function browserSeatLifecycleFixture() {
-  return `function createHostGatewayApi(deps) {
-  const manager = deps.extensions.api("transcript");
+  return `function xto(t) {
   const mintAgent = async (args) => {
-    const result = await manager.createAgent(args);
+    const f = await t.createAgent(args);
     try {
       const seatBridgePath = process.env.GROK_BOT_WINDOWS_COMPUTER_BRIDGE;
       if (process.env.GROK_BOT_USE_LOCAL_COMPUTER === "1" && seatBridgePath) {
-        await require(seatBridgePath).manager.ensureSeat(result.agent.id);
+        await require(seatBridgePath).manager.ensureSeat(f.agent.id);
       }
     } catch (error) {
       console.error("seat provision failed", error);
     }
-    return result;
+    analytics.markActive("user_action");
+    return f;
   };
   return {
     deleteAgent: async (args) => {
-      const result = await manager.deleteAgent(args.id);
+      const w = args.id;
+      const result = await t.deleteAgent(w);
       try {
         const seatBridgePath = process.env.GROK_BOT_WINDOWS_COMPUTER_BRIDGE;
-        if (seatBridgePath) await require(seatBridgePath).manager.closeSeatForKey(args.id);
+        if (seatBridgePath) await require(seatBridgePath).manager.closeSeatForKey(w);
       } catch (error) {
         console.error("seat close failed", error);
       }
+      await t.releaseAgentBox(w);
       return result;
     },
-    deleteAgents: async (args) => {
-      const result = await manager.deleteAgents(args.ids);
-      for (const id of args.ids) {
-        await deps.releaseAgentBox(id);
-        try {
-          const seatBridgePath = process.env.GROK_BOT_WINDOWS_COMPUTER_BRIDGE;
-          if (seatBridgePath) await require(seatBridgePath).manager.closeSeatForKey(id);
-        } catch (error) {
-          console.error("batch seat close failed", error);
-        }
-      }
-      return result;
-    },
-    duplicateAgent: (args) => manager.cloneAgent(args.id),
+    mintAgent,
   };
 }
-function afterGatewayApi() {}
+var Ato = true;
 `;
 }
 
 function computerSeatRoutingFixture() {
-  return `async function executeAndPersistComputerUse(ctx, resourceAccessor, deps, args) {
+  return `async function dio(t, e, n, r) {
   const bridgePath = process.env.GROK_BOT_WINDOWS_COMPUTER_BRIDGE?.trim();
   const useLocalComputer = process.env.GROK_BOT_USE_LOCAL_COMPUTER === "1";
-  const seatKey = typeof deps.seatKey === "string" ? deps.seatKey.trim() : "";
+  const seatKey = typeof n.seatKey === "string" ? n.seatKey.trim() : "";
   if (useLocalComputer && (!bridgePath || !seatKey)) {
     throw new Error("A stable employee browser-seat key is required in local computer mode.");
   }
   const computerUse = useLocalComputer
-    ? require(bridgePath).createExecutor({ ComputerUseResult, ComputerUseSuccess, ComputerUseError, Coordinate, seatKey })
-    : resourceAccessor.get(computerUseExecutorResource);
-  return await computerUse.execute(ctx, args);
+    ? require(bridgePath).createExecutor({ ComputerUseResult: Xd, ComputerUseSuccess: GI, ComputerUseError: Zd, Coordinate: ns, seatKey })
+    : e.get(ac);
+  return await computerUse.execute(t, r);
 }
-function createScreenshotArgs(toolCallId) {
-  return new ComputerUseArgs({ toolCallId });
-}
+function Zro(toolCallId) { return toolCallId; }
 function createOpenBotConnectedAppsSearchTool() { return { name: "SearchConnectedApps" }; }
 function createOpenBotConnectedAppsExecuteTool() {
   const args = { direct_user_request: false };
   return { name: "RunConnectedAppAction", userAuthorizedWrite: args.direct_user_request === true };
 }
-function buildTurnTools(host, turn, props) {
+function buildTurnTools(t, turn, props) {
   const tools = [];
   const openBotComposio = { status: () => ({ configured: true }) };
-  if (!host.isSubagentRunner && openBotComposio?.status().configured === true) {
+  if (!t.isSubagentRunner && openBotComposio?.status().configured === true) {
     tools.push(createOpenBotConnectedAppsSearchTool(openBotComposio), createOpenBotConnectedAppsExecuteTool(openBotComposio));
   }
-  if ((host.isComputerUseSubagent || (!host.isSubagentRunner && !host.isSharedRoomRunner && process.env.GROK_BOT_USE_LOCAL_COMPUTER === "1")) && host.remoteBoxHasDesktop && host.getRemoteBoxAvailable()) {
+  if (!t.isSubagentRunner && process.env.GROK_BOT_USE_LOCAL_COMPUTER === "1") {
     tools.push(
       createComputerTool(remoteBoxResourceAccessor, {
-        getPersistImage: () => host.persistImage,
-        seatKey: host.resolveBoxId(),
-        isUnicodeTypingEnabled: host.isUnicodeTypingEnabled,
+        getPersistImage: () => t.persistImage,
+        seatKey: t.resolveBoxId(),
       }),
     );
   }
-  if (host.isBrowserUseSubagent) {
-    tools.push(...createSandBrowserTools({ resourceAccessor: remoteBoxResourceAccessor }));
-  }
   tools.push(
     createScreenshotTool(remoteBoxResourceAccessor, {
-      getPersistImage: () => host.persistImage,
-      seatKey: host.resolveBoxId(),
+      getPersistImage: () => t.persistImage,
+      seatKey: t.resolveBoxId(),
     }),
   );
-  if (!host.isSubagentRunner && host.remoteBoxHasDesktop && host.getRemoteBoxAvailable() && host.boxHandoff != null) {
-    tools.push(createRequestBoxHelpTool({}));
-  }
   return tools;
 }
-function afterBuildTurnTools() {}
-function buildBoxDesktopPrompt(host) {
-  const directLocalComputerOffered = process.env.GROK_BOT_USE_LOCAL_COMPUTER === "1" && host.remoteBoxHasDesktop && host.getRemoteBoxAvailable();
-  return directLocalComputerOffered ? [
-    "Use Computer directly for browser and desktop work",
-    "A denied Shell call does not mean browser access is blocked",
-    "Show the real Computer approval card",
-  ].join("\n") : "fallback";
-}
+const remoteBox = process.env.GROK_BOT_USE_LOCAL_COMPUTER === "1" ? w.box : vendorBox;
+const browserSubagent = process.env.GROK_BOT_USE_LOCAL_COMPUTER === "1" ? false : b.isBrowserUseSubagentEnabled();
+const directGuidance = ["Use Computer directly for browser and desktop work", "A denied Shell call does not mean browser access is blocked", "real per-action computer policy"];
 `;
 }
 
@@ -257,11 +305,12 @@ function hostFixture() {
   return `function createCursorSandInference(options2) {
   return {
     createSession(onRequestId, sessionOptions) {
+      const storedBrowserUseModel = sessionOptions?.storedBrowserUseModel;
       const requestedModel = resolveSandRequestedModel({ sessionOptions });
       const session = createCursorInferencePromptSession({
         getAccessToken: options2.getAccessToken,
         getMachineId: options2.getMachineId,
-        requestedModel,
+        requestedModel: requestedModel,
         onRequestId,
       });
       return session;
@@ -278,42 +327,35 @@ const session = mainSessionOptions;
 }
 
 function composerFixture() {
-  const composerProps = `      hve,
+  const composerProps = `m.jsx(
+      vYe,
       {
-        attachmentNotice: t.attachmentNoticeMessage,
-      },`;
+        attachmentNotice: s.attachmentNoticeMessage,
+      },
+    )`;
   return `function renamedComposerOwner(n) {
   return {
-    composer: p.jsx(
-${composerProps}
-    ),
-    newChatComposer: p.jsx(
-${composerProps}
-    ),
-    heroComposer: p.jsx(
-${composerProps}
-    ),
+    newChatComposer: ${composerProps},
+    currentTypingRoomId: n.currentTypingRoomId,
+    secondaryComposer: ${composerProps},
   };
 }
-const kOn = 20,
-  Ees = 3e4;
-function hve(n) {}
-function renamedComposerForm(n) {
-  const e = he.c(215),
+function gMn(n) {
+  const e = be.c(262),
     {
       isSendingPaused: t,
-      isCursorSignedIn: s,
+      registerControls: s,
     } = n;
-  let $a;
+  let nt;
   return (
-    e[211] !== ts || e[212] !== ks || e[213] !== za
-      ? (($a = p.jsx("form", { className: ts, onSubmit: ks, children: za })),
-        (e[211] = ts),
-        (e[212] = ks),
-        (e[213] = za),
-        (e[214] = $a))
-      : ($a = e[214]),
-    $a
+    e[258] !== ba || e[259] !== Do || e[260] !== Ot
+      ? ((nt = m.jsx("form", { className: ba, onSubmit: Do, children: Ot })),
+        (e[258] = ba),
+        (e[259] = Do),
+        (e[260] = Ot),
+        (e[261] = nt))
+      : (nt = e[261]),
+    nt
   );
 }
 function afterComposer(n) {}
@@ -321,23 +363,13 @@ function afterComposer(n) {}
 }
 
 function settingsFixture() {
-  return `function pa() {
-  return appearance;
+  return `function Us(){
+  const cursorAuth = true;
+  const cls = D("sand-settings-general", "stock");
+  const h = cursorAuth, n = 1, c = 2, m = 3, o = 4, p = 5, y = 6, d = 7;
+  return l.jsx(os,{children:l.jsx("div",{className:cls,children: [h, n, c, m, o, p, y, d]})});
 }
-function Sa(s) {
-  const e = H.c(9),
-    { auth: t } = s;
-  let n = k("sand-settings-general", "stock"), d, l, r, i, o, c;
-  d = a.jsx(re, { title: "Account", children: a.jsx(Vs, { auth: t }) });
-  l = a.jsx(pa, {});
-  r = null;
-  i = a.jsx(oa, {});
-  o = a.jsx(va, {});
-  return (c = a.jsxs("div", { className: n, children: [d, l, r, i, o] }), c);
-}
-function Ta(s) {
-  return dialog;
-}
+function Ta(s) { return s; }
 `;
 }
 
@@ -349,7 +381,7 @@ test("host patch carries the stable current bot id into the main inference sessi
   assert.ok(agentId >= 0 && agentId < modelId);
   assert.match(
     patched,
-    /getMachineId: options2\.getMachineId,\n        agentId: sessionOptions\?\.agentId,\n        requestedModel,/,
+    /getMachineId: options2\.getMachineId,\n        agentId: sessionOptions\?\.agentId,\n        requestedModel:/,
   );
   assert.throws(
     () => patchHostAgentIdentitySource(patched),
@@ -380,43 +412,24 @@ test("browser-seat verifier binds provisioning to mint and cleanup to delete", (
   const source = browserSeatLifecycleFixture();
   assert.doesNotThrow(() => verifyBrowserSeatLifecycleSource(source));
 
-  const provisionBlock = `    try {
-      const seatBridgePath = process.env.GROK_BOT_WINDOWS_COMPUTER_BRIDGE;
-      if (process.env.GROK_BOT_USE_LOCAL_COMPUTER === "1" && seatBridgePath) {
-        await require(seatBridgePath).manager.ensureSeat(result.agent.id);
-      }
-    } catch (error) {
-      console.error("seat provision failed", error);
-    }
-`;
-  const oldFalsePass = source.replace(provisionBlock, "").replace(
-    `      return result;
-    },
-    deleteAgents:`,
-    `${provisionBlock.replaceAll("    ", "      ")}      return result;
-    },
-    deleteAgents:`,
+  const oldFalsePass = source.replace(
+    "await require(seatBridgePath).manager.ensureSeat(f.agent.id)",
+    "await require(seatBridgePath).manager.ensureSeat(w)",
   );
-  assert.match(oldFalsePass, /manager\.ensureSeat\(result\.agent\.id\)/);
-  assert.match(oldFalsePass, /manager\.closeSeatForKey\(args\.id\)/);
+  assert.match(oldFalsePass, /manager\.ensureSeat\(w\)/);
+  assert.match(oldFalsePass, /manager\.closeSeatForKey\(w\)/);
   assert.throws(
     () => verifyBrowserSeatLifecycleSource(oldFalsePass),
-    /successfully minted bot provisions its browser seat before returning|agent deletion cannot provision/,
+    /successfully created 0\.24 bot provisions its browser seat before returning/,
   );
 
   const missingBatchCleanup = source.replace(
-    `        try {
-          const seatBridgePath = process.env.GROK_BOT_WINDOWS_COMPUTER_BRIDGE;
-          if (seatBridgePath) await require(seatBridgePath).manager.closeSeatForKey(id);
-        } catch (error) {
-          console.error("batch seat close failed", error);
-        }
-`,
-    "",
+    "await require(seatBridgePath).manager.closeSeatForKey(w)",
+    "await Promise.resolve(w)",
   );
   assert.throws(
     () => verifyBrowserSeatLifecycleSource(missingBatchCleanup),
-    /each successfully batch-deleted bot closes its browser seat before returning/,
+    /each deleted 0\.24 bot closes its local browser seat before box release/,
   );
 });
 
@@ -425,21 +438,10 @@ test("computer-seat verifier scopes Computer and Screenshot and fails closed", (
   assert.doesNotThrow(() => verifyHostComputerSeatRoutingSource(source));
 
   const screenshotWithoutSeat = source
-    .replace(
-      `      getPersistImage: () => host.persistImage,
-      seatKey: host.resolveBoxId(),
-    }),
-  );
-  if (!host.isSubagentRunner`,
-      `      getPersistImage: () => host.persistImage,
-    }),
-  );
-  if (!host.isSubagentRunner`,
-    )
-    .concat("\nconst misplacedSeatKey = { seatKey: host.resolveBoxId(), };\n");
+    .replace("seatKey: t.resolveBoxId()", "seatKey: missingIdentity()");
   assert.throws(
     () => verifyHostComputerSeatRoutingSource(screenshotWithoutSeat),
-    /Screenshot receives the stable current bot id/,
+    /each receive exactly one stable bot id/,
   );
 
   const sharedFallback = source.replace(
@@ -451,16 +453,16 @@ test("computer-seat verifier scopes Computer and Screenshot and fails closed", (
   );
   assert.throws(
     () => verifyHostComputerSeatRoutingSource(sharedFallback),
-    /fails closed before creating an employee-scoped executor/,
+    /Computer routing retains if \(useLocalComputer/,
   );
 
   const subagentOnly = source.replace(
-    'if ((host.isComputerUseSubagent || (!host.isSubagentRunner && !host.isSharedRoomRunner && process.env.GROK_BOT_USE_LOCAL_COMPUTER === "1")) && host.remoteBoxHasDesktop && host.getRemoteBoxAvailable()) {',
-    "if (host.isComputerUseSubagent && host.remoteBoxHasDesktop && host.getRemoteBoxAvailable()) {",
+    "Use Computer directly for browser and desktop work",
+    "Use a browser subagent for browser and desktop work",
   );
   assert.throws(
     () => verifyHostComputerSeatRoutingSource(subagentOnly),
-    /local private and same-user group turns receive the direct employee-scoped Computer tool/,
+    /direct Computer retains Use Computer directly/,
   );
 });
 
@@ -486,33 +488,33 @@ test("local-exec verifier rejects a shared computer executor without bot context
 test("renderer patch tags every composer form with its owning bot id", () => {
   const patched = patchRendererComposerIdentitySource(composerFixture());
   assert.doesNotThrow(() => verifyRendererComposerIdentitySource(patched));
-  assert.equal(patched.split("codexAgentId: n.currentAgentId,").length - 1, 3);
-  assert.match(patched, /const e = he\.c\(216\),/);
-  assert.match(patched, /"data-codex-agent-id": codexAgentId2/);
-  assert.match(patched, /e\[214\] !== codexAgentId2/);
-  assert.match(patched, /\(e\[215\] = \$a\)/);
-  assert.doesNotMatch(patched, /\be\[216\]/);
+  assert.equal(patched.split("codexAgentId: n.currentAgentId,").length - 1, 2);
+  assert.match(patched, /const e = be\.c\(263\),/);
+  assert.match(patched, /"data-codex-agent-id": OpenBotCodexAgentId/);
+  assert.match(patched, /e\[261\] !== OpenBotCodexAgentId/);
+  assert.match(patched, /\(e\[262\] = nt\)/);
+  assert.doesNotMatch(patched, /\be\[263\]/);
 });
 
 test("composer verifier rejects a stale React compiler cache mutation", () => {
   const patched = patchRendererComposerIdentitySource(composerFixture());
-  const mutated = patched.replace("e[214] !== codexAgentId2", "false");
+  const mutated = patched.replace("e[261] !== OpenBotCodexAgentId", "false");
   assert.throws(
     () => verifyRendererComposerIdentitySource(mutated),
-    /memoization and DOM identity/,
+    /DOM identity and memo cache/,
   );
 });
 
-test("settings patch retains only account and appearance cards", () => {
+test("settings patch replaces vendor cards with the local settings mount", () => {
   const patched = patchSettingsViewSource(settingsFixture());
   assert.doesNotThrow(() => verifySettingsViewSource(patched));
   const general = patched.slice(
-    patched.indexOf("function Sa(s)"),
+    patched.indexOf("function Us()"),
     patched.indexOf("function Ta(s)"),
   );
-  assert.match(general, /title: "Account"/);
-  assert.match(general, /a\.jsx\(pa, \{\}\)/);
-  assert.doesNotMatch(general, /a\.jsx\((?:oa|va), \{\}\)/);
+  assert.match(general, /l\.jsx\(os,/);
+  assert.match(general, /children:null/);
+  assert.doesNotMatch(general, /cursorAuth|sand-account-card/);
 });
 
 test("settings verifier rejects a reintroduced vendor settings card", () => {
@@ -520,9 +522,9 @@ test("settings verifier rejects a reintroduced vendor settings card", () => {
   assert.throws(
     () =>
       verifySettingsViewSource(
-        patched.replace("a.jsx(pa, {})", "a.jsx(va, {})"),
+        patched.replace("children:null", "children:cursorAuth"),
       ),
-    /account and appearance/,
+    /general settings shell|local Open Bot settings mount/,
   );
 });
 
@@ -575,8 +577,18 @@ function zRn(n) {
     { palette: FRn },
   ];
 }
+function commandPalette() {
+  return [{
+    id: "overlay:plugins",
+    label: "Connected apps",
+    onSelect: () => OpenBotConnectedApps?.open?.(),
+  }];
+}
 async function hUn(n) {
-  return n;
+  const count = await n.countAgents();
+  if (count > 0) n.markOnboardingSeen();
+  const warning = "The vendor sign-in gates xAI services";
+  return { kind: "landed", gate: "shell", warning };
 }
 function onboardingOwner() {
   return hUn({});
@@ -600,22 +612,22 @@ function onboardingOwner() {
   assert.throws(
     () =>
       verifyRendererRuntimeBindingsSource(
-        patched.replace("  RWe = na.orgChart;\n", ""),
+        patched.replace("OpenBotConnectedApps?.open?.()", "openVendorPlugins()"),
       ),
-    /FRn\/RWe declarations/,
+    /command palette/,
   );
   assert.throws(
     () =>
       verifyRendererRuntimeBindingsSource(
-        patched.replace("async function hUn", "async function removedHUn"),
+        patched.replace("n.markOnboardingSeen()", "n.isSignedIn()"),
       ),
-    /hUn declaration/,
+    /onboarding gate binding/,
   );
   assert.throws(
     () =>
       verifyRendererRuntimeBindingsSource(
-        patched.replace("return hUn({});", "return null;"),
+        patched.replace('gate: "shell"', 'gate: "vendor"'),
       ),
-    /hUn declaration/,
+    /onboarding gate binding/,
   );
 });

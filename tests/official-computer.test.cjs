@@ -272,7 +272,7 @@ function rpcHeaders() {
     "User-Agent": "connect-es/1.6.1",
     "x-cursor-checksum": createCursorChecksum(MACHINE_ID, () => FIXED_NOW),
     "x-cursor-client-type": "sand",
-    "x-cursor-client-version": "0.18.0",
+    "x-cursor-client-version": "0.24.0",
     "x-sand-box-namespace": "prod",
     "x-ghost-mode": "true",
     "x-request-id": REQUEST_ID,

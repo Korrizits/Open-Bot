@@ -334,3 +334,46 @@ test(
     );
   },
 );
+
+test(
+  "OpenRouter routes Ox Alpha directly with tools and reasoning",
+  { concurrency: false },
+  async () => {
+    const result = await exercise(
+      {
+        mode: "openrouter",
+        route: "openrouter-api-key",
+        provider: "openrouter",
+        baseUrl: "https://openrouter.ai/api/v1",
+        apiKey: "openrouter-test-key",
+        model: "stealth/ox-alpha",
+        reasoningEffort: "max",
+        fastMode: false,
+      },
+      [
+        {
+          id: "chat-openrouter-1",
+          choices: [{ delta: { content: "Ox ready" } }],
+        },
+      ],
+      { toolChoice: { toolName: "Computer" } },
+    );
+
+    assert.equal(
+      result.calls[0].url,
+      "https://openrouter.ai/api/v1/chat/completions",
+    );
+    assert.equal(result.calls[0].payload.model, "stealth/ox-alpha");
+    assert.equal(result.calls[0].payload.reasoning_effort, "max");
+    assert.equal(Object.hasOwn(result.calls[0].payload, "service_tier"), false);
+    assert.equal(
+      result.calls[0].options.headers.Authorization,
+      "Bearer openrouter-test-key",
+    );
+    assert.deepEqual(result.calls[0].payload.tool_choice, {
+      type: "function",
+      function: { name: "Computer" },
+    });
+    assert.equal(result.providerMetadata.cliproxy.fastTransport, "standard");
+  },
+);

@@ -334,6 +334,233 @@ test("host-managed group turns are detected without treating ordinary chat as a 
   );
 });
 
+test("terse continuation commands resume work without matching ordinary prose", () => {
+  for (const content of [
+    "continue",
+    "cotinue",
+    "ok keep going",
+    "go ahead please",
+    "pick it back up",
+  ]) {
+    assert.equal(
+      bridge.isContinuationTurn([{ role: "user", content }]),
+      true,
+      content,
+    );
+  }
+  assert.equal(
+    bridge.isContinuationTurn([
+      { role: "user", content: "Continue the paragraph with a different tone." },
+    ]),
+    false,
+  );
+  assert.equal(
+    bridge.isContinuationTurn([{ role: "user", content: LIVE_GROUP_TURN }]),
+    false,
+  );
+});
+
+test("opening progress is distinguished from a completed group result", () => {
+  assert.equal(
+    bridge.isOpeningProgressContent(
+      "Checking Indianapolis now. I’ll verify the live forecast and post the result.",
+    ),
+    true,
+  );
+  assert.equal(
+    bridge.isOpeningProgressContent(
+      "I’m retrying Seattle through the browser now, not the blocked command route.",
+    ),
+    true,
+  );
+  assert.equal(
+    bridge.isOpeningProgressContent(
+      "Seattle check completed: 72°F and clear, verified from the live page.",
+    ),
+    false,
+  );
+});
+
+test(
+  "a terse continuation turn receives the active resume contract",
+  { concurrency: false },
+  async () => {
+    const originalGetConnection = connectionManager.getConnection;
+    const originalFetch = globalThis.fetch;
+    let requestPayload;
+    connectionManager.getConnection = () => ({
+      mode: "codex-oauth",
+      route: "cliproxyapi-codex-oauth",
+      baseUrl: "http://127.0.0.1:8317/v1",
+      apiKey: "local-test-key",
+      model: "gpt-5.6-terra",
+      reasoningEffort: "high",
+      fastMode: false,
+    });
+    globalThis.fetch = async (_url, options) => {
+      requestPayload = JSON.parse(options.body);
+      return new Response(
+        `data: ${JSON.stringify({ id: "resume", choices: [{ delta: {} }] })}\n\ndata: [DONE]\n\n`,
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      );
+    };
+
+    try {
+      const result = bridge
+        .createPromptSession({ agentId: "resume-bot" })
+        .getExecutor([
+          {
+            role: "user",
+            content: "Audit the release. Tests are done; installer verification is still open.",
+          },
+          {
+            role: "assistant",
+            content: "Tests passed. I still need to verify the installer.",
+          },
+          { role: "user", content: "cotinue" },
+        ])
+        .stream({}, "resume-invocation", [], {});
+      for await (const _event of result.fullStream) {
+        // Drain the stream so the request is fully observed.
+      }
+      await result.response;
+      const instruction = requestPayload.messages.find((message) =>
+        String(message.content).includes("<active_continuation>"),
+      );
+      assert.ok(instruction);
+      assert.match(instruction.content, /clearest unfinished assignment/i);
+      assert.match(instruction.content, /do not restart completed work/i);
+      assert.match(instruction.content, /do not merely acknowledge/i);
+    } finally {
+      connectionManager.getConnection = originalGetConnection;
+      globalThis.fetch = originalFetch;
+    }
+  },
+);
+
+test(
+  "a group opening update keeps foreground tools available for the promised work",
+  { concurrency: false },
+  async () => {
+    const originalGetConnection = connectionManager.getConnection;
+    const originalFetch = globalThis.fetch;
+    let requestPayload;
+    connectionManager.getConnection = () => ({
+      mode: "codex-oauth",
+      route: "cliproxyapi-codex-oauth",
+      baseUrl: "http://127.0.0.1:8317/v1",
+      apiKey: "local-test-key",
+      model: "gpt-5.6-terra",
+      reasoningEffort: "high",
+      fastMode: false,
+    });
+    globalThis.fetch = async (_url, options) => {
+      requestPayload = JSON.parse(options.body);
+      const toolCall = {
+        index: 0,
+        id: "weather-read-after-progress",
+        function: {
+          name: "Shell",
+          arguments: JSON.stringify({ command: "read-weather Indianapolis" }),
+        },
+      };
+      return new Response(
+        `data: ${JSON.stringify({ id: "continued-group-work", choices: [{ delta: { tool_calls: [toolCall] } }] })}\n\ndata: [DONE]\n\n`,
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      );
+    };
+
+    const history = [
+      { role: "user", content: LIVE_GROUP_TURN },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "room-progress",
+            toolName: "SendMessage",
+            args: {
+              type: "text",
+              content:
+                "Checking Indianapolis now. I’ll verify the live forecast and post the result.",
+            },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "room-progress",
+            toolName: "SendMessage",
+            result: { type: "text", content: "Delivered to room." },
+          },
+        ],
+      },
+    ];
+    const tools = [
+      sendMessageTool(),
+      {
+        name: "Shell",
+        description: "Run foreground research.",
+        parameters: {
+          type: "object",
+          properties: { command: { type: "string" } },
+          required: ["command"],
+        },
+      },
+      {
+        name: "Task",
+        description: "Launch background research.",
+        parameters: { type: "object" },
+      },
+    ];
+
+    try {
+      const result = bridge
+        .createPromptSession({ agentId: "group-progress-bot" })
+        .getExecutor(history)
+        .stream({}, "group-progress-invocation", tools, {});
+      for await (const _event of result.fullStream) {
+        // Drain the stream so the response is complete.
+      }
+      const response = await result.response;
+      const compactRequest = {
+        toolNames: (requestPayload.tools || []).map(
+          (tool) => tool.function.name,
+        ),
+        instructionTags: requestPayload.messages
+          .filter((message) => message.role === "system")
+          .map((message) =>
+            String(message.content).match(/^<[^>]+>/)?.[0] || "",
+          )
+          .filter(Boolean),
+        toolChoice: requestPayload.tool_choice,
+      };
+      assert.equal(
+        compactRequest.toolNames.join(","),
+        "Shell",
+        JSON.stringify(compactRequest),
+      );
+      assert.equal(requestPayload.tool_choice, "auto");
+      assert.equal(requestPayload.parallel_tool_calls, false);
+      const instruction = requestPayload.messages.find((message) =>
+        String(message.content).includes("<post_group_progress>"),
+      );
+      assert.ok(instruction);
+      assert.match(instruction.content, /never end the turn at the progress update/i);
+      assert.deepEqual(
+        response.messages[0].content.map((part) => part.toolName),
+        ["Shell"],
+      );
+    } finally {
+      connectionManager.getConnection = originalGetConnection;
+      globalThis.fetch = originalFetch;
+    }
+  },
+);
+
 test(
   "group turns preserve foreground work tools, exclude background tasks, and suppress duplicate room chatter",
   { concurrency: false },
@@ -442,10 +669,9 @@ test(
       );
       assert.ok(groupInstruction);
       assert.match(groupInstruction.content, /shared work stream/i);
-      assert.match(groupInstruction.content, /do that work now/i);
       assert.match(
         groupInstruction.content,
-        /before sending anything visible/i,
+        /never stop after a plan or promise/i,
       );
       assert.match(groupInstruction.content, /Do not launch background tasks/i);
       assert.match(groupInstruction.content, /rather than in a direct chat/i);
@@ -1287,6 +1513,22 @@ test("Kimi membership and unusable-auth failures are actionable without exposing
     ),
     "CLIProxyAPI 500: reviewed detail",
   );
+  assert.equal(
+    bridge.providerHttpFailureMessage(
+      { provider: "openrouter", route: "openrouter-api-key" },
+      429,
+      "rate limited",
+    ),
+    "OpenRouter 429: rate limited",
+  );
+  assert.equal(
+    bridge.providerHttpFailureMessage(
+      { provider: "openai-api-key", route: "openai-api-key" },
+      401,
+      "invalid key",
+    ),
+    "OpenAI 401: invalid key",
+  );
 });
 
 test("explicit personal-name assignments are constrained without treating predicates or roles as names", () => {
@@ -2089,13 +2331,13 @@ test("tool images are fenced as machine observations rather than user messages",
 });
 
 test("the vendor patch preserves stock onboarding and acknowledgement safeguards", () => {
-  const stockAckChain =
-    "        const executor = host.isSubagentRunner || isSilenceAllowed ? diskPressureExecutor : applyStartOfTurnAckReminder(applySendMessageReminder(diskPressureExecutor));";
   const representativeHost = [
-    "var SAND_ONBOARDING_KICKSTART_PROMPT = [",
-    '  "[first run] This is your very first turn."',
-    "];",
-    stockAckChain,
+    '"[first run] This is your very first turn."',
+    '"Run getting-started as a real conversation"',
+    '"Nothing reaches the user unless it\'s inside a SendMessage"',
+    '"Reply first. On any turn a person opened"',
+    '"ack \\u2260 delivery"',
+    "const executor = t.isSubagentRunner || quiet || silenced ? direct : ack(deliver(base));",
   ].join("\n");
 
   assert.doesNotThrow(() =>
@@ -2105,21 +2347,21 @@ test("the vendor patch preserves stock onboarding and acknowledgement safeguards
     () =>
       patcher.verifyCoworkerHostBehaviorSource(
         representativeHost.replace(
-          "applyStartOfTurnAckReminder",
-          "removedAckReminder",
+          "ack(deliver(base))",
+          "base",
         ),
       ),
-    /start-of-turn acknowledgement middleware chain/,
+    /acknowledgement and delivery middleware/,
   );
   assert.throws(
     () =>
       patcher.verifyCoworkerHostBehaviorSource(
         representativeHost.replace(
-          "SAND_ONBOARDING_KICKSTART_PROMPT",
-          "REMOVED_ONBOARDING",
+          "Run getting-started as a real conversation",
+          "REMOVED ONBOARDING",
         ),
       ),
-    /first-run coworker onboarding cue/,
+    /first-run coworker onboarding behavior/,
   );
 
   const patchSource = fs.readFileSync(

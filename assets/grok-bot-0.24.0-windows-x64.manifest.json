@@ -1,16 +1,16 @@
 {
     "schemaVersion":  1,
     "product":  "Grok Bot",
-    "version":  "0.18.0",
+    "version":  "0.24.0",
     "platform":  "windows-x64",
     "signer":  {
                    "subject":  "CN=\"Anysphere, Inc.\", O=\"Anysphere, Inc.\", L=San Francisco, S=California, C=US",
-                   "thumbprint":  "67E878CBE262D364A6D059B77DAC002E2C064F0E"
+                   "thumbprint":  "F75049E38B57DDEBA519FF19AAAFB3E3E1F2DAA5"
                },
     "files":  [
                   {
                       "path":  "Grok Bot.exe",
-                      "sha256":  "86719c9dcbfc580b7bc29ece62302401a7622ae577e2cff42b4c525db674f1ca"
+                      "sha256":  "a862182f1be1ab670a9cdfec6b4efe480fa33a9cb1798c9259a531338ec19a41"
                   },
                   {
                       "path":  "LICENSE.electron.txt",
@@ -22,7 +22,7 @@
                   },
                   {
                       "path":  "Uninstall Grok Bot.exe",
-                      "sha256":  "4e4045884146e852beb42b22d95c509d6a5439e362236410eb5d45cc9cfe380a"
+                      "sha256":  "f1e53b124e233fc6c5e13fc7402417c6ddd1e19cd3ecca844c9d8589cb604233"
                   },
                   {
                       "path":  "chrome_100_percent.pak",
@@ -34,19 +34,19 @@
                   },
                   {
                       "path":  "d3dcompiler_47.dll",
-                      "sha256":  "ab11163f232a55852a45d6c08cbe81c39b59d30f9a8e255e63d3a4ddde9c03ce"
+                      "sha256":  "29676745ee42fae70aee13f168f83785362abf4c5df939d51894e5fee8104b50"
                   },
                   {
                       "path":  "dxcompiler.dll",
-                      "sha256":  "ee8353842e36036d36e081f22216df354b2b578abf3502c2120cd63f3f307def"
+                      "sha256":  "037b424cb9c468db4c7035d72e52e9343efbada0a13734e47beb1f38e5fa34b2"
                   },
                   {
                       "path":  "dxil.dll",
-                      "sha256":  "0476b726d3e0a64ebd26c3e15d11e6767f51d408030d0e705b7f0ae0157abc51"
+                      "sha256":  "ecef1a6b590da25045888ff8602919fa2dcaee5c7d09ddf612549b1ffd4d880e"
                   },
                   {
                       "path":  "ffmpeg.dll",
-                      "sha256":  "2a923457156cd43dea99c035a755d01c6a4e4acb39e016472d646655c0f6f233"
+                      "sha256":  "91d4203ba062ce948d06ec27abdee1de3b86cdb250041a0e31c2cf6dbdfe3d5b"
                   },
                   {
                       "path":  "icudtl.dat",
@@ -54,11 +54,11 @@
                   },
                   {
                       "path":  "libEGL.dll",
-                      "sha256":  "bbd83d94d6b4541cb34b3e23b6247438d6732cb7a2f7c977e85f7ecf4a07f4ac"
+                      "sha256":  "43475385ceb030d56a2767be592f12055f78d4759b912bd9250ca3e54f3e01d4"
                   },
                   {
                       "path":  "libGLESv2.dll",
-                      "sha256":  "4558b61130bf83deaaf522419b4b5ec0c9ea16df3a58afb7cb72339382dc0bdd"
+                      "sha256":  "353b43195a447d96d251c47c544bea243eb8d31284f6261848f2cbb06337373e"
                   },
                   {
                       "path":  "locales/af.pak",
@@ -286,7 +286,7 @@
                   },
                   {
                       "path":  "resources/app.asar",
-                      "sha256":  "38e85c0e5042c0257db7925e1e55709d6d155d90d92fe26ad654127d509766e0"
+                      "sha256":  "a4069303cddd59174b3c1b5491f5715f0423dc7b94832d75e71a4f9c4c3f9a1a"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/@anysphere/tree-chunk-napi/index.js",
@@ -298,7 +298,7 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/@anysphere/tree-chunk-napi/tree-chunk-napi.win32-x64-msvc.node",
-                      "sha256":  "a6dda73324533f735c1a04029ef02e87620c942bfb93d0404c8a2f773a368ea7"
+                      "sha256":  "065ce87cd82d4942a846c209b4b77cd7efa8d305a889be20aa4a72ba0f5f3f40"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/base64-js/LICENSE",
@@ -334,7 +334,7 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/better-sqlite3/build/Release/better_sqlite3.node",
-                      "sha256":  "6b1e93f0685dde0aa3362befd1cf3e7883e0e50e5d4b7a139e9c8b282cb341fb"
+                      "sha256":  "e313fd19feb7e4648ef0209130fbb269ff92f5bdf0a5cb9145fe39189acf4957"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/better-sqlite3/deps/common.gypi",
@@ -430,15 +430,15 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/better-sqlite3/node_modules/.bin/prebuild-install",
-                      "sha256":  "9d9557a8d44b27e418539715ace80ff8946b6d2bfd8696b6d6c1e1140f20f33f"
+                      "sha256":  "b6ef82ec0a793f26cdd59b91b1978710589bc4f93dc198bf32ebbb0737ad9c60"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/better-sqlite3/node_modules/.bin/prebuild-install.CMD",
-                      "sha256":  "7edec68e87de94d677e748084c3459aa977b3799732de7e5ec5037f20039bdbf"
+                      "sha256":  "adc5cac402bff9cf25613221b77f01d784baf9427fb47422ae5303cc411f046d"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/better-sqlite3/node_modules/.bin/prebuild-install.ps1",
-                      "sha256":  "813b3f9dc59bb8312aa46bfc0ec75e3c92f81759dfc353428dcdb32ee1371af0"
+                      "sha256":  "bb5aba58792fb8aa8f7a5655124cc177d90da1c22b35f616c86c1e4eb32431a8"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/better-sqlite3/package.json",
@@ -630,15 +630,15 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/cursor_proclist.exp",
-                      "sha256":  "fd574a26211bb350482634ed8576669e78bf4f7d00ecbf89ca456f007724fad3"
+                      "sha256":  "355c962ccb8596d9eccb019915c4052a34b41de966c3f57210eb5a0d259ca5e8"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/cursor_proclist.iobj",
-                      "sha256":  "2f47f92c27b8a89094a13be4330ca3974ab911de43d395d66872169b534d9305"
+                      "sha256":  "07ddcedc3930472a636fce1b8a02ab2a14c3139a94498c04641254866f4c9039"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/cursor_proclist.ipdb",
-                      "sha256":  "5b693abccbcf97e346cffc69d11e1652c6af5acf9768cfee89c574963b95e719"
+                      "sha256":  "09bd163aeb54fd6535c0d1af81c2951c26a54516c00ceef90571cd79a40c7568"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/cursor_proclist.lib",
@@ -646,59 +646,59 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/cursor_proclist.node",
-                      "sha256":  "956de50c845cb929b49232bb71aafddc48881cffcf6caa38ab5631ab9eced261"
+                      "sha256":  "6fff58176331e6347ada0e2be490ea0ca89e8e37dddc966d90b4f6417a42d618"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/nothing.lib",
-                      "sha256":  "9c3ce89d150775a8826e9753c15797667a27dac58f600e757846f1b19cb5fef0"
+                      "sha256":  "35a3ebfab243d4aa995dcd3fa6a21229f2dfb9f8be7d5d880e4d8ad5adb3be37"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.node.recipe",
-                      "sha256":  "cf7e017dc20ea479753b27f079881ef69f749b99ead958fceb9515ef49d9831f"
+                      "sha256":  "4c08c6c1061c0523ca60e0b9421b7ea61bd174104b0b4ca117e083bb2919cd91"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.tlog/CL.command.1.tlog",
-                      "sha256":  "5c06b5af239c59a6d6e8684d9daa4e711cbfca4322c29b20157d4af570b54e65"
+                      "sha256":  "e37805e1ea3667b45c0da23df0cc9f3593fec0cb2b2e9324ad28da9e26d54b8a"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.tlog/CL.read.1.tlog",
-                      "sha256":  "d4f996cdd342a4d5f2e7ab2318d5e5024ff5d02637a120c74daff8342a1a8698"
+                      "sha256":  "544d1458036e0fec5f38772d0f6db002cb2b80e44d0bca256734f5c64c454cde"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.tlog/CL.write.1.tlog",
-                      "sha256":  "594d75e2a7da2eb42428f4de1c32c479c8105892c20b488b0b36f57e5ad892fb"
+                      "sha256":  "1731d62df3549fe0d171a6c137c75e319acd0e6f40e144ca07bed0cffac2211e"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.tlog/Cl.items.tlog",
-                      "sha256":  "60d85e14c12f5f67da174fa4632033e6b1c046fe2c8bfeb89b7a69e1610f462f"
+                      "sha256":  "e69141074aaaca6e5713892e5749141f27c6e5222780f26e581ab7b27c8a3993"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.tlog/cursor_proclist.lastbuildstate",
-                      "sha256":  "81efec25d027e215e60c1217e482a175dc6b7d966904de7cd65a30c9f2c8a5be"
+                      "sha256":  "40a1f8645e03100b51e59aa9f7b8e12f4d78d44a9716158ca01fd8a029d6ab98"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.tlog/link.command.1.tlog",
-                      "sha256":  "ccc8c6512358446e421c59d5f15123399a172894f20bd3c31f19bfe3d77bff3c"
+                      "sha256":  "bbcf01c2a6505ff139360439fdd10dc9e2704d80eba39c8c83e6d54a99714c81"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.tlog/link.read.1.tlog",
-                      "sha256":  "04429fdc341cadf8e269cde529e3e11d5c96af987c51f3ac58b11fd50d7e36ed"
+                      "sha256":  "7186d4da4d5417e52b9c13f90e4640411e1e40af9a38ae4e3d758ea23a2e6e11"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.tlog/link.secondary.1.tlog",
-                      "sha256":  "9a3848197bdb77c0a4b9437159682925fa2062f94a71ff8d955918b30801ed11"
+                      "sha256":  "64d2bd18eb50663fa1e32c630723766c3494afc0f9e4f13a9358c72dfbe82931"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/Release/obj/cursor_proclist/cursor_proclist.tlog/link.write.1.tlog",
-                      "sha256":  "8207b15678d30a6e3c1f1090e25a04df2a08427384155ab3ff74f23044031881"
+                      "sha256":  "a0a306e2f4e699df2e6c28bd39e28d61ab1267be379b3f0afe94c5632b0c1b19"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/config.gypi",
-                      "sha256":  "faa18aa3e993ee672440735911a077910bf0c2c742f9accec94d6b0b58ba4db0"
+                      "sha256":  "f4f0c8756ed04dd632ea3ac1b744d765ca08bceca51bb500a54f1c7e8ceeeadb"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/cursor_proclist.vcxproj",
-                      "sha256":  "b4d2e20101844a6941b247223c4179590eadc4a44138ef3b4ab6e59886bbf93f"
+                      "sha256":  "67f513e3bc47a29e53590186ab64f2c787c4d41a0c96e0ed900129f5745fa179"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/build/cursor_proclist.vcxproj.filters",
@@ -718,7 +718,7 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/cursor-proclist/src/cursor_proclist.h",
-                      "sha256":  "051b3c95ec43c9dd2cbc43327eeaa1a0a9221db92408ded9422c84779da35f99"
+                      "sha256":  "4fd9676a97e3fa52ff625ce133349f372bbe017a339d806b8aac9cae09d70bc0"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/decompress-response/index.js",
@@ -1130,15 +1130,15 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/node-abi/node_modules/.bin/semver",
-                      "sha256":  "7a9ec168ad32ce6dc4ab845bcf641fc871a6ee2e00807e5f873dcfba14f8af5f"
+                      "sha256":  "b3b725dd622602733ac07dcb689c8c667945779ba847391219d3157754a141fb"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/node-abi/node_modules/.bin/semver.CMD",
-                      "sha256":  "67c6f694a6c0a75cf458d8bd498f7224df0eaeaf30d07497560f28fce62d2269"
+                      "sha256":  "39a44fe4a2d294863ac8dcb50b52163f2ff1b2aaaec6d0b4cf80ed4a616eeb61"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/node-abi/node_modules/.bin/semver.ps1",
-                      "sha256":  "40dc828a6cc85c35d4d8cb48c15f631ad17e03a25d231dfeaec3e3ef514ef194"
+                      "sha256":  "79795d1d257622a0dde7fae1cf75b44660653417d419056094049c8924cfb607"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/node-abi/package.json",
@@ -1314,15 +1314,15 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/prebuild-install/node_modules/.bin/rc",
-                      "sha256":  "2fc52cb3b3f4097731750309cff6c0ccf2383472e88f0e0bd0ea76918e7b81fc"
+                      "sha256":  "59b0936d9d1625bc542395840a8fae9c9798e05ac753f4f2433bff310d91361f"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/prebuild-install/node_modules/.bin/rc.CMD",
-                      "sha256":  "94857e27dd45247757ed069d0afb9dd5e8cd5c27b67ee698403d0b078dd9f4f6"
+                      "sha256":  "78679dce6d5a9505f3394d661f8c8f7a78f533ddc1e083fa3bd16f851d00cb36"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/prebuild-install/node_modules/.bin/rc.ps1",
-                      "sha256":  "53977944e1915d80f3f19c86acae8305bf4782eec617573655850454282db43c"
+                      "sha256":  "dcfe177ed48fa074a672b6a57cae221a62a8e35e2960493386ce197dea3b39bd"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/prebuild-install/package.json",
@@ -1930,39 +1930,39 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/node_modules/.bin/node-gyp-build",
-                      "sha256":  "dbfa4092377c3935747969fbd5c6fb7b5ee16d916bd020f7bcb546ca84563718"
+                      "sha256":  "b1e2f39c380d87b56737d9fb830af5241c9b3ae5b51771b267a693175c29652c"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/node_modules/.bin/node-gyp-build-optional",
-                      "sha256":  "37b5cfad526bdec411a5cedfc6021ed22641833dafeb21e2f0a72a68972f175d"
+                      "sha256":  "262bc9179276abd5177b9e39bd584e257ca41ea268dd36f5e8c7d185c2efb56a"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/node_modules/.bin/node-gyp-build-optional.CMD",
-                      "sha256":  "b32a1c9c7a40f2aac44627c405d987c3c9fd118cb676f675119a8b1f1f52ca4b"
+                      "sha256":  "1c492458936de3bd2c2ad2f9488836132ed4c6091056be8f390502997944c521"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/node_modules/.bin/node-gyp-build-optional.ps1",
-                      "sha256":  "75b821f2a8fab295e6addd9b3d6c9fb6920c0b2fc440663b3503667a945a8385"
+                      "sha256":  "966aed8706fc6a8fb1b879e5c31a4168855bf30a24312d0c7cbc1c46f6573144"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/node_modules/.bin/node-gyp-build-test",
-                      "sha256":  "8d546c0dc069997be79edcd07d7372cde853d7cdc951e4cf568d889536085116"
+                      "sha256":  "fad90f76411ff47c9078d1ad28b3fa3c34b59bbd67e946b11d9f4e4494fafd31"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/node_modules/.bin/node-gyp-build-test.CMD",
-                      "sha256":  "3d716733652e358cbc1f0877ac8c70af78c488eb269a47ad63b4882f8b1233f5"
+                      "sha256":  "753e9f97d20d948f705e9d24566631660352f38c54c5f13ac4d2351249f3c0fa"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/node_modules/.bin/node-gyp-build-test.ps1",
-                      "sha256":  "29f5a779fe356aa19c871d4863d19419e0b957d6f61bf3b72ce1b0f2f7379c09"
+                      "sha256":  "19d6551eb7b55184df2ed9d2e771cf677e92755c2d8a9d5a65b782d3f430512c"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/node_modules/.bin/node-gyp-build.CMD",
-                      "sha256":  "87eadce34c9f8eff8ca259bea67a403406e8518ca71a8127f530dc146a38aca1"
+                      "sha256":  "23fa3a5a41ef86d45f9e30d5794e96b17e08f4bd747b0112165dcf5134417179"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/node_modules/.bin/node-gyp-build.ps1",
-                      "sha256":  "96920cd1c926ef7c725967291634bac35f8b08304ef4f4c6192ce003ab0c7114"
+                      "sha256":  "bc4d4ea228144c3225e96497f94da36f831110eb2bf55e0c7707be7ea9fdb767"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/package.json",
@@ -1970,7 +1970,7 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/prebuilds/win32-x64/tree-sitter-bash.node",
-                      "sha256":  "a5ee16a2b5acc2d79a74442a27cffc84d29844153dd0f699a87dba386d6f5b87"
+                      "sha256":  "29d80661a6af7b71260fa11888551af6e8c1b68a5eea82ceb7778de12186bc54"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter-bash/queries/highlights.scm",
@@ -2158,7 +2158,7 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/build/Release/tree_sitter_runtime_binding.node",
-                      "sha256":  "934073ac20d6da591a518e4f1881f9011c5a65563541ff0ffbfd1a9a0fd313b0"
+                      "sha256":  "43e22a97d7f8a4118d517870b51c6b22fc023b34be5fd315d586dcb9c34215a1"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/build/config.gypi",
@@ -2210,39 +2210,39 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/node_modules/.bin/node-gyp-build",
-                      "sha256":  "dbfa4092377c3935747969fbd5c6fb7b5ee16d916bd020f7bcb546ca84563718"
+                      "sha256":  "b1e2f39c380d87b56737d9fb830af5241c9b3ae5b51771b267a693175c29652c"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/node_modules/.bin/node-gyp-build-optional",
-                      "sha256":  "37b5cfad526bdec411a5cedfc6021ed22641833dafeb21e2f0a72a68972f175d"
+                      "sha256":  "262bc9179276abd5177b9e39bd584e257ca41ea268dd36f5e8c7d185c2efb56a"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/node_modules/.bin/node-gyp-build-optional.CMD",
-                      "sha256":  "b32a1c9c7a40f2aac44627c405d987c3c9fd118cb676f675119a8b1f1f52ca4b"
+                      "sha256":  "1c492458936de3bd2c2ad2f9488836132ed4c6091056be8f390502997944c521"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/node_modules/.bin/node-gyp-build-optional.ps1",
-                      "sha256":  "75b821f2a8fab295e6addd9b3d6c9fb6920c0b2fc440663b3503667a945a8385"
+                      "sha256":  "966aed8706fc6a8fb1b879e5c31a4168855bf30a24312d0c7cbc1c46f6573144"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/node_modules/.bin/node-gyp-build-test",
-                      "sha256":  "8d546c0dc069997be79edcd07d7372cde853d7cdc951e4cf568d889536085116"
+                      "sha256":  "fad90f76411ff47c9078d1ad28b3fa3c34b59bbd67e946b11d9f4e4494fafd31"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/node_modules/.bin/node-gyp-build-test.CMD",
-                      "sha256":  "3d716733652e358cbc1f0877ac8c70af78c488eb269a47ad63b4882f8b1233f5"
+                      "sha256":  "753e9f97d20d948f705e9d24566631660352f38c54c5f13ac4d2351249f3c0fa"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/node_modules/.bin/node-gyp-build-test.ps1",
-                      "sha256":  "29f5a779fe356aa19c871d4863d19419e0b957d6f61bf3b72ce1b0f2f7379c09"
+                      "sha256":  "19d6551eb7b55184df2ed9d2e771cf677e92755c2d8a9d5a65b782d3f430512c"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/node_modules/.bin/node-gyp-build.CMD",
-                      "sha256":  "87eadce34c9f8eff8ca259bea67a403406e8518ca71a8127f530dc146a38aca1"
+                      "sha256":  "23fa3a5a41ef86d45f9e30d5794e96b17e08f4bd747b0112165dcf5134417179"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/node_modules/.bin/node-gyp-build.ps1",
-                      "sha256":  "96920cd1c926ef7c725967291634bac35f8b08304ef4f4c6192ce003ab0c7114"
+                      "sha256":  "bc4d4ea228144c3225e96497f94da36f831110eb2bf55e0c7707be7ea9fdb767"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/tree-sitter/package.json",
@@ -2574,7 +2574,7 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/whichlang-node-win32-x64-msvc/whichlang-node.win32-x64-msvc.node",
-                      "sha256":  "2fa98565fa2d562f0db9845fae350a05e8f3bae0373da9aad6104d2f86151971"
+                      "sha256":  "f7645c6ca4cc47f061cec5a67bdcc7d3b3ba9410427962f699647d4ce205cf37"
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/deps/whichlang-node/LICENSE",
@@ -2610,11 +2610,11 @@
                   },
                   {
                       "path":  "resources/app.asar.unpacked/dist/native/sand-webauthn-signer.exe",
-                      "sha256":  "bb19d025e7d14884fd9fbaf81ca3627cdf825710aceb206bce1e753b142b6aeb"
+                      "sha256":  "2fdeaa4f2f12befe9524ec0922828a9b29f8e5ac542b08959f96b02c1c6fd7e8"
                   },
                   {
                       "path":  "resources/elevate.exe",
-                      "sha256":  "44d8cc46509ecf848762244f5574a4c94ecf9e727d81ead1ed372885d8ba5883"
+                      "sha256":  "253165872039cb61ab995d98e7bf45522fc18153b7e5b8f002a4373ddd4329ed"
                   },
                   {
                       "path":  "snapshot_blob.bin",
@@ -2626,7 +2626,7 @@
                   },
                   {
                       "path":  "vk_swiftshader.dll",
-                      "sha256":  "0a702950e5330fe11a4960f0e4a61dc23d1fb62e926026fe5785ad08611c5ff4"
+                      "sha256":  "cf25dc2512ecdc35df01b72a1e59b977fc4a1bd357c562cd7687e3c2ad2c6d75"
                   },
                   {
                       "path":  "vk_swiftshader_icd.json",
@@ -2634,7 +2634,7 @@
                   },
                   {
                       "path":  "vulkan-1.dll",
-                      "sha256":  "aae8b1835d0aa08dce6d8ae8346da31f760de776795ab1c4fbe9d15547d54515"
+                      "sha256":  "d4dbd18973252c3ba375b8153e3ed945b9836f4d4fd1a1357d52ee1b0d68c739"
                   }
               ]
 }

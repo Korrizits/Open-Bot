@@ -79,8 +79,16 @@ test("every interactive CLIProxy provider is selectable with independent models 
     vertex: ["gemini-3.1-pro", "cliproxyapi-vertex-oauth", false],
   };
 
+  const openRouterProvider = connection.CLIPROXY_PROVIDERS.find(
+    (provider) => provider.id === "openrouter",
+  );
+  assert.equal(openRouterProvider.defaultModel, "stealth/ox-alpha");
+  assert.equal(openRouterProvider.models[0].id, "stealth/ox-alpha");
+  assert.deepEqual(openRouterProvider.reasoningEfforts, ["low", "high", "max"]);
   assert.deepEqual(
-    connection.CLIPROXY_PROVIDERS.map((provider) => provider.id),
+    connection.CLIPROXY_PROVIDERS.filter(
+      (provider) => provider.id !== "openrouter",
+    ).map((provider) => provider.id),
     Object.keys(expected),
   );
   for (const [provider, [model, route, fastSupported]] of Object.entries(

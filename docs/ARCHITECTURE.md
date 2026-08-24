@@ -1,6 +1,6 @@
 # Architecture
 
-Open Bot is a patched desktop shell around a reviewed local control plane. The vendor application is copied only from an exact verified Grok Bot 0.18.0 tree; the public repository and release wrapper contain no vendor binary.
+Open Bot is a patched desktop shell around a reviewed local control plane. The vendor application is copied only from an exact verified Grok Bot 0.24.0 tree; the public repository and release wrapper contain no vendor binary.
 
 ```mermaid
 flowchart TD

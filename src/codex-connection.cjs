@@ -50,6 +50,8 @@ const IMAGE_RESPONSE_LIMIT = 24 * 1024 * 1024;
 const IMAGE_PROMPT_LIMIT = 4_000;
 const IMAGE_SIZES = Object.freeze(["1024x1024", "1536x1024", "1024x1536"]);
 const IMAGE_QUALITIES = Object.freeze(["low", "medium", "high"]);
+const OPENROUTER_PROVIDER_ID = "openrouter";
+const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const CLIPROXY_PROVIDERS = Object.freeze([
   Object.freeze({
     id: "codex",
@@ -216,6 +218,46 @@ const CLIPROXY_PROVIDERS = Object.freeze([
       }),
     ]),
   }),
+  Object.freeze({
+    id: OPENROUTER_PROVIDER_ID,
+    label: "OpenRouter",
+    description: "Use an OpenRouter API key from openrouter.ai/keys.",
+    loginKind: "api-key",
+    loginFlag: null,
+    authType: null,
+    authFilePattern: /^$/,
+    defaultModel: "stealth/ox-alpha",
+    reasoningEfforts: Object.freeze(["low", "high", "max"]),
+    fastModeSupported: false,
+    models: Object.freeze([
+      Object.freeze({
+        id: "stealth/ox-alpha",
+        label: "Ox Alpha",
+        description:
+          "Stealth reasoning model for coding and sustained agentic work.",
+      }),
+      Object.freeze({
+        id: "openai/gpt-5.6-terra",
+        label: "GPT 5.6 Terra (OpenRouter)",
+        description: "Balanced capability and speed through OpenRouter.",
+      }),
+      Object.freeze({
+        id: "openai/gpt-5.6-sol",
+        label: "GPT 5.6 Sol (OpenRouter)",
+        description: "Frontier capability for demanding work.",
+      }),
+      Object.freeze({
+        id: "openai/gpt-5.6-luna",
+        label: "GPT 5.6 Luna (OpenRouter)",
+        description: "Fast, efficient everyday model.",
+      }),
+      Object.freeze({
+        id: "anthropic/claude-sonnet-5",
+        label: "Claude Sonnet 5 (OpenRouter)",
+        description: "Balanced agentic coding via OpenRouter.",
+      }),
+    ]),
+  }),
 ]);
 const LOCAL_PROVIDER = Object.freeze({
   id: LOCAL_PROVIDER_ID,
@@ -274,6 +316,7 @@ function redactSensitiveText(value) {
     /\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\b/g,
     "[REDACTED]",
   );
+  text = text.replace(/\bsk-or-v1-[A-Za-z0-9_-]{16,}\b/gi, "[REDACTED]");
   text = text.replace(
     /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{16,}\b/g,
     "[REDACTED]",
@@ -704,6 +747,18 @@ function newestProviderAuth(providerId) {
 
 function account(providerId = activeProviderId(state().config || {})) {
   const provider = providerFor(providerId) || providerFor(DEFAULT_PROVIDER_ID);
+  if (provider.id === OPENROUTER_PROVIDER_ID) {
+    const connected = Boolean(state().config?.protectedOpenRouterApiKey);
+    return {
+      signedIn: connected,
+      provider: provider.id,
+      providerLabel: provider.label,
+      name: connected ? "OpenRouter API key" : null,
+      email: null,
+      plan: null,
+      avatarUrl: null,
+    };
+  }
   if (provider.id === LOCAL_PROVIDER_ID) {
     const local = localServerConfig();
     return {
@@ -771,7 +826,8 @@ function providerConnections() {
     const local =
       provider.id === LOCAL_PROVIDER_ID ? localServerConfig() : null;
     const credential =
-      provider.id === LOCAL_PROVIDER_ID
+      provider.id === LOCAL_PROVIDER_ID ||
+      provider.id === OPENROUTER_PROVIDER_ID
         ? null
         : newestProviderAuth(provider.id);
     return {
@@ -781,9 +837,12 @@ function providerConnections() {
       loginKind: provider.loginKind,
       signedIn: providerAccount.signedIn,
       accountName: providerAccount.signedIn ? providerAccount.name : null,
-      credentialRevision: credential
-        ? Math.max(0, Math.floor(credential.modifiedMs))
-        : null,
+      credentialRevision:
+        provider.id === OPENROUTER_PROVIDER_ID && providerAccount.signedIn
+          ? Math.max(0, Math.floor(state().configMtime || 0))
+          : credential
+            ? Math.max(0, Math.floor(credential.modifiedMs))
+            : null,
       ...(provider.id === LOCAL_PROVIDER_ID
         ? { baseUrl: local?.baseUrl || null }
         : {}),
@@ -833,6 +892,7 @@ function state() {
       configMtime: -1,
       config: null,
       apiKey: null,
+      openRouterApiKey: null,
       localApiKey: null,
     };
   const shared = globalThis[STATE_KEY];
@@ -845,6 +905,7 @@ function state() {
     shared.config = plainObject(loaded) ? loaded : {};
     shared.configMtime = modified;
     shared.apiKey = null;
+    shared.openRouterApiKey = null;
     shared.localApiKey = null;
   }
   return shared;
@@ -1038,6 +1099,24 @@ function getConnection(agentId = null) {
   const shared = state();
   const config = shared.config || {};
   const preferences = getPreferences(agentId).effective;
+  if (
+    config.mode === OPENROUTER_PROVIDER_ID &&
+    config.protectedOpenRouterApiKey
+  ) {
+    if (!shared.openRouterApiKey)
+      shared.openRouterApiKey = unprotectSecret(
+        config.protectedOpenRouterApiKey,
+      );
+    return {
+      mode: OPENROUTER_PROVIDER_ID,
+      route: "openrouter-api-key",
+      provider: OPENROUTER_PROVIDER_ID,
+      providerLabel: "OpenRouter",
+      baseUrl: OPENROUTER_BASE_URL,
+      apiKey: shared.openRouterApiKey,
+      ...preferences,
+    };
+  }
   if (config.mode === "api-key" && config.protectedApiKey) {
     if (!shared.apiKey) shared.apiKey = unprotectSecret(config.protectedApiKey);
     return {
@@ -1087,13 +1166,22 @@ function setMode(mode) {
     mode !== "api-key" &&
     mode !== "codex-oauth" &&
     mode !== "cliproxy-oauth" &&
-    mode !== "local"
+    mode !== "local" &&
+    mode !== OPENROUTER_PROVIDER_ID
   )
     throw new SettingsValidationError("Unsupported connection mode.");
   const previous = safeJson(CONFIG_PATH, {});
   const config = plainObject(previous) ? previous : {};
+  if (mode === OPENROUTER_PROVIDER_ID && !config.protectedOpenRouterApiKey)
+    throw new SettingsValidationError(
+      "Connect an OpenRouter API key before selecting OpenRouter.",
+    );
   const providerId =
-    mode === "codex-oauth" ? DEFAULT_PROVIDER_ID : activeProviderId(config);
+    mode === "codex-oauth"
+      ? DEFAULT_PROVIDER_ID
+      : mode === OPENROUTER_PROVIDER_ID
+        ? OPENROUTER_PROVIDER_ID
+        : activeProviderId(config);
   writePreferences(
     {
       ...config,
@@ -1109,6 +1197,13 @@ function setProvider(value) {
   const providerId = normalizeProviderId(value);
   const previous = safeJson(CONFIG_PATH, {});
   const config = plainObject(previous) ? previous : {};
+  if (
+    providerId === OPENROUTER_PROVIDER_ID &&
+    !config.protectedOpenRouterApiKey
+  )
+    throw new SettingsValidationError(
+      "Connect an OpenRouter API key before selecting OpenRouter.",
+    );
   const previousProviderId = activeProviderId(config);
   const providerPreferences = cloneProviderRecord(config.providerPreferences);
   providerPreferences[previousProviderId] = storedDefaults(
@@ -1123,7 +1218,12 @@ function setProvider(value) {
   );
   const nextConfig = {
     ...config,
-    mode: providerId === LOCAL_PROVIDER_ID ? "local" : "cliproxy-oauth",
+    mode:
+      providerId === LOCAL_PROVIDER_ID
+        ? "local"
+        : providerId === OPENROUTER_PROVIDER_ID
+          ? OPENROUTER_PROVIDER_ID
+          : "cliproxy-oauth",
     provider: providerId,
     providerPreferences,
     providerAgentPreferences,
@@ -1368,12 +1468,28 @@ function validateOpenAiApiKey(apiKey) {
     );
   if (/^sk-or-v1-/i.test(apiKey))
     throw new Error(
-      "This is an OpenRouter key. Open Bot's OpenAI API connection accepts a direct OpenAI key from platform.openai.com, not an OpenRouter key.",
+      "This is an OpenRouter key. Choose the OpenRouter provider and paste it there, or use a direct OpenAI key from platform.openai.com.",
     );
   if (!/^sk-/i.test(apiKey))
     throw new Error(
       "This does not look like a direct OpenAI API key. Use a key from platform.openai.com or choose the matching provider connection.",
     );
+}
+
+function validateOpenRouterApiKey(apiKey) {
+  if (/^sk-/i.test(apiKey) && !/^sk-or-/i.test(apiKey))
+    throw new SettingsValidationError(
+      "This looks like a direct OpenAI key. Paste it in the OpenAI API key field instead.",
+    );
+  if (!/^sk-or-v1-/i.test(apiKey))
+    throw new SettingsValidationError(
+      "This does not look like an OpenRouter key. Use a key from openrouter.ai/keys.",
+    );
+  if (!/^sk-or-v1-[A-Za-z0-9_-]{32,}$/i.test(apiKey))
+    throw new SettingsValidationError(
+      "Enter a complete OpenRouter API key from openrouter.ai/keys.",
+    );
+  return apiKey;
 }
 
 async function verifyApiKey(apiKey) {
@@ -1394,6 +1510,43 @@ async function verifyApiKey(apiKey) {
     );
   }
   return true;
+}
+
+async function verifyOpenRouterApiKey(apiKey) {
+  const normalized = String(apiKey || "").trim();
+  validateOpenRouterApiKey(normalized);
+  const response = await fetch(`${OPENROUTER_BASE_URL}/key`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${normalized}`,
+    },
+  });
+  if (!response.ok) {
+    const detail = redactSensitiveText((await response.text()).slice(0, 1000));
+    throw new Error(
+      `OpenRouter rejected this key (${response.status}): ${detail}`,
+    );
+  }
+  return true;
+}
+
+async function configureOpenRouterProvider({ apiKey } = {}) {
+  const normalized = String(apiKey || "").trim();
+  await verifyOpenRouterApiKey(normalized);
+  const previous = safeJson(CONFIG_PATH, {});
+  const config = plainObject(previous) ? previous : {};
+  const defaults = storedDefaults(config, OPENROUTER_PROVIDER_ID);
+  writePreferences(
+    {
+      ...config,
+      mode: OPENROUTER_PROVIDER_ID,
+      protectedOpenRouterApiKey: protectSecret(normalized),
+      provider: OPENROUTER_PROVIDER_ID,
+    },
+    defaults,
+    OPENROUTER_PROVIDER_ID,
+  );
+  return publicStatus();
 }
 
 async function readBoundedResponseText(response, limit = IMAGE_RESPONSE_LIMIT) {
@@ -2119,6 +2272,7 @@ module.exports = {
   beginProviderLogin,
   cancelProviderLogin,
   configureLocalProvider,
+  configureOpenRouterProvider,
   clearAgentPreferences,
   getConnection,
   getPreferences,
@@ -2134,7 +2288,9 @@ module.exports = {
   useProvider,
   usage,
   validateOpenAiApiKey,
+  validateOpenRouterApiKey,
   verifyApiKey,
+  verifyOpenRouterApiKey,
   normalizeCodexDeviceUrl,
   normalizeLocalBaseUrl,
   normalizeProviderLoginUrl,

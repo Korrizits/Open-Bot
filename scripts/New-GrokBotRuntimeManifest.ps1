@@ -8,15 +8,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $expectedProduct = 'Grok Bot'
-$expectedVersion = '0.18.0'
+$expectedVersion = '0.24.0'
 $expectedPlatform = 'windows-x64'
 $expectedSignerSubject = 'CN="Anysphere, Inc.", O="Anysphere, Inc.", L=San Francisco, S=California, C=US'
-$expectedSignerThumbprint = '67E878CBE262D364A6D059B77DAC002E2C064F0E'
+$expectedSignerThumbprint = 'F75049E38B57DDEBA519FF19AAAFB3E3E1F2DAA5'
 $expectedFileCount = 657
-$expectedAggregateLength = 496010226L
-$expectedAppAsarSha256 = '38E85C0E5042C0257DB7925E1E55709D6D155D90D92FE26AD654127D509766E0'
-$expectedExecutableSha256 = '86719C9DCBFC580B7BC29ECE62302401A7622AE577E2CFF42B4C525DB674F1CA'
-$expectedUninstallerSha256 = '4E4045884146E852BEB42B22D95C509D6A5439E362236410EB5D45CC9CFE380A'
+$expectedAggregateLength = 467270919L
+$expectedAppAsarSha256 = 'A4069303CDDD59174B3C1B5491F5715F0423DC7B94832D75E71A4F9C4C3F9A1A'
+$expectedExecutableSha256 = 'A862182F1BE1AB670A9CDFEC6B4EFE480FA33A9CB1798C9259A531338EC19A41'
+$expectedUninstallerSha256 = 'F1E53B124E233FC6C5E13FC7402417C6DDD1E19CD3ECCA844C9D8589CB604233'
 
 $rootItem = Get-Item -LiteralPath $InstallRoot -Force
 if (-not $rootItem.PSIsContainer) { throw "The Grok Bot path is not a directory: $InstallRoot" }
@@ -41,7 +41,7 @@ $exe = Get-Item -LiteralPath $vendorExe -Force
 if ([string]$exe.VersionInfo.FileVersion -cne $expectedVersion -or
     [string]$exe.VersionInfo.ProductVersion -cne "$expectedVersion.0" -or
     [string]$exe.VersionInfo.ProductName -cne $expectedProduct) {
-    throw 'The clean install executable is not Grok Bot 0.18.0.'
+    throw 'The clean install executable is not Grok Bot 0.24.0.'
 }
 $signature = Get-AuthenticodeSignature -LiteralPath $vendorExe
 if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid -or $null -eq $signature.SignerCertificate) {
@@ -49,7 +49,7 @@ if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid 
 }
 if ([string]$signature.SignerCertificate.Subject -cne $expectedSignerSubject -or
     ([string]$signature.SignerCertificate.Thumbprint).ToUpperInvariant() -cne $expectedSignerThumbprint) {
-    throw 'Grok Bot.exe is not signed by the exact reviewed 0.18.0 signer.'
+    throw 'Grok Bot.exe is not signed by the exact reviewed 0.24.0 signer.'
 }
 
 $byRelativePath = @{}
