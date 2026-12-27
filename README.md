@@ -1,3 +1,5 @@
+> **Desktop workspace for AI-assisted work.** Start with [Start here](#start-here), then see [Documentation](#documentation) for setup details. Read [Local by default](#local-by-default-explicit-when-it-is-not) before choosing a computer mode.
+
 <p align="center">
   <img src="docs/assets/readme-hero.svg" alt="Open Bot showing a team of AI coworkers coordinating in chat while one uses a private browser" width="100%">
 </p>
