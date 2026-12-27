@@ -1,7 +1,7 @@
 > **Desktop workspace for AI-assisted work.** Start with [Start here](#start-here), then see [Documentation](#documentation) for setup details. Read [Local by default](#local-by-default-explicit-when-it-is-not) before choosing a computer mode.
 
 <p align="center">
-  <img src="docs/assets/readme-hero.svg" alt="Open Bot showing a team of AI coworkers coordinating in chat while one uses a private browser" width="100%">
+  <img src="docs/assets/readme-hero.svg" alt="Open Bot showing a team of AI coworkers coordinating in chat while one uses a private browser" width="840">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LimonLimez/Open-Bot/releases"><strong>Download Open Bot</strong></a>
+  <a href="https://github.com/Korrizits/Open-Bot/releases"><strong>Download Open Bot</strong></a>
   &nbsp;·&nbsp;
   <a href="docs/INSTALLATION.md">Install guide</a>
   &nbsp;·&nbsp;
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LimonLimez/Open-Bot/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/LimonLimez/Open-Bot/ci.yml?branch=main&style=flat-square&label=tests"></a>
+  <a href="https://github.com/Korrizits/Open-Bot/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Korrizits/Open-Bot/ci.yml?branch=main&style=flat-square&label=tests"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-1674CE?style=flat-square">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/source-MIT-2f855a?style=flat-square"></a>
 </p>
@@ -42,17 +42,7 @@ This is not a single chat box wrapped in a desktop window:
 
 ## Bring the provider you already use
 
-<table>
-  <tr>
-    <td align="center" width="16%"><img src="assets/provider-icons/openai-codex.png" width="38" alt="OpenAI logo"><br><strong>OpenAI Codex</strong></td>
-    <td align="center" width="16%"><img src="assets/provider-icons/anthropic-claude.png" width="38" alt="Anthropic logo"><br><strong>Claude</strong></td>
-    <td align="center" width="16%"><img src="assets/provider-icons/google-vertex.png" width="38" alt="Google logo"><br><strong>Google</strong></td>
-    <td align="center" width="16%"><img src="assets/provider-icons/moonshot-kimi.png" width="48" alt="Moonshot AI logo"><br><strong>Kimi</strong></td>
-    <td align="center" width="16%"><img src="assets/provider-icons/xai.png" width="38" alt="xAI logo"><br><strong>xAI</strong></td>
-    <td align="center" width="16%"><img src="assets/provider-icons/openrouter.png" width="38" alt="OpenRouter logo"><br><strong>OpenRouter</strong></td>
-    <td align="center" width="16%"><img src="assets/codex-bot.svg" width="38" alt="Open Bot mark"><br><strong>Local models</strong></td>
-  </tr>
-</table>
+**Supported providers:** OpenAI Codex, Claude, Google, Kimi, xAI, OpenRouter, and local models.
 
 Open Bot supports reviewed CLIProxyAPI sign-in routes, direct OpenAI and OpenRouter API keys, Vertex AI service-account import, and loopback servers such as Ollama, LM Studio, or vLLM through OpenAI-compatible streaming chat completions and tool calling. OpenRouter starts with Ox Alpha selected. Capability depends on the model and server; that independently installed server may itself download models, contact a remote backend, or retain data.
 
@@ -72,7 +62,7 @@ Open Bot supports reviewed CLIProxyAPI sign-in routes, direct OpenAI and OpenRou
 
 ## Start here
 
-1. Download the current Windows installer from [GitHub Releases](https://github.com/LimonLimez/Open-Bot/releases).
+1. Download the current Windows installer from [GitHub Releases](https://github.com/Korrizits/Open-Bot/releases).
 2. Let Setup reuse a verified Grok Bot 0.24.0 installation, or explicitly authorize the separate vendor-hosted download.
 3. Launch Open Bot and choose a provider. Authentication opens only reviewed official pages; Open Bot never asks for the provider password.
 4. Create a coworker, choose its model, and give it a real job.
