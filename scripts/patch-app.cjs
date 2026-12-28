@@ -1580,7 +1580,7 @@ function verifyLocalAuthIsolationSources(mainSource, rendererSource) {
   for (const marker of [
     "CODEX_BOT_STATE_ROOT",
     "SAND_HOST_GATEWAY_URL",
-    'require("node:path").isAbsolute(stateRoot)',
+    'require("node:path").win32.isAbsolute(stateRoot)',
     'const prefix = "http://127.0.0.1:";',
     "descriptor.startsWith(prefix)",
     "/^[1-9][0-9]{0,4}$/.test(portText)",
@@ -2964,7 +2964,7 @@ function showCodexBotLocalOnlyLaunchError(detail) {
 function isCodexBotWrappedLaunchEnvironment() {
   const stateRoot = process.env.CODEX_BOT_STATE_ROOT?.trim();
   const descriptor = process.env.SAND_HOST_GATEWAY_URL?.trim();
-  if (!stateRoot || !require("node:path").isAbsolute(stateRoot) || !descriptor) return false;
+  if (!stateRoot || !require("node:path").win32.isAbsolute(stateRoot) || !descriptor) return false;
   const prefix = "http://127.0.0.1:";
   if (!descriptor.startsWith(prefix)) return false;
   const portText = descriptor.slice(prefix.length);

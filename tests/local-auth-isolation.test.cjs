@@ -19,7 +19,7 @@ function showCodexBotLocalOnlyLaunchError(detail) {
 function isCodexBotWrappedLaunchEnvironment() {
   const stateRoot = process.env.CODEX_BOT_STATE_ROOT?.trim();
   const descriptor = process.env.SAND_HOST_GATEWAY_URL?.trim();
-  if (!stateRoot || !require("node:path").isAbsolute(stateRoot) || !descriptor) return false;
+  if (!stateRoot || !require("node:path").win32.isAbsolute(stateRoot) || !descriptor) return false;
   const prefix = "http://127.0.0.1:";
   if (!descriptor.startsWith(prefix)) return false;
   const portText = descriptor.slice(prefix.length);
@@ -423,7 +423,7 @@ test("post-patch verifier rejects weakened wrapped-launch validation", () => {
       'const prefix = "http://127.0.0.1:";',
       'const prefix = "http://";',
     ),
-    source.replace('!require("node:path").isAbsolute(stateRoot) || ', ""),
+    source.replace('!require("node:path").win32.isAbsolute(stateRoot) || ', ""),
     source.replace("port > 65535", "port > 99999"),
     source.replace(
       "/^[1-9][0-9]{0,4}$/.test(portText)",
