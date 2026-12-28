@@ -1,0 +1,504 @@
+"use strict";
+const { randomUUID } = require("node:crypto");
+const { generate } = require("./models.cjs");
+const { string } = require("./store.cjs");
+
+const emptyLists = new Set([
+  "getTrays",
+  "getAsyncTasks",
+  "getAgentWorkflows",
+  "getSubagents",
+  "getAgentAutomations",
+  "listAllAutomations",
+  "takeTeachLearningPrompts",
+  "skillsCatalog",
+  "syncPluginSkills",
+  "getConversationOutline",
+]);
+const noData = new Set([
+  "getBotTemplateForSourceAgent",
+  "getCloudAgentInfo",
+  "getForeverBoxStatus",
+  "noteMountedAgent",
+  "noteTranscriptOpened",
+  "restoreTemporalAgentRouting",
+  "dismissAgentSuggestions",
+]);
+function entry(role, content, extra = {}) {
+  return {
+    kind: "message",
+    id: randomUUID(),
+    role,
+    content,
+    timestampMs: Date.now(),
+    ...extra,
+  };
+}
+function history(entries, agent) {
+  const result = [];
+  let left = 160000;
+  for (const m of entries.slice().reverse()) {
+    if (
+      m.interrupted ||
+      m.isStreaming ||
+      !["user", "assistant"].includes(m.role)
+    )
+      continue;
+    const own = m.senderAgentId === undefined || m.senderAgentId === agent.id;
+    const role = own ? m.role : "user";
+    const content = (own ? "" : m.senderName + ": ") + (m.context || m.content);
+    if (left < content.length && result.length) break;
+    left -= content.length;
+    // Images are sent only on their originating turn.
+    result.unshift({
+      role,
+      content,
+      ...(!result.length && m.images?.length ? { images: m.images } : {}),
+    });
+  }
+  while (result[0]?.role === "assistant") result.shift();
+  return result;
+}
+class Coordinator {
+  constructor(
+    store,
+    { helper, notify = () => {}, infer = generate, attachments } = {},
+  ) {
+    this.store = store;
+    this.helper = helper;
+    this.notify = notify;
+    this.infer = infer;
+    this.attachments = attachments;
+    this.active = new Map();
+    this.ports = new Set();
+    this.closed = false;
+  }
+  connect(port) {
+    let ready = false;
+    port.on("close", () => this.ports.delete(port));
+    port.on("message", async ({ data: f }) => {
+      if (!ready) {
+        if (
+          f?.phase !== "hello" ||
+          f.kind !== "lifecycle" ||
+          f.protocolVersion !== 3
+        ) {
+          port.close();
+          return;
+        }
+        ready = true;
+        this.ports.add(port);
+        port.postMessage({
+          kind: "lifecycle",
+          phase: "ready",
+          protocolVersion: 3,
+        });
+        return;
+      }
+      if (f?.kind !== "request" || typeof f.requestId !== "string") return;
+      let outcome;
+      try {
+        const value = await this.call(f.method, f.args ?? {});
+        outcome = { status: "ok", value: value ?? null };
+      } catch (e) {
+        this.notify("error", e.message);
+        outcome = {
+          status: "failed",
+          failure: { code: "source/provider-unavailable", message: e.message },
+        };
+      }
+      if (this.ports.has(port))
+        port.postMessage({ kind: "reply", requestId: f.requestId, outcome });
+    });
+    port.start();
+  }
+  emit(family, payload) {
+    if (this.closed) return;
+    for (const port of this.ports)
+      port.postMessage({ kind: "event", family, payload });
+  }
+  rows() {
+    const s = this.store;
+    const selected = s.get("selected");
+    return s.bots().map((b) => {
+      const last = s.page({ id: b.id, limit: 1 }).entries.at(-1);
+      return {
+        ...b,
+        isActive: b.id === selected,
+        lastMessageId: last?.id ?? null,
+        newestEntryId: last?.id ?? null,
+        lastEntry: last
+          ? { ...this.publicEntry(last), content: last.content.slice(0, 300) }
+          : null,
+      };
+    });
+  }
+  publish() {
+    this.emit("agents", {
+      agents: this.rows(),
+      activeAgentId: this.store.get("selected"),
+    });
+    this.notify("bots");
+  }
+  publicEntry({ context, images, interrupted, ...rest }) {
+    return rest;
+  }
+  transcript(id, type, message) {
+    this.emit("transcript", {
+      type,
+      agentId: id,
+      entry: this.publicEntry(message),
+    });
+  }
+  select(id) {
+    if (!id) return;
+    const s = this.store;
+    const bot = s.bot(id);
+    s.set("selected", id);
+    if (bot.hasUnread) {
+      s.update(id, {
+        hasUnread: false,
+        unreadCount: 0,
+        lastViewedAt: Date.now(),
+      });
+      this.publish();
+    }
+    this.notify("selection", id);
+  }
+  create(args, group) {
+    const s = this.store;
+    const agent = s.create(args, group);
+    if (!s.get("main")) s.set("main", agent.id);
+    this.select(agent.id);
+    this.publish();
+    return {
+      agent: { ...agent, isActive: true },
+      transcript: [],
+      agentId: agent.id,
+    };
+  }
+  call(method, a = {}) {
+    const s = this.store,
+      id = a.id ?? a.agentId;
+    if (emptyLists.has(method)) return [];
+    if (noData.has(method)) return null;
+    switch (method) {
+      case "getHostStatus":
+        return {
+          hostVersion: null,
+          latestHostVersion: null,
+          hostUpdateAvailable: null,
+          isBusy: this.active.size > 0,
+          capabilities: [],
+        };
+      case "getServerAgentRoster":
+        return { agents: [], removedAgentIds: [] };
+      case "listAgents":
+        return this.rows();
+      case "countAgents":
+        return s.bots().length;
+      case "getMainAgent":
+        return { agentId: s.get("main"), teamId: null, ownerJobRole: null };
+      case "setMainAgent":
+        if (id) s.bot(id);
+        s.set("main", id ?? null);
+        return this.call("getMainAgent");
+      case "ensureDefaultMainAgent":
+        return s.get("main")
+          ? { ...this.call("getMainAgent"), agent: s.bot(s.get("main")) }
+          : this.create({ name: "Open Bot" });
+      case "clearGeneratedRoomNameStamps":
+        return { rooms: [] };
+      case "getAgentAvatar":
+        return { dataUrl: null, version: s.bot(id).avatarVersion };
+      case "getBotTemplateExportPolicy":
+        return { allowed: false };
+      case "getTeachRecordingStatus":
+        return { session: null };
+      case "getAgentChannels":
+        return { manifests: [], connections: [] };
+      case "getBoxSecretsStatus":
+        return {
+          keys: [],
+          cardKeys: [],
+          isApplied: false,
+          lastAppliedAtMs: null,
+        };
+      case "isEgressTunnelAvailable":
+      case "isAgentNetworkEnabled":
+        return false;
+      case "openAgentTail":
+      case "getAgentTranscriptTail": {
+        if (method === "openAgentTail") this.select(id);
+        const page = s.page(a);
+        return {
+          ...page,
+          entries: page.entries.map((m) => this.publicEntry(m)),
+        };
+      }
+      case "createAgent":
+      case "createGroup":
+        return this.create(a, method === "createGroup");
+      case "updateAgent": {
+        const changes = {};
+        for (const key of [
+          "name",
+          "description",
+          "title",
+          "avatarColor",
+          "avatarShape",
+        ])
+          if (a.profile?.[key] != null)
+            changes[key] = string(
+              a.profile[key],
+              key === "description" ? 10000 : 180,
+              key !== "name",
+            );
+        const bot = s.update(id, changes);
+        this.publish();
+        return bot;
+      }
+      case "setGroupMembers": {
+        const ids = [...new Set(a.memberIds ?? [])];
+        if (!s.bot(id).isGroup || ids.some((x) => s.bot(x).isGroup))
+          throw Error("Invalid group members.");
+        const bot = s.update(id, { memberIds: ids });
+        this.publish();
+        return bot;
+      }
+      case "setAgentUnread":
+        s.update(id, {
+          hasUnread: !!a.isUnread,
+          unreadCount: a.isUnread ? 1 : 0,
+        });
+        this.publish();
+        return;
+      case "setAgentHiddenFromSidebar":
+        s.update(id, {
+          isHiddenFromSidebar: !!(a.isHidden ?? a.isHiddenFromSidebar),
+        });
+        this.publish();
+        return { stateUpdatedAt: Date.now() };
+      case "setAgentNotifyOnUpdates":
+        s.update(id, { notifyOnUpdatesEnabled: !!(a.enabled ?? a.isEnabled) });
+        this.publish();
+        return;
+      case "deleteAgents": {
+        const ids = [...new Set(a.ids)];
+        if (!ids.length) throw Error("Select a bot first.");
+        for (const x of ids) s.bot(x);
+        for (const [key, job] of this.active)
+          if (ids.includes(key) || job.agents.some((x) => ids.includes(x.id)))
+            this.stop(key, ids.includes(key));
+        s.deleteBots(ids);
+        this.publish();
+        return { transcript: [] };
+      }
+      case "searchMessages":
+      case "searchFiles":
+        return this.search(a, method === "searchFiles");
+      case "sendPrompt":
+        return this.send(a);
+      case "promptAcceptanceStatus": {
+        const echo = s.echo(id, a.clientNonce);
+        return echo
+          ? {
+              outcome: "accepted",
+              acceptedAtMs: echo.timestampMs,
+              echoEntryId: echo.id,
+            }
+          : { outcome: "unknown" };
+      }
+      case "kickstartAgent":
+        return null;
+      case "interruptAgentRun":
+        return { interrupted: this.stop(id) };
+      default:
+        throw Error("This feature is unavailable in the local workspace.");
+    }
+  }
+  search(a, files) {
+    const q = string(a.query ?? "", 512, true)
+      .trim()
+      .toLowerCase();
+    if (!q) return { matches: [], coverage: { kind: "complete" } };
+    const matches = [];
+    const rows = this.store.db.prepare(
+      "SELECT bot,body FROM entries ORDER BY seq DESC",
+    );
+    for (const row of rows.iterate()) {
+      if (a.agentId && a.agentId !== row.bot) continue;
+      const m = JSON.parse(row.body);
+      const text = files ? (m.attachmentNames || []).join(" ") : m.content;
+      if (!text.toLowerCase().includes(q)) continue;
+      matches.push({
+        agentId: row.bot,
+        entryId: m.id,
+        messageId: m.id,
+        timestampMs: m.timestampMs,
+        role: m.role,
+        content: text,
+        text,
+        snippet: text.slice(0, 400),
+        entry: this.publicEntry(m),
+      });
+      if (matches.length === 100) break;
+    }
+    return {
+      matches,
+      coverage: { kind: matches.length === 100 ? "recent" : "complete" },
+    };
+  }
+  send(a) {
+    const s = this.store,
+      id = a.agentId,
+      bot = s.bot(id);
+    const nonce = string(a.clientNonce, 256);
+    const prompt = string(a.prompt ?? "", 100000, true);
+    const existing = s.echo(id, nonce);
+    if (existing) {
+      if (existing.content !== prompt)
+        throw Error("This message ID has already been used.");
+      return { accepted: true };
+    }
+    if (this.active.has(id))
+      throw Error("Wait for the current reply or stop it first.");
+    const files = a.attachmentPaths?.length
+      ? this.attachments?.prepare(a.attachmentPaths, prompt)
+      : null;
+    if (!files && !prompt.trim()) throw Error("Type a message first.");
+    const agents = bot.isGroup ? bot.memberIds.map((x) => s.bot(x)) : [bot];
+    if (!agents.length) throw Error("Add a bot to this group first.");
+    const user = entry("user", prompt, {
+      clientNonce: nonce,
+      ...files,
+      ...(a.replyToId ? { replyToId: a.replyToId } : {}),
+    });
+    const job = { agents, abort: new AbortController(), current: null };
+    s.transaction(() => {
+      s.saveEntry(id, user);
+      s.update(id, {
+        lastActivityAt: user.timestampMs,
+        hasUnread: false,
+        unreadCount: 0,
+      });
+    });
+    this.active.set(id, job);
+    this.transcript(id, "appended", user);
+    this.publish();
+    // Resolve the acceptance separately. The model never owns the renderer RPC lifetime.
+    job.done = new Promise((resolve) => setImmediate(resolve))
+      .then(() => this.run(id, job))
+      .catch(() => {
+        if (this.active.get(id) === job) {
+          this.active.delete(id);
+          this.notify(
+            "error",
+            "Could not save this reply. Check available storage.",
+          );
+        }
+      });
+    return { accepted: true };
+  }
+  async run(id, job) {
+    const s = this.store;
+    for (const agent of job.agents) {
+      if (this.active.get(id) !== job) return;
+      const messages = history(s.page({ id, limit: 120 }).entries, agent);
+      const grouped = job.agents.length > 1;
+      const msg = entry("assistant", "", {
+        isStreaming: true,
+        ...(grouped ? { senderAgentId: agent.id, senderName: agent.name } : {}),
+      });
+      job.current = msg;
+      s.saveEntry(id, msg);
+      this.transcript(id, "appended", msg);
+      this.notify("busy", id);
+      let lastWrite = 0;
+      const signal = AbortSignal.any([
+        job.abort.signal,
+        AbortSignal.timeout(300000),
+      ]);
+      try {
+        const connection = s.connection(agent.id);
+        const instructions = [
+          "You are " + agent.name + ", a helpful assistant in Open Bot.",
+          agent.title,
+          agent.description,
+          grouped
+            ? "This is a group conversation. Answer as yourself. Consider earlier replies from the other bots."
+            : "",
+          "You have no direct access to the user's computer or connected accounts. Do not claim actions you have not performed.",
+        ]
+          .filter(Boolean)
+          .join("\n");
+        msg.content = await this.infer(connection, {
+          helper: this.helper,
+          messages,
+          instructions,
+          signal,
+          onText: (text) => {
+            if (this.active.get(id) !== job || signal.aborted) return;
+            msg.content = text;
+            if (Date.now() - lastWrite >= 65) {
+              s.saveEntry(id, msg);
+              this.transcript(id, "updated", msg);
+              lastWrite = Date.now();
+            }
+          },
+        });
+      } catch (e) {
+        if (this.active.get(id) !== job) return;
+        msg.interrupted = true;
+        msg.content =
+          (msg.content ? msg.content + "\n\n" : "") +
+          (signal.aborted
+            ? "The provider timed out. Try again."
+            : e.message || "Model request failed.");
+      }
+      if (this.active.get(id) !== job) return;
+      this.finishMessage(id, msg);
+      job.current = null;
+    }
+    if (this.active.get(id) === job) {
+      this.active.delete(id);
+      this.publish();
+      this.notify("busy", id);
+    }
+  }
+  finishMessage(id, msg) {
+    const s = this.store;
+    msg.isStreaming = false;
+    const unseen = id !== s.get("selected");
+    s.transaction(() => {
+      s.saveEntry(id, msg);
+      s.update(id, {
+        lastActivityAt: Date.now(),
+        hasUnread: unseen,
+        unreadCount: unseen ? s.bot(id).unreadCount + 1 : 0,
+      });
+    });
+    this.transcript(id, "updated", msg);
+  }
+  stop(id, deleting = false) {
+    const job = this.active.get(id);
+    if (!job) return false;
+    this.active.delete(id);
+    job.abort.abort();
+    if (!deleting && job.current) {
+      const msg = job.current;
+      msg.interrupted = true;
+      msg.content = (msg.content ? msg.content + "\n\n" : "") + "_Stopped._";
+      this.finishMessage(id, msg);
+    }
+    this.notify("busy", id);
+    return true;
+  }
+  close() {
+    this.closed = true;
+    for (const id of this.active.keys()) this.stop(id);
+    for (const port of this.ports) port.close();
+    this.ports.clear();
+  }
+}
+module.exports = { Coordinator, history };

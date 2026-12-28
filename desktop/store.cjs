@@ -105,7 +105,7 @@ class Store {
                 .filter((p) => row.key.startsWith(p))
                 .map((p) => p.length),
             );
-          if (longest(include) > longest(exclude))
+          if (longest(include) >= 0 && longest(include) >= longest(exclude))
             Object.defineProperty(entries, row.key, {
               value: row.value,
               enumerable: true,
