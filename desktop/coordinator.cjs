@@ -147,6 +147,19 @@ class Coordinator {
     this.notify("bots");
   }
   publicEntry({ context, images, interrupted, attachmentSizes, ...rest }) {
+    if (rest.senderAgentId)
+      return {
+        kind: "send-message",
+        id: rest.id,
+        author: {
+          kind: "agent",
+          id: rest.senderAgentId,
+          name: rest.senderName,
+        },
+        message: { type: "text", content: rest.content },
+        timestampMs: rest.timestampMs,
+        streaming: !!rest.isStreaming,
+      };
     return rest;
   }
   displayEntries(message) {
@@ -290,7 +303,7 @@ class Coordinator {
         return bot;
       }
       case "setGroupMembers": {
-        const ids = [...new Set(a.memberIds ?? [])];
+        const ids = [...new Set(a.memberIds ?? a.memberAgentIds ?? [])];
         if (!s.bot(id).isGroup || ids.some((x) => s.bot(x).isGroup))
           throw Error("Invalid group members.");
         const bot = s.update(id, { memberIds: ids });
@@ -424,7 +437,16 @@ class Coordinator {
         ? { richText: a.richText }
         : {}),
     });
-    const job = { agents, abort: new AbortController(), current: null };
+    // Snapshot every destination before accepting the prompt. A model change
+    // midway through a multi-bot turn must not route history to a new endpoint.
+    const connections = new Map(agents.map((a) => [a.id, s.connection(a.id)]));
+    const job = {
+      agents,
+      connections,
+      group: bot.isGroup ? bot : null,
+      abort: new AbortController(),
+      current: null,
+    };
     s.transaction(() => {
       s.saveEntry(id, user);
       s.update(id, {
@@ -456,10 +478,15 @@ class Coordinator {
     for (const agent of job.agents) {
       if (this.active.get(id) !== job) return;
       const messages = history(s.page({ id, limit: 120 }).entries, agent);
-      const grouped = job.agents.length > 1;
+      const grouped = !!job.group;
       const msg = entry("assistant", "", {
         isStreaming: true,
-        ...(grouped ? { senderAgentId: agent.id, senderName: agent.name } : {}),
+        ...(grouped
+          ? {
+              senderAgentId: agent.id,
+              senderName: agent.name,
+            }
+          : {}),
       });
       job.current = msg;
       // The native working indicator is visible until the first token.
@@ -470,11 +497,13 @@ class Coordinator {
         AbortSignal.timeout(300000),
       ]);
       try {
-        const connection = s.connection(agent.id);
+        const connection = job.connections.get(agent.id);
         const instructions = [
           "You are " + agent.name + ", a helpful assistant in Open Bot.",
           agent.title,
           agent.description,
+          job.group?.instructions,
+          agent.instructions,
           grouped
             ? "This is a group conversation. Answer as yourself. Consider earlier replies from the other bots."
             : "",

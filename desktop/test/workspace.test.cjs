@@ -208,7 +208,37 @@ test("group members receive the request and earlier replies in sequence", async 
   assert.match(seen[1].instructions, /Review everything/);
   assert.match(seen[1].messages.at(-1).content, /Open Bot: Reply 1/);
   assert.equal(s.page({ id: group }).entries.length, 3);
+  const entries = c.call("getAgentTranscriptTail", { id: group }).entries;
+  assert.equal(entries[1].kind, "send-message");
+  assert.equal(entries[1].author.id, id);
+  assert.equal(entries[2].author.name, "Reviewer");
+  assert.equal(entries[2].message.content, "Reply 2");
   assert.equal(s.page({ id }).entries.length, 0);
+});
+test("an accepted group turn keeps its original providers and instructions", async (t) => {
+  const sent = [];
+  const {
+    c,
+    id,
+    store: s,
+  } = setup(t, async (model, request) => {
+    sent.push([model.model, request.instructions]);
+    return "Acknowledged.";
+  });
+  const reviewer = s.create({ name: "Reviewer" });
+  const group = c.create({ memberAgentIds: [id, reviewer.id] }, true).agentId;
+  s.update(group, { instructions: "Collaborate." });
+  s.update(reviewer.id, { instructions: "Check facts." });
+  c.send({ agentId: group, clientNonce: "1", prompt: "Plan" });
+  s.choose(null, s.saveModel(config));
+  s.update(reviewer.id, { instructions: "Use the new server." });
+  await c.active.get(group).done;
+  assert.deepEqual(
+    sent.map(([name]) => name),
+    ["On-device", "On-device"],
+  );
+  assert.match(sent[1][1], /Collaborate\.\nCheck facts\./);
+  assert.doesNotMatch(sent[0][1], /Check facts/);
 });
 test("only selected attachments reach model context and deleting a bot removes its files", async (t) => {
   let received;

@@ -205,7 +205,11 @@ class Store {
     const id = randomUUID(),
       now = Date.now();
     const memberIds = group
-      ? [...new Set(data.memberIds ?? data.agentIds ?? [])]
+      ? [
+          ...new Set(
+            data.memberIds ?? data.memberAgentIds ?? data.agentIds ?? [],
+          ),
+        ]
       : [];
     for (const member of memberIds)
       if (this.bot(member).isGroup) throw Error("Choose individual bots.");
