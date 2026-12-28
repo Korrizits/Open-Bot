@@ -85,6 +85,7 @@ async function build() {
       "main.cjs",
       "models.cjs",
       "coordinator.cjs",
+      "routines.cjs",
       "shell.cjs",
       "files.cjs",
       "store.cjs",

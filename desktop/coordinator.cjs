@@ -1,5 +1,6 @@
 "use strict";
 const { randomUUID } = require("node:crypto");
+const { Routines } = require("./routines.cjs");
 const { generate } = require("./models.cjs");
 const { string } = require("./store.cjs");
 
@@ -8,8 +9,6 @@ const emptyLists = new Set([
   "getAsyncTasks",
   "getAgentWorkflows",
   "getSubagents",
-  "getAgentAutomations",
-  "listAllAutomations",
   "takeTeachLearningPrompts",
   "skillsCatalog",
   "syncPluginSkills",
@@ -72,6 +71,7 @@ class Coordinator {
     this.active = new Map();
     this.ports = new Set();
     this.closed = false;
+    this.routines = new Routines(store, this);
   }
   connect(port) {
     let ready = false;
@@ -203,6 +203,12 @@ class Coordinator {
   call(method, a = {}) {
     const s = this.store,
       id = a.id ?? a.agentId;
+    if (
+      /^(?:listAllAutomations|getAgentAutomations|createAgentAutomation|updateAgentAutomation|setAgentAutomationEnabled|deleteAgentAutomation|runAgentAutomationNow)$/.test(
+        method,
+      )
+    )
+      return this.routines.call(method, a);
     if (emptyLists.has(method)) return [];
     if (noData.has(method)) return null;
     switch (method) {
@@ -493,6 +499,7 @@ class Coordinator {
         });
       } catch (e) {
         if (this.active.get(id) !== job) return;
+        job.failed = true;
         msg.interrupted = true;
         msg.content =
           (msg.content ? msg.content + "\n\n" : "") +
@@ -535,6 +542,7 @@ class Coordinator {
     job.abort.abort();
     if (!deleting && job.current) {
       const msg = job.current;
+      job.failed = true;
       msg.interrupted = true;
       msg.content = (msg.content ? msg.content + "\n\n" : "") + "_Stopped._";
       this.finishMessage(id, msg);
