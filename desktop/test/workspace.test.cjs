@@ -1,0 +1,270 @@
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+const { Store } = require("../store.cjs");
+const { Files } = require("../files.cjs");
+const { Coordinator } = require("../coordinator.cjs");
+
+// Test double only. Production receives Electron safeStorage from the main process.
+const vault = {
+  isEncryptionAvailable: () => true,
+  encryptString: (s) => Buffer.from([...s].reverse().join("")),
+  decryptString: (b) => [...b.toString()].reverse().join(""),
+};
+function setup(t, infer = async () => "Ready") {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-test-"));
+  const file = path.join(tmp, "test.sqlite");
+  const store = new Store(file, vault);
+  const attachments = new Files(path.join(tmp, "files"));
+  const c = new Coordinator(store, { attachments, infer });
+  const id = store.get("selected");
+  const prompt = { agentId: id, clientNonce: randomUUID(), prompt: "Hello" };
+  t.after(() => {
+    c.close();
+    store.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  return { store, attachments, c, id, prompt, file };
+}
+const config = {
+  base: "http://127.0.0.1:1234/v1",
+  name: "Studio",
+  model: "models/chat",
+  protocol: "chat",
+};
+test("model keys are hidden, origin-bound and never reused for a different protocol", (t) => {
+  const { store: s, id } = setup(t);
+  const key = "test-value-894658";
+  const model = s.saveModel({ ...config, key });
+  s.choose(null, model);
+  assert.equal(s.connection(id).key, key);
+  assert.ok(!JSON.stringify(s.models()).includes(key));
+  const row = s.db.prepare("select * from models").get();
+  assert.equal(Buffer.from(row.secret).toString(), [...key].reverse().join(""));
+  assert.ok(!row.body.includes(key));
+  assert.throws(
+    () =>
+      s.saveModel({ ...config, id: model, base: "https://remote.invalid/v1" }),
+    /different endpoint/,
+  );
+  assert.throws(() =>
+    s.saveModel({ ...config, id: model, protocol: "messages" }),
+  );
+  s.saveModel({ ...config, id: model, model: "new" });
+  assert.equal(s.connection(id).key, key);
+  s.saveModel({ ...config, id: model, clearKey: true });
+  assert.equal(s.connection(id).key, "");
+  s.vault = { isEncryptionAvailable: () => false };
+  assert.throws(() => s.saveModel({ ...config, key }), /unavailable/);
+});
+test("the workspace default and bot override remain independent across restarts", (t) => {
+  const { store: s, id, file } = setup(t);
+  const second = s.create({ name: "Other" });
+  const model = s.saveModel(config);
+  s.choose(null, model);
+  s.choose(id, "apple");
+  s.ui("writeClientPersistence", {
+    key: "sand.client.account.local.draft",
+    value: "draft",
+  });
+  s.ui("writeClientPersistence", {
+    key: "sand.client.account.other.draft",
+    value: "ignore",
+  });
+  const other = new Store(file, vault);
+  try {
+    assert.equal(other.connection(id).id, "apple");
+    assert.equal(other.connection(second.id).id, model);
+    assert.deepEqual(
+      other.ui("readManyClientPersistence", {
+        include: ["sand.", "sand.client.account.local."],
+        exclude: ["sand.client.account."],
+      }),
+      { "sand.client.account.local.draft": "draft" },
+    );
+    other.removeModel(model);
+    assert.equal(s.modelId(second.id), "apple");
+  } finally {
+    other.close();
+  }
+});
+test("replayed prompt acceptance is idempotent during streaming and on restart", async (t) => {
+  let calls = 0;
+  const { c, id, prompt, file } = setup(t, async (_, opts) => {
+    calls++;
+    opts.onText("partial");
+    return "final";
+  });
+  c.send(prompt);
+  c.send(prompt);
+  assert.throws(() => c.send({ ...prompt, prompt: "altered" }));
+  assert.throws(() => c.send({ ...prompt, clientNonce: "next" }), /Wait/);
+  await c.active.get(id).done;
+  assert.equal(calls, 1);
+  const reopened = new Store(file, vault);
+  const second = new Coordinator(reopened, {
+    infer: () => {
+      throw Error("Unexpected replay");
+    },
+  });
+  try {
+    assert.ok(second.send(prompt).accepted);
+    assert.equal(second.active.size, 0);
+    assert.equal(
+      second.call("promptAcceptanceStatus", prompt).outcome,
+      "accepted",
+    );
+    assert.deepEqual(
+      second.call("openAgentTail", { id }).entries.map((m) => m.content),
+      ["Hello", "final"],
+    );
+    assert.equal(
+      second.call("searchMessages", { query: "FINAL" }).matches.length,
+      1,
+    );
+    assert.deepEqual(second.rows()[0].lastEntry.text, "final");
+  } finally {
+    second.close();
+    reopened.close();
+  }
+});
+test("stopping quarantines late provider chunks and preserves a partial answer", async (t) => {
+  const barrier = Promise.withResolvers(),
+    running = Promise.withResolvers();
+  const {
+    c,
+    id,
+    prompt,
+    store: s,
+  } = setup(t, async (_, { onText, signal }) => {
+    onText("first");
+    running.resolve();
+    await barrier.promise;
+    assert.ok(signal.aborted);
+    onText("late");
+    return "late";
+  });
+  c.send(prompt);
+  const done = c.active.get(id).done;
+  await running.promise;
+  assert.equal(c.call("interruptAgentRun", { id }).interrupted, true);
+  barrier.resolve();
+  await done;
+  assert.match(s.page({ id }).entries.at(-1).content, /first.*Stopped/s);
+  assert.equal(c.active.size, 0);
+});
+test("bot deletion cancels live work without recreating a transcript", async (t) => {
+  const barrier = Promise.withResolvers(),
+    running = Promise.withResolvers();
+  const {
+    c,
+    id,
+    prompt,
+    store: s,
+  } = setup(t, async () => {
+    running.resolve();
+    await barrier.promise;
+    return "late";
+  });
+  const other = c.create({ name: "Spare" }).agentId;
+  c.send(prompt);
+  const done = c.active.get(id).done;
+  await running.promise;
+  c.call("deleteAgents", { ids: [id] });
+  barrier.resolve();
+  await done;
+  assert.deepEqual(
+    c.rows().map((b) => b.id),
+    [other],
+  );
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM entries").get().n, 0);
+  assert.equal(s.get("main"), other);
+});
+test("group members receive the request and earlier replies in sequence", async (t) => {
+  const seen = [];
+  const {
+    c,
+    id,
+    store: s,
+  } = setup(t, async (_, args) => {
+    seen.push(args);
+    return "Reply " + seen.length;
+  });
+  const second = s.create({
+    name: "Reviewer",
+    description: "Review everything.",
+  });
+  const group = c.call("createGroup", {
+    name: "Team",
+    memberIds: [id, second.id],
+  }).agentId;
+  c.send({ agentId: group, clientNonce: "group", prompt: "Plan" });
+  await c.active.get(group).done;
+  assert.equal(seen.length, 2);
+  assert.match(seen[1].instructions, /Review everything/);
+  assert.match(seen[1].messages.at(-1).content, /Open Bot: Reply 1/);
+  assert.equal(s.page({ id: group }).entries.length, 3);
+  assert.equal(s.page({ id }).entries.length, 0);
+});
+test("only selected attachments reach model context and deleting a bot removes its files", async (t) => {
+  let received;
+  const {
+    c,
+    id,
+    prompt,
+    attachments: f,
+  } = setup(t, async (_, { messages }) => {
+    received = messages;
+    return "ok";
+  });
+  assert.equal(f.stage("test", Buffer.from([0, 1, 2])).ok, false);
+  assert.throws(() => f.read("../secret", true));
+  const key = f.stage("../../memo.txt", Buffer.from("Cyan")).path;
+  assert.ok(!key.includes("/"));
+  c.send({ ...prompt, attachmentPaths: [key] });
+  await c.active.get(id).done;
+  assert.match(received[0].content, /memo.txt\nCyan/);
+  const tail = c.call("getAgentTranscriptTail", { id });
+  assert.equal(tail.entries[0].kind, "user-attachment");
+  assert.equal(tail.entries[0].file_name, "memo.txt");
+  assert.ok(!JSON.stringify(tail).includes("Cyan"));
+  c.call("deleteAgents", { ids: [id] });
+  assert.equal(fs.readdirSync(f.dir).length, 0);
+});
+test("conversation pages do not skip or mix messages when sequences interleave", (t) => {
+  const { store: s, id } = setup(t);
+  const other = s.create({ name: "Other" });
+  for (let i = 0; i < 6; i++)
+    s.saveEntry(i % 2 ? other.id : id, { id: String(i), content: String(i) });
+  const page = s.page({ id, limit: 2 });
+  assert.deepEqual(
+    page.entries.map((m) => m.id),
+    ["2", "4"],
+  );
+  assert.deepEqual(
+    s.page({ id, beforeSeq: page.nextBeforeSeq }).entries.map((m) => m.id),
+    ["0"],
+  );
+});
+test("a crashed stream is finalized once and never automatically billed again", (t) => {
+  const { store: s, id, file } = setup(t);
+  s.saveEntry(id, {
+    id: "unfinished",
+    content: "prefix",
+    isStreaming: true,
+    role: "assistant",
+  });
+  const recovered = new Store(file, vault);
+  try {
+    const msg = recovered.page({ id }).entries[0];
+    assert.equal(msg.interrupted, true);
+    assert.equal(msg.isStreaming, false);
+    assert.match(msg.content, /prefix.*interrupted/s);
+  } finally {
+    recovered.close();
+  }
+});
