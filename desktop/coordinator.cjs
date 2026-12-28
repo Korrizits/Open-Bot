@@ -125,10 +125,16 @@ class Coordinator {
       return {
         ...b,
         isActive: b.id === selected,
+        isRunning: this.active.has(b.id),
+        isRunningTurn: this.active.has(b.id),
         lastMessageId: last?.id ?? null,
         newestEntryId: last?.id ?? null,
         lastEntry: last
-          ? { ...this.publicEntry(last), content: last.content.slice(0, 300) }
+          ? {
+              kind: "text",
+              text: last.content.slice(0, 300),
+              authorId: last.senderAgentId,
+            }
           : null,
       };
     });
@@ -236,6 +242,8 @@ class Coordinator {
           entries: page.entries.map((m) => this.publicEntry(m)),
         };
       }
+      case "resolveAgentCreation":
+        return { kind: "box" };
       case "createAgent":
       case "createGroup":
         return this.create(a, method === "createGroup");
@@ -310,7 +318,7 @@ class Coordinator {
           : { outcome: "unknown" };
       }
       case "kickstartAgent":
-        return null;
+        return { isIntroductionInFlight: false };
       case "interruptAgentRun":
         return { interrupted: this.stop(id) };
       default:
@@ -474,6 +482,7 @@ class Coordinator {
       s.saveEntry(id, msg);
       s.update(id, {
         lastActivityAt: Date.now(),
+        ...(!unseen ? { lastViewedAt: Date.now() } : {}),
         hasUnread: unseen,
         unreadCount: unseen ? s.bot(id).unreadCount + 1 : 0,
       });
