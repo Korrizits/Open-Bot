@@ -681,7 +681,7 @@ test("official cloud-computer release disclosures and packaging remain explicit"
 
   assert.match(notice, /noVNC 1\.7\.0/);
   assert.match(notice, /Mozilla Public License 2\.0 \(MPL-2\.0\)/);
-  assert.match(notice, /ws 8\.21\.3/);
+  assert.match(notice, /ws 8\.23\.4/);
   assert.match(notice, /MIT License/);
   assert.doesNotMatch(notice, /[^\x00-\x7f]/);
 
