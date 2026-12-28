@@ -447,7 +447,7 @@ for (const relative of [
 }
 if (
   packageManifest.dependencies?.["@novnc/novnc"] !== "1.7.0" ||
-  packageManifest.dependencies?.ws !== "8.21.3"
+  packageManifest.dependencies?.ws !== "8.23.4"
 ) {
   failures.push(
     "package.json: official-computer transport dependencies must remain exactly pinned",
@@ -527,7 +527,7 @@ const documentationRequirements = {
   "NOTICE.md": [
     "noVNC 1.7.0",
     "Mozilla Public License 2.0 (MPL-2.0)",
-    "ws 8.21.3",
+    "ws 8.23.4",
     "MIT License",
     "vendor installer is never embedded or staged",
     "not removed by the Open Bot uninstaller",

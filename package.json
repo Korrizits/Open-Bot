@@ -20,11 +20,11 @@
   },
   "dependencies": {
     "@composio/core": "0.14.0",
-    "@electron/asar": "4.2.1",
+    "@electron/asar": "4.3.4",
     "@novnc/novnc": "1.7.0",
     "playwright-core": "1.62.1",
     "prettier": "3.9.6",
     "rcedit": "5.0.2",
-    "ws": "8.21.3"
+    "ws": "8.23.4"
   }
 }

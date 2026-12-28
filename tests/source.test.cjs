@@ -686,7 +686,7 @@ test("official cloud-computer release disclosures and packaging remain explicit"
   assert.doesNotMatch(notice, /[^\x00-\x7f]/);
 
   assert.equal(packageManifest.dependencies["@novnc/novnc"], "1.7.0");
-  assert.equal(packageManifest.dependencies.ws, "8.21.3");
+  assert.equal(packageManifest.dependencies.ws, "8.23.4");
   for (const relative of [
     "src/official-computer-client.cjs",
     "src/official-computer-helper.cjs",

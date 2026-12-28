@@ -924,5 +924,5 @@ test("installer and runtime preflight include the complete official-computer hel
   );
   assert.match(installScript, /node_modules[\\/]ws[\\/]package\.json/i);
   assert.equal(packageManifest.dependencies["@novnc/novnc"], "1.7.0");
-  assert.equal(packageManifest.dependencies.ws, "8.21.3");
+  assert.equal(packageManifest.dependencies.ws, "8.23.4");
 });
