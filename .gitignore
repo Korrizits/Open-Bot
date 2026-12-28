@@ -75,3 +75,8 @@ Desktop.ini
 *.suo
 *.tmp
 *.bak
+
+# Private Mac application builds
+*.app/
+*.dmg
+.DS_Store
