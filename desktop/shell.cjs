@@ -193,10 +193,23 @@ function bindShell({
       case "commitStagedAttachments":
         return files.commit(a.paths);
       case "discardStagedAttachment":
-        return files.discard(a.path);
+        return c.discardAttachment(a.path);
       case "readAttachmentText":
+        return files.preview(a.path, "text");
       case "readAttachmentBytes":
-        return files.read(a.path, method === "readAttachmentText");
+        return files.preview(a.path, "bytes", a.maxBytes);
+      case "resolveAttachmentMedia":
+        return files.preview(a.source, "media");
+      case "downloadAttachment": {
+        const data = files.preview(a.path, "bytes");
+        const { canceled, filePath } = await dialog.showSaveDialog(win, {
+          defaultPath: data.resolvedName,
+          title: "Save attachment",
+        });
+        if (canceled || !filePath) return null;
+        await fs.promises.writeFile(filePath, data.bytes, { mode: 0o600 });
+        return { ok: true };
+      }
       case "openExternal": {
         const url = new URL(a.url);
         if (

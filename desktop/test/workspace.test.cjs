@@ -262,8 +262,38 @@ test("only selected attachments reach model context and deleting a bot removes i
   assert.equal(tail.entries[0].kind, "user-attachment");
   assert.equal(tail.entries[0].file_name, "memo.txt");
   assert.ok(!JSON.stringify(tail).includes("Cyan"));
+  c.discardAttachment(key);
+  assert.equal(f.preview(key, "text").text, "Cyan");
+  assert.equal(f.preview(key, "bytes").bytes.toString(), "Cyan");
+  assert.equal(f.preview(key, "bytes", 3).kind, "too-large");
+  assert.equal(f.preview(key, "media"), null);
   c.call("deleteAgents", { ids: [id] });
   assert.equal(fs.readdirSync(f.dir).length, 0);
+});
+test("an image is available to each member on its originating turn only", async (t) => {
+  const seen = [];
+  const {
+    c,
+    id,
+    store: s,
+    attachments: f,
+  } = setup(t, async (_, opts) => {
+    seen.push(opts.messages.filter((m) => m.images).length);
+    return "Image test";
+  });
+  const other = s.create({ name: "Reviewer" });
+  const group = c.create({ memberIds: [id, other.id] }, true).agentId;
+  const image = f.stage(
+    "photo.png",
+    Buffer.from("89504e470d0a1a0a", "hex"),
+  ).path;
+  assert.equal(f.preview(image, "text").kind, "binary");
+  assert.match(f.preview(image, "media").src, /^data:image\/png;base64,/);
+  c.send({ agentId: group, clientNonce: "one", attachmentPaths: [image] });
+  await c.active.get(group).done;
+  c.send({ agentId: group, clientNonce: "two", prompt: "Continue" });
+  await c.active.get(group).done;
+  assert.deepEqual(seen, [1, 1, 0, 0]);
 });
 test("conversation pages do not skip or mix messages when sequences interleave", (t) => {
   const { store: s, id } = setup(t);

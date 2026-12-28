@@ -68,6 +68,26 @@ class Files {
   read(key, text) {
     return fs.readFileSync(this.file(key), text ? "utf8" : null);
   }
+  preview(key, mode, limit = MAX) {
+    const data = this.read(key);
+    const type = mime(data);
+    const size = data.byteLength;
+    const resolvedName = key.slice(37);
+    if (mode === "media")
+      return type?.startsWith("image/")
+        ? {
+            kind: "image",
+            src: "data:" + type + ";base64," + data.toString("base64"),
+          }
+        : null;
+    if (mode === "text")
+      return type === "text/plain"
+        ? { kind: "text", text: data.toString(), truncated: false, bytes: size }
+        : { kind: "binary", bytes: size };
+    if (Number.isFinite(limit) && size > limit)
+      return { kind: "too-large", size, resolvedName };
+    return { kind: "bytes", bytes: data, size, resolvedName };
+  }
   prepare(keys, prompt) {
     const images = [],
       texts = [];

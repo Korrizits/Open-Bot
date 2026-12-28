@@ -36,6 +36,7 @@ function entry(role, content, extra = {}) {
 function history(entries, agent) {
   const result = [];
   let left = 160000;
+  let currentTurn = true;
   for (const m of entries.slice().reverse()) {
     if (
       m.interrupted ||
@@ -46,13 +47,16 @@ function history(entries, agent) {
     const own = m.senderAgentId === undefined || m.senderAgentId === agent.id;
     const role = own ? m.role : "user";
     const content = (own ? "" : m.senderName + ": ") + (m.context || m.content);
-    if (left < content.length && result.length) break;
+    const images = currentTurn && m.images?.length ? m.images : undefined;
+    if (m.role === "user") currentTurn = false;
+    if (!content && !images) continue;
+    if (left < content.length && result.length && !images) break;
     left -= content.length;
     // Images are sent only on their originating turn.
     result.unshift({
       role,
       content,
-      ...(!result.length && m.images?.length ? { images: m.images } : {}),
+      ...(images ? { images } : {}),
     });
   }
   while (result[0]?.role === "assistant") result.shift();
@@ -178,6 +182,16 @@ class Coordinator {
     }));
     if (item.content) cards.push(item);
     return cards;
+  }
+  discardAttachment(key) {
+    // The composer releases its temporary copy after acceptance. The transcript
+    // still owns the file until its last reference is removed.
+    const used = this.store.db
+      .prepare(
+        "SELECT 1 FROM entries AS e, json_each(e.body, '$.attachmentPaths') AS files WHERE files.value=? LIMIT 1",
+      )
+      .get(key);
+    if (!used) this.attachments?.discard(key);
   }
   transcript(id, type, message) {
     this.emit("transcript", {
@@ -343,13 +357,7 @@ class Coordinator {
             .flatMap((r) => JSON.parse(r.paths)),
         );
         s.deleteBots(ids);
-        for (const key of keys)
-          if (
-            !s.db
-              .prepare("SELECT 1 FROM entries WHERE instr(body,?)>0 LIMIT 1")
-              .get(key)
-          )
-            this.attachments?.discard(key);
+        for (const key of new Set(keys)) this.discardAttachment(key);
         this.publish();
         return { transcript: [] };
       }
