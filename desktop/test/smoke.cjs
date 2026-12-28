@@ -1,0 +1,256 @@
+"use strict";
+// Exercise the signed package with a disposable home. No real provider key,
+// personal chat data or vendor services are needed.
+const { _electron } = require("playwright-core");
+const assert = require("node:assert/strict");
+const { createServer } = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const { setTimeout: wait } = require("node:timers/promises");
+const build = path.resolve(__dirname, "../../build/desktop");
+const executablePath = path.join(build, "Open Bot.app/Contents/MacOS/Open Bot");
+const requests = [];
+const server = createServer(async (req, res) => {
+  if (req.method === "GET" && req.url === "/v1/models") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ data: [{ id: "studio/model" }] }));
+  }
+  if (req.url !== "/v1/chat/completions" || req.method !== "POST") {
+    res.writeHead(404);
+    return res.end();
+  }
+  let input = "";
+  for await (const chunk of req) input += chunk;
+  const data = JSON.parse(input);
+  requests.push(data);
+  const ordinal = requests.length;
+  const delta = (content) =>
+    "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n";
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  if (data.messages.at(-1).content === "Stop this reply") {
+    res.write(delta("Waiting for cancellation"));
+    return;
+  }
+  res.write(delta("Studio response "));
+  await wait(350);
+  res.end(delta("number " + ordinal) + "data: [DONE]\n\n");
+});
+
+async function smoke() {
+  assert.ok(
+    fs.existsSync(executablePath),
+    "Build the macOS app first with npm run desktop:build.",
+  );
+  const temp = fs.mkdtempSync(path.join(build, "ui-test-"));
+  const env = { ...process.env, HOME: temp, CFFIXED_USER_HOME: temp };
+  const errors = [];
+  const testWindow = (page) => {
+    page.setDefaultTimeout(25000);
+    page.on("pageerror", (e) => errors.push(e.message.slice(0, 180)));
+  };
+  let app, page;
+  const label = (name) => page.locator('[aria-label="' + name + '"]').first();
+  const exact = (text) => page.getByText(text, { exact: true }).first();
+  const visible = async (text, timeout = 25000) =>
+    page.locator("body").filter({ hasText: text }).waitFor({ timeout });
+  const open = async () => {
+    app = await _electron.launch({ executablePath, env, timeout: 100000 });
+    const profile = await app.evaluate(({ app }) => app.getPath("userData"));
+    assert.equal(
+      fs.realpathSync(profile),
+      path.join(
+        fs.realpathSync(temp),
+        "Library/Application Support/Open Bot Desktop",
+      ),
+    );
+    assert.equal(await app.evaluate(({ app }) => app.isPackaged), true);
+    page = await app.firstWindow({ timeout: 55000 });
+    testWindow(page);
+    await label("Prompt").waitFor({ timeout: 60000 });
+    await label("Connect models").waitFor();
+  };
+  const models = async () => {
+    const [panel] = await Promise.all([
+      app.waitForEvent("window", { timeout: 45000 }),
+      label("Connect models").click(),
+    ]);
+    testWindow(panel);
+    await panel.locator("#new").waitFor();
+    return panel;
+  };
+  const chat = async (text) => {
+    await label("Prompt").fill(text);
+    await label("Prompt").press("Enter");
+  };
+  const clickMenu = async (label) => {
+    await app.evaluate(({ Menu }, label) => {
+      const item = Menu.getApplicationMenu()
+        .items.flatMap((i) => i.submenu?.items ?? [])
+        .find((i) => i.label === label);
+      if (!item) throw Error("Missing menu item " + label);
+      item.click();
+    }, label);
+  };
+  try {
+    await new Promise((resolve, reject) =>
+      server.once("error", reject).listen(0, "127.0.0.1", resolve),
+    );
+    await open();
+    console.log("✓ Packaged chat launched in a temporary profile");
+    if (process.env.OPENBOT_TEST_APPLE === "1") {
+      await chat("Calculate six times seven. Reply with only the two digits.");
+      await visible(/\b42\b/, 120000);
+      console.log("✓ Apple Intelligence returned the correct result");
+    }
+    let panel = await models();
+    await panel.locator("#provider").selectOption("custom");
+    await panel
+      .locator("#base")
+      .fill("http://127.0.0.1:" + server.address().port + "/v1");
+    await panel.locator("#discover").click();
+    await panel.locator("#choose").selectOption("studio/model");
+    await panel.locator("#scope").selectOption("default");
+    await panel.locator("#test").click();
+    await panel.locator("#status").filter({ hasText: "Connected." }).waitFor();
+    assert.equal(requests.length, 1);
+    await panel.locator("#save").click();
+    await panel
+      .locator("#status")
+      .filter({ hasText: "Workspace default saved." })
+      .waitFor();
+    await panel.getByText("Bot instructions", { exact: true }).click();
+    await panel.locator("#workspace textarea").fill("Use short answers.");
+    await panel.getByText("Save instructions").click();
+    await panel.getByText("Saved for Open Bot.").waitFor();
+    await panel.close();
+    console.log(
+      "✓ Model discovery, test request, workspace default and bot instructions",
+    );
+    await label("New Bot").click();
+    await exact("Create").waitFor();
+    await page.keyboard.type("Nova");
+    await exact("Create").click();
+    await label("Nova").waitFor();
+    await label("View conversation details")
+      .filter({ hasText: "Nova" })
+      .waitFor();
+    await label("Composer actions").click();
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      exact("Attach files").click(),
+    ]);
+    await chooser.setFiles({
+      name: "memo.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("The test color is cyan."),
+    });
+    await exact("memo").waitFor();
+    await chat("Read this test memo");
+    await visible("Studio response number 2");
+    assert.equal(requests.at(-1).model, "studio/model");
+    assert.match(
+      requests.at(-1).messages.at(-1).content,
+      /memo\.txt\nThe test color is cyan/,
+    );
+    await exact("memo").click();
+    await visible("The test color is cyan.");
+    await label("Back to chat").click();
+    console.log(
+      "✓ New bot, file picker, transmission, streamed reply and local preview",
+    );
+    await chat("Stop this reply");
+    await visible("Waiting for cancellation");
+    await clickMenu("Stop reply");
+    await visible("Stopped.");
+    await label("Search").click();
+    await page.keyboard.type("Read this test memo");
+    await page
+      .getByText(/Read this test memo/)
+      .last()
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await label("Nova").click({ button: "right" });
+    await exact("Pin").click();
+    console.log("✓ Cancellation, message search and pinning");
+    panel = await models();
+    await panel.getByText("New group", { exact: true }).click();
+    await panel.locator(".member input").first().check();
+    await panel.locator(".member input").last().check();
+    await panel.getByPlaceholder("Project team").fill("Team room");
+    await panel.getByText("Create group").click();
+    await label("View conversation details")
+      .filter({ hasText: "Team room" })
+      .waitFor();
+    await chat("Take turns in the group");
+    await visible("Studio response number 5");
+    assert.equal(requests.length, 5);
+    assert.match(requests[3].messages[0].content, /Use short answers/);
+    assert.doesNotMatch(requests[4].messages[0].content, /Use short answers/);
+    assert.match(
+      requests[4].messages.at(-1).content,
+      /Open Bot: Studio response number 4/,
+    );
+    assert.doesNotMatch(JSON.stringify(requests[3]), /cyan/);
+    console.log(
+      "✓ Two named group speakers, instructions and conversation isolation",
+    );
+    await label("Nova").click();
+    await label("View conversation details")
+      .filter({ hasText: "Nova" })
+      .waitFor();
+    await label("Prompt").fill("Unsent draft");
+    await wait(1200);
+    await app.close();
+    app = null;
+    await open();
+    await label("Nova").click();
+    await label("Prompt").filter({ hasText: "Unsent draft" }).waitFor();
+    await exact("memo").click();
+    await visible("The test color is cyan.");
+    await label("Back to chat").click();
+    await label("Prompt").fill("");
+    await chat("After restart");
+    await visible("Studio response number 6");
+    assert.equal(requests.length, 6);
+    assert.ok(
+      requests.at(-1).messages.some((m) => m.content?.includes("cyan")),
+    );
+    await label("Nova").click({ button: "right" });
+    await exact("Delete").click();
+    await page
+      .getByRole("button", { name: "Delete", exact: true })
+      .last()
+      .click();
+    await label("Nova").waitFor({ state: "detached" });
+    console.log(
+      "✓ Draft, history, model and attachment survive a restart, then bot deletion succeeds",
+    );
+    assert.deepEqual(errors, []);
+  } catch (e) {
+    if (page && !page.isClosed()) {
+      console.error(
+        "Last view:",
+        (
+          await page
+            .locator("body")
+            .innerText({ timeout: 2500 })
+            .catch(() => "")
+        ).slice(-500),
+      );
+      if (errors.length) console.error("Renderer errors:", errors);
+    }
+    throw e;
+  } finally {
+    try {
+      await app?.close();
+    } finally {
+      server.closeAllConnections();
+      server.close();
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  }
+}
+smoke().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});
