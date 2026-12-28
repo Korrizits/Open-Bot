@@ -8,7 +8,7 @@
     if (!bar) return;
     const label = snapshot.model || "Models";
     button.textContent = label + "  ⌄";
-    button.title = "Choose model · " + label + " (⌘,)";
+    button.title = "Choose model · " + label + " (⇧⌘M)";
     stop.hidden = !snapshot.busy;
   }
   function toast(message) {
@@ -23,6 +23,25 @@
     render();
   });
   ipcRenderer.on("openbot:toast", (_, message) => toast(message));
+  ipcRenderer.on("openbot:new", () =>
+    document.querySelector('button[aria-label="New Bot"]')?.click(),
+  );
+  addEventListener(
+    "click",
+    (event) => {
+      if (
+        !event.isTrusted ||
+        !event.target.closest?.(
+          'button[aria-label="Connect models"],button[aria-label="Connect apps"]',
+        )
+      )
+        return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      ipcRenderer.send("openbot:settings");
+    },
+    true,
+  );
   addEventListener(
     "DOMContentLoaded",
     () => {
@@ -40,6 +59,20 @@
       let queued = false;
       function place() {
         queued = false;
+        const connect = document.querySelector(
+          'button[aria-label="Connect apps"]',
+        );
+        if (connect) {
+          connect.setAttribute("aria-label", "Connect models");
+          connect.title = "Connect models";
+          for (const el of [connect, ...connect.querySelectorAll("*")])
+            for (const child of el.childNodes)
+              if (
+                child.nodeType === Node.TEXT_NODE &&
+                child.textContent.trim() === "Connect apps"
+              )
+                child.textContent = "Connect models";
+        }
         const header = document.querySelector(
           '[aria-label="View conversation details"]',
         );
@@ -51,7 +84,11 @@
           .map((b) => b.getBoundingClientRect())
           .find(
             (r) =>
-              r.y >= 0 && r.y < 40 && r.width > 0 && r.x > innerWidth - 125,
+              r.y >= 0 &&
+              r.y < 40 &&
+              r.width > 0 &&
+              r.x > innerWidth - 125 &&
+              r.x < innerWidth,
           );
         const space = side ? innerWidth - 334 : innerWidth - 18;
         const width =

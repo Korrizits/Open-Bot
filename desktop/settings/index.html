@@ -8,6 +8,7 @@
     />
     <title>Models</title>
     <link href="style.css" rel="stylesheet" />
+    <script src="workspace.js" defer></script>
     <script src="settings.js" defer></script>
   </head>
   <body>
@@ -16,9 +17,14 @@
       <button id="new"><span>＋</span> Connect model</button>
       <h3>Available models</h3>
       <div id="list"></div>
+      <nav>
+        <button data-page="bot">Bot instructions</button
+        ><button data-page="group">New group</button
+        ><button data-page="routines">Routines</button>
+      </nav>
       <div class="foot">Open Bot <span>·</span> Local workspace</div>
     </aside>
-    <main>
+    <main id="modelPage">
       <section id="device" hidden>
         <div class="chip" aria-hidden="true">
           <svg
@@ -127,5 +133,6 @@
         </footer>
       </section>
     </main>
+    <main id="workspace" hidden></main>
   </body>
 </html>

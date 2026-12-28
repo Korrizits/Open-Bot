@@ -52,6 +52,10 @@ function scopes() {
   if (current && current === state.override) $("scope").value = "bot";
 }
 function edit(id) {
+  for (const item of document.querySelectorAll("[data-page]"))
+    item.removeAttribute("aria-current");
+  $("workspace").hidden = true;
+  $("modelPage").hidden = false;
   current = id;
   revision++;
   working = false;
@@ -117,7 +121,11 @@ async function run(action) {
     !confirm("Remove this model and its saved key? Chats will be kept.")
   )
     return;
-  if ((action === "test" || action === "save") && !$("editor").reportValidity())
+  if (
+    current !== "apple" &&
+    (action === "test" || action === "save") &&
+    !$("editor").reportValidity()
+  )
     return;
   const token = ++revision;
   busy(true);
@@ -214,11 +222,23 @@ window.models.request("load").then((data) => {
   presets = data.presets;
   for (const [k, [name]] of Object.entries(presets))
     $("provider").append(new Option(name, k));
-  edit(state.models.length === 1 ? null : state.modelId);
+  showWorkspace(data.page || "models");
   window.models.subscribe((next) => {
     const changed = next.selected !== state.selected || next.bot !== state.bot;
+    const routinesChanged =
+      JSON.stringify(next.routines) !== JSON.stringify(state.routines);
     state = next;
     list();
-    if (changed) scopes();
+    if (changed) {
+      scopes();
+      if (!$("workspace").hidden && $("workspace").dataset.view !== "group")
+        showWorkspace($("workspace").dataset.view);
+    } else if (
+      routinesChanged &&
+      !$("workspace").hidden &&
+      $("workspace").dataset.view === "routines" &&
+      !$("workspace").dataset.editing
+    )
+      showWorkspace("routines");
   });
 });

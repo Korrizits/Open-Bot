@@ -11,7 +11,10 @@ const {
 } = require("electron");
 const version = require("./package.json").version;
 
+const isolated = new WeakSet();
 function isolate(session, directory) {
+  if (isolated.has(session)) return;
+  isolated.add(session);
   const root = pathToFileURL(directory + path.sep).href;
   // Model calls run in the main process. Neither renderer can send network
   // requests, load remote pixels, or navigate to neighboring files.

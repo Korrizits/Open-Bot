@@ -1,0 +1,247 @@
+"use strict";
+function showWorkspace(page) {
+  if (!state) return;
+  if (page === "models") {
+    edit(state.models.length === 1 ? null : state.modelId);
+    return;
+  }
+  $("modelPage").hidden = true;
+  $("workspace").hidden = false;
+  revision++;
+  $("key").value = "";
+  current = null;
+  list();
+  for (const item of document.querySelectorAll("[data-page]"))
+    item.setAttribute("aria-current", item.dataset.page === page);
+  const container = $("workspace");
+  container.scrollTop = 0;
+  container.replaceChildren();
+  container.dataset.view = page;
+  delete container.dataset.editing;
+  function add(parent, tag, text, cls) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (cls) el.className = cls;
+    parent.append(el);
+    return el;
+  }
+  const heading = add(
+    container,
+    "h1",
+    { bot: "Bot instructions", group: "New group", routines: "Routines" }[page],
+  );
+  const info = add(container, "p");
+  const form = add(container, "section");
+  const result = add(container, "p");
+  result.setAttribute("role", "status");
+  const row = add(container, "footer");
+  const button = (el, text, run, cls) => {
+    const b = add(el, "button", text, cls);
+    b.onclick = async () => {
+      b.disabled = true;
+      result.textContent = "";
+      try {
+        await run();
+      } catch (e) {
+        result.textContent = e.message;
+      } finally {
+        b.disabled = false;
+      }
+    };
+    return b;
+  };
+  function text(parent, title, tag = "input") {
+    const label = add(parent, "label", title);
+    return add(label, tag);
+  }
+  async function request(action, options) {
+    const response = await window.models.request(action, options);
+    if (response.error) throw Error(response.error);
+    state = response.state;
+    list();
+    return response;
+  }
+  const id = state.selected;
+  const bot = state.bots.find((b) => b.id === id);
+  if (page !== "group" && !bot) {
+    info.textContent = "Select a bot in the sidebar first.";
+    return;
+  }
+  if (page === "bot") {
+    info.textContent =
+      "Describe how " +
+      bot.name +
+      " should work. These instructions go to its selected model with every message.";
+    const area = text(form, "Instructions", "textarea");
+    area.placeholder =
+      "For example, review my notes, flag open questions and keep replies concise.";
+    area.rows = 10;
+    area.value = bot.instructions || "";
+    area.maxLength = 6000;
+    add(row, "span");
+    button(
+      row,
+      "Save instructions",
+      async () => {
+        await request("instructions", { id, text: area.value });
+        result.textContent = "Saved for " + bot.name + ".";
+      },
+      "primary",
+    );
+  } else if (page === "group") {
+    info.textContent =
+      "Each selected bot replies in sequence. Group messages, attachments and earlier replies go to the members’ selected providers.";
+    const name = text(form, "Group name");
+    name.placeholder = "Project team";
+    name.maxLength = 100;
+    const members = add(form, "section", null, "members");
+    const options = [];
+    for (const b of state.bots.filter((b) => !b.isGroup)) {
+      const item = add(members, "label", null, "member");
+      const box = add(item, "input");
+      box.type = "checkbox";
+      box.value = b.id;
+      box.checked = b.id === id;
+      add(item, "b", b.name);
+      add(item, "span", b.model);
+      options.push(box);
+    }
+    if (options.length < 2) {
+      result.textContent =
+        "Create at least two bots using the + button in the sidebar.";
+      return;
+    }
+    add(row, "span");
+    button(
+      row,
+      "Create group",
+      async () => {
+        const memberIds = options.filter((v) => v.checked).map((v) => v.value);
+        if (memberIds.length < 2) throw Error("Select at least two bots.");
+        if (!name.value.trim()) throw Error("Give the group a name.");
+        await request("group", { memberIds, name: name.value.trim() });
+        window.close();
+      },
+      "primary",
+    );
+  } else if (page === "routines") {
+    heading.textContent = "Routines · " + bot.name;
+    info.textContent =
+      "Runs while this Mac is awake and Open Bot is open, in local time. Each run sends the prompt and recent chat history to the selected model and may incur a charge.";
+    const routines = state.routines.filter((r) => r.agentId === id);
+    const editor = (old) => {
+      container.dataset.editing = "true";
+      form.replaceChildren();
+      row.replaceChildren();
+      result.textContent = "";
+      const name = text(form, "Name");
+      name.value = old?.name ?? "";
+      name.placeholder = "Daily check-in";
+      name.maxLength = 100;
+      const prompt = text(form, "Prompt", "textarea");
+      prompt.value = old?.prompt ?? "";
+      prompt.rows = 5;
+      prompt.maxLength = 6000;
+      const pair = add(form, "div", null, "pair");
+      const days = text(pair, "Repeat", "select");
+      for (const [key, title] of [
+        ["*", "Every day"],
+        ["1-5", "Weekdays"],
+        ...[
+          "Sunday",
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+        ].map((v, i) => [String(i), v]),
+      ])
+        days.append(new Option(title, key));
+      const time = text(pair, "At");
+      time.type = "time";
+      time.value = "09:00";
+      if (old) {
+        const [min, h, , , d] = old.schedule.split(" ");
+        days.value = d;
+        time.value = h.padStart(2, "0") + ":" + min.padStart(2, "0");
+      }
+      if (old)
+        button(
+          row,
+          "Delete",
+          async () => {
+            if (confirm("Delete this routine?")) {
+              await request("deleteAgentAutomation", {
+                id,
+                automationId: old.id,
+              });
+              showWorkspace(page);
+            }
+          },
+          "danger",
+        );
+      add(row, "span");
+      button(row, "Cancel", () => showWorkspace(page));
+      button(
+        row,
+        "Save routine",
+        async () => {
+          if (!name.value.trim() || !prompt.value.trim() || !time.value)
+            throw Error("Enter a name, a prompt and a time.");
+          const [h, m] = time.value.split(":").map(Number);
+          const spec = {
+            name: name.value.trim(),
+            prompt: prompt.value.trim(),
+            trigger: {
+              type: "cron",
+              schedule: [m, h, "*", "*", days.value].join(" "),
+            },
+          };
+          await request(
+            old ? "updateAgentAutomation" : "createAgentAutomation",
+            { id, spec, automationId: old?.id },
+          );
+          showWorkspace(page);
+        },
+        "primary",
+      );
+    };
+    if (!routines.length) add(form, "p", "No scheduled prompts yet.", "info");
+    for (const { automation: a } of routines) {
+      const panel = add(form, "div", null, "routine");
+      add(panel, "strong", a.name);
+      add(
+        panel,
+        "p",
+        a.triggerDescription +
+          " · " +
+          (a.isEnabled
+            ? "Next " + new Date(a.nextRunAt).toLocaleString()
+            : "Paused"),
+      );
+      add(panel, "p", a.prompt);
+      const r = add(panel, "div", null, "row");
+      if (a.runs[0]) add(r, "small", "Last run · " + a.runs[0].status);
+      add(r, "span");
+      button(r, "Edit", () => editor(a));
+      button(r, a.isEnabled ? "Pause" : "Resume", async () => {
+        await request("setAgentAutomationEnabled", {
+          id,
+          automationId: a.id,
+          isEnabled: !a.isEnabled,
+        });
+        showWorkspace(page);
+      });
+      button(r, "Run now", async () => {
+        await request("runAgentAutomationNow", { id, automationId: a.id });
+        showWorkspace(page);
+      });
+    }
+    add(row, "span");
+    button(row, "New routine", () => editor(), "primary");
+  }
+}
+for (const button of document.querySelectorAll("[data-page]"))
+  button.onclick = () => showWorkspace(button.dataset.page);
+window.models.onPage(showWorkspace);

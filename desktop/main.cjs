@@ -10,7 +10,7 @@ const {
   safeStorage,
   nativeTheme,
 } = require("electron");
-const { Store } = require("./store.cjs");
+const { Store, string } = require("./store.cjs");
 const { Files } = require("./files.cjs");
 const { Coordinator } = require("./coordinator.cjs");
 const { bindShell, isolate, protect, from } = require("./shell.cjs");
@@ -78,12 +78,24 @@ async function launch({
     if (!quitting && !wc.isDestroyed()) wc.send(channel, value);
   };
   const toast = (text) => send("openbot:toast", text);
-  function state() {
+  function state(full = true) {
     const id = store.get("selected");
     const bot = id ? store.bot(id) : null;
     const models = store.models();
     const modelId = store.modelId(id);
     return {
+      ...(full
+        ? {
+            bots: store.bots().map((b) => ({
+              id: b.id,
+              name: b.name,
+              isGroup: b.isGroup,
+              instructions: b.instructions || "",
+              model: models.find((m) => m.id === store.modelId(b.id))?.name,
+            })),
+            routines: c.routines.list(),
+          }
+        : {}),
       bot: bot?.name,
       group: !!bot?.isGroup,
       selected: id,
@@ -99,17 +111,26 @@ async function launch({
   }
   function refresh() {
     if (quitting) return;
-    const s = state();
+    const s = state(!!panel);
     send("openbot:state", { model: s.model, busy: s.busy });
     if (panel && !panel.isDestroyed())
       panel.webContents.send("models:state", s);
   }
-  const c = new Coordinator(store, {
+  let c;
+  c = new Coordinator(store, {
     helper,
     attachments: files,
     infer,
-    notify: (event, value) => (event === "error" ? toast(value) : refresh()),
+    notify: (event, value) =>
+      event === "error" ? toast(value) : c && refresh(),
   });
+  const ticker = setInterval(() => {
+    try {
+      c.routines.tick();
+    } catch (error) {
+      toast(error.message);
+    }
+  }, 15000);
   if (trace) {
     const call = c.call.bind(c);
     c.call = (method, a) => {
@@ -117,8 +138,12 @@ async function launch({
       return call(method, a);
     };
   }
-  function settings() {
+  let currentPage = "models";
+  function settings(page = "models") {
+    currentPage = page;
+    if (!win.isVisible() && !hidden) win.show();
     if (panel && !panel.isDestroyed()) {
+      panel.webContents.send("models:page", currentPage);
       panel.show();
       return;
     }
@@ -155,7 +180,7 @@ async function launch({
     refresh();
   }
   function menu() {
-    const s = state();
+    const s = state(false);
     const template = [];
     if (s.bot && !s.group) {
       template.push(
@@ -186,18 +211,68 @@ async function launch({
           click: () => pick(null, m.id),
         })),
       },
-      { label: "Connect or manage models…", click: settings },
+      { label: "Connect or manage models…", click: () => settings() },
+      { type: "separator" },
+      {
+        label: "Bot instructions…",
+        enabled: !!s.bot,
+        click: () => settings("bot"),
+      },
+      { label: "New group…", click: () => settings("group") },
+      {
+        label: "Routines…",
+        enabled: !!s.bot,
+        click: () => settings("routines"),
+      },
     );
     Menu.buildFromTemplate(template).popup({ window: win });
   }
   ipcMain.handle("models:request", async (e, action, input) => {
     if (!from(panel, e)) return { error: "Unexpected window." };
     try {
-      if (action === "load") return { state: state(), presets };
+      if (action === "load")
+        return { state: state(), presets, page: currentPage };
+      if (action === "instructions") {
+        store.update(input.id, {
+          instructions: string(input.text, 6000, true).trim(),
+        });
+        refresh();
+        return { state: state() };
+      }
+      if (action === "group") {
+        if (
+          !Array.isArray(input.memberIds) ||
+          new Set(input.memberIds).size < 2
+        )
+          throw Error("Choose at least two bots.");
+        const created = c.create(
+          { name: string(input.name, 100), memberIds: input.memberIds },
+          true,
+        );
+        send("dune-rpc:main:e:focus-agent", { id: created.agentId });
+        return { state: state() };
+      }
+      if (
+        [
+          "createAgentAutomation",
+          "updateAgentAutomation",
+          "deleteAgentAutomation",
+          "setAgentAutomationEnabled",
+          "runAgentAutomationNow",
+        ].includes(action)
+      ) {
+        c.routines.call(action, input);
+        return { state: state() };
+      }
       if (action === "save") {
-        const id = store.saveModel(input);
-        if (input.scope !== "none")
-          pick(input.scope === "bot" ? input.botId : null, id);
+        const id = store.transaction(() => {
+          const saved = store.saveModel(input);
+          if (input.scope === "bot")
+            store.choose(string(input.botId, 200), saved);
+          else if (input.scope === "default") store.choose(null, saved);
+          else if (input.scope !== "none") throw Error("Choose a model scope.");
+          return saved;
+        });
         refresh();
         return { state: state(), id };
       }
@@ -240,8 +315,8 @@ async function launch({
     });
   bindShell({ win, dir, coordinator: c, store, files, toast, settings, trace });
   const newBot = () => {
-    c.create({ name: "New Bot" });
-    wc.reload();
+    reveal();
+    send("openbot:new");
   };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -250,7 +325,13 @@ async function launch({
         submenu: [
           { role: "about" },
           { type: "separator" },
-          { label: "Models…", accelerator: "CmdOrCtrl+,", click: settings },
+          {
+            label: "Models…",
+            accelerator: "CmdOrCtrl+Shift+,",
+            click: () => settings(),
+          },
+          { label: "Bot instructions…", click: () => settings("bot") },
+          { label: "Routines…", click: () => settings("routines") },
           { type: "separator" },
           { role: "hide" },
           { role: "hideOthers" },
@@ -263,6 +344,11 @@ async function launch({
         label: "File",
         submenu: [
           { label: "New Bot", accelerator: "CmdOrCtrl+N", click: newBot },
+          {
+            label: "New group…",
+            accelerator: "CmdOrCtrl+Shift+G",
+            click: () => settings("group"),
+          },
           {
             label: "Choose model",
             accelerator: "CmdOrCtrl+Shift+M",
@@ -306,6 +392,7 @@ async function launch({
   app.on("before-quit", () => {
     if (!quitting) {
       quitting = true;
+      clearInterval(ticker);
       c.close();
       store.close();
     }

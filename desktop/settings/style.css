@@ -122,7 +122,8 @@ input:focus-visible {
   text-align: left;
   margin: 2px 0;
 }
-.model[aria-current="true"] {
+.model[aria-current="true"],
+nav button[aria-current="true"] {
   background: var(--fill);
 }
 .model b {
@@ -310,4 +311,76 @@ footer {
   main {
     gap: 10px;
   }
+}
+nav {
+  display: grid;
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+}
+nav button {
+  background: none;
+  border: 0;
+  text-align: left;
+  border-radius: 9px;
+}
+textarea {
+  display: block;
+  font: inherit;
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.55;
+  width: 100%;
+  padding: 11px;
+  margin-top: 6px;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  resize: vertical;
+}
+.members {
+  gap: 0;
+}
+.member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--edge);
+  cursor: pointer;
+}
+.member span {
+  margin-left: auto;
+}
+.member b {
+  font-weight: 550;
+}
+.member span,
+.member b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#workspace {
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.routine {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.routine .row {
+  align-items: center;
+  gap: 6px;
+}
+.routine .row span {
+  flex: 1;
+}
+.routine .row button {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 0 10px;
 }
