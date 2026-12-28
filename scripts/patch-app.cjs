@@ -1952,7 +1952,7 @@ function patchPackage(root) {
   packageJson.productName = "Open Bot";
   packageJson.description = "Codex-powered digital coworker";
   packageJson.author = "Open Bot community build";
-  packageJson.homepage = "https://github.com/LimonLimez/Open-Bot";
+  packageJson.homepage = "https://github.com/Korrizits/Open-Bot";
   writeText(file, `${JSON.stringify(packageJson, null, 2)}\n`);
 }
 

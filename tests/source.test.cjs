@@ -262,15 +262,15 @@ test("release inputs are explicit, third-party bits are pinned, and uninstall of
   assert.equal(packageMetadata.name, "open-bot");
   assert.equal(
     packageMetadata.homepage,
-    "https://github.com/LimonLimez/Open-Bot",
+    "https://github.com/Korrizits/Open-Bot",
   );
   assert.equal(
     packageMetadata.repository.url,
-    "https://github.com/LimonLimez/Open-Bot.git",
+    "https://github.com/Korrizits/Open-Bot.git",
   );
   assert.match(
     manifest,
-    /#define AppURL "https:\/\/github\.com\/LimonLimez\/Open-Bot"/,
+    /#define AppURL "https:\/\/github\.com\/Korrizits\/Open-Bot"/,
   );
   assert.doesNotMatch(manifest, /LimonLimez\/Codex-Bot/);
   assert.doesNotMatch(manifest, /Source: "\.\.\\(?:src|scripts|assets)\\\*"/i);
