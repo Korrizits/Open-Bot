@@ -1,0 +1,224 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+let state,
+  presets,
+  current = null,
+  working = false,
+  revision = 0;
+function status(text = "", bad = false) {
+  $("status").textContent = text;
+  $("status").classList.toggle("bad", bad);
+}
+function provider(m) {
+  return Object.keys(presets).find((k) => presets[k][1] === m.base) || "custom";
+}
+function list() {
+  const rows = state.models.map((m) => {
+    const button = document.createElement("button");
+    button.className = "model";
+    button.setAttribute("aria-current", m.id === current);
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent =
+      m.id === "apple" ? "✳" : m.name.slice(0, 1).toUpperCase();
+    const desc = document.createElement("div");
+    const title = document.createElement("b"),
+      detail = document.createElement("small");
+    title.textContent = m.name;
+    const flags = [];
+    if (m.id === state.defaultId) flags.push("Default");
+    if (m.id === state.override) flags.push("This bot");
+    detail.textContent =
+      flags.join(" · ") ||
+      (m.id === "apple" ? "On-device" : new URL(m.base).host);
+    desc.append(title, detail);
+    button.append(badge, desc);
+    button.title = m.name;
+    button.onclick = () => edit(m.id);
+    return button;
+  });
+  $("list").replaceChildren(...rows);
+}
+function scopes() {
+  const options = [];
+  if (state.bot && !state.group)
+    options.push(new Option("Only " + state.bot, "bot"));
+  options.push(new Option("Workspace default", "default"));
+  if (current !== "apple")
+    options.push(new Option("Save without selecting", "none"));
+  $("scope").replaceChildren(...options);
+  if (current === state.defaultId && !state.override)
+    $("scope").value = "default";
+  if (current && current === state.override) $("scope").value = "bot";
+}
+function edit(id) {
+  current = id;
+  revision++;
+  working = false;
+  const m = state.models.find((m) => m.id === id),
+    device = id === "apple";
+  $("device").hidden = !device;
+  $("editor").hidden = device;
+  $("remove").hidden = device || !m;
+  $("test").hidden = device;
+  $("heading").textContent = m ? "Edit model" : "Connect a model";
+  $("new").setAttribute("aria-pressed", !id);
+  $("save").textContent = device ? "Use model" : "Save model";
+  $("clearLine").hidden = !m?.keyed;
+  $("clearKey").checked = false;
+  $("keyNote").textContent = m?.keyed
+    ? "Leave blank to keep the saved key"
+    : "Optional for local servers";
+  $("key").value = "";
+  $("key").placeholder = m?.keyed
+    ? "••••••••••••"
+    : "Protected by macOS Keychain";
+  $("notice").hidden = device;
+  $("catalog").replaceChildren();
+  $("choose").hidden = true;
+  if (!device) {
+    const k = m ? provider(m) : "openai";
+    $("provider").value = k;
+    $("protocol").value = m?.protocol ?? presets[k][2];
+    $("base").value = m?.base ?? presets[k][1];
+    $("model").value = m?.model ?? "";
+    $("name").value = m?.name ?? "";
+    $("stream").checked = m?.stream ?? true;
+    $("images").checked = !!m?.images;
+  }
+  scopes();
+  list();
+  status();
+  busy(false);
+  document.querySelector("main").scrollTop = 0;
+}
+function busy(value) {
+  working = value;
+  for (const id of ["test", "save", "discover", "remove"])
+    $(id).disabled = value;
+}
+function input() {
+  const r = {
+    id: current,
+    botId: $("scope").value === "bot" ? state.selected : null,
+    scope: $("scope").value,
+  };
+  for (const id of ["name", "base", "model", "key", "protocol"])
+    r[id] = $(id).value.trim();
+  for (const id of ["clearKey", "stream", "images"]) r[id] = $(id).checked;
+  return r;
+}
+async function run(action) {
+  if (working) return;
+  const r = input();
+  if (action === "save" && current === "apple") action = "pick";
+  if (
+    action === "delete" &&
+    !confirm("Remove this model and its saved key? Chats will be kept.")
+  )
+    return;
+  if ((action === "test" || action === "save") && !$("editor").reportValidity())
+    return;
+  const token = ++revision;
+  busy(true);
+  status(
+    { list: "Loading models…", test: "Waiting for a reply…", save: "Saving…" }[
+      action
+    ] || "",
+  );
+  try {
+    const reply = await window.models.request(action, r);
+    if (token !== revision) return;
+    if (reply.error) throw Error(reply.error);
+    if (reply.state) state = reply.state;
+    if (action === "list") {
+      $("catalog").replaceChildren(
+        ...reply.ids.map((id) => new Option(id, id)),
+      );
+      $("model").focus();
+      $("choose").replaceChildren(
+        new Option("Choose from " + reply.ids.length + " models…", ""),
+        ...reply.ids.map((id) => new Option(id, id)),
+      );
+      $("choose").hidden = false;
+      $("choose").focus();
+      status(
+        reply.ids.length + " models found. Choose a model or type to filter.",
+      );
+    } else if (action === "test")
+      status("Connected. The model returned a reply.");
+    else {
+      edit(action === "delete" ? state.modelId : reply.id || current);
+      status(
+        action === "delete"
+          ? "Model removed."
+          : r.scope === "bot"
+            ? "Selected for " + state.bot + "."
+            : r.scope === "default"
+              ? "Workspace default saved."
+              : "Model saved.",
+      );
+    }
+  } catch (e) {
+    if (token === revision) status(e.message, true);
+  } finally {
+    if (token === revision) busy(false);
+  }
+}
+$("choose").onchange = () => {
+  if ($("choose").value) {
+    $("model").value = $("choose").value;
+    $("choose").hidden = true;
+    status();
+  }
+};
+$("new").onclick = () => edit(null);
+$("save").onclick = () => run("save");
+$("test").onclick = () => run("test");
+$("remove").onclick = () => run("delete");
+$("discover").onclick = () => run("list");
+$("editor").onsubmit = (e) => {
+  e.preventDefault();
+  run("save");
+};
+$("editor").oninput = () => {
+  revision++;
+  busy(false);
+  status();
+};
+$("provider").onchange = () => {
+  const [, base, format] = presets[$("provider").value];
+  $("base").value = base;
+  $("protocol").value = format;
+  $("key").value = "";
+  $("model").value = "";
+  $("catalog").replaceChildren();
+  $("choose").hidden = true;
+};
+$("clearKey").onchange = () => {
+  if ($("clearKey").checked) $("key").value = "";
+};
+$("key").oninput = () => {
+  $("clearKey").checked = false;
+};
+$("base").oninput = () => {
+  $("key").value = "";
+  $("catalog").replaceChildren();
+  $("choose").hidden = true;
+};
+document.onkeydown = (e) => {
+  if (e.key === "Escape") window.close();
+};
+window.models.request("load").then((data) => {
+  state = data.state;
+  presets = data.presets;
+  for (const [k, [name]] of Object.entries(presets))
+    $("provider").append(new Option(name, k));
+  edit(state.models.length === 1 ? null : state.modelId);
+  window.models.subscribe((next) => {
+    const changed = next.selected !== state.selected || next.bot !== state.bot;
+    state = next;
+    list();
+    if (changed) scopes();
+  });
+});
