@@ -1,5 +1,16 @@
 {
- "name":"open-bot-desktop", "productName":"Open Bot", "version":"0.2.0","private":true,"license":"MIT","main":"main.cjs",
- "scripts":{"start":"electron .","test":"node --test test/*.test.cjs","build":"node build.cjs"},
- "devDependencies":{"electron":"45.8.2"}
+  "name": "open-bot-desktop",
+  "productName": "Open Bot",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "build": "node build.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
 }
