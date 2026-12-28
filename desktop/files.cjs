@@ -85,6 +85,7 @@ class Files {
     }
     return {
       attachmentPaths: keys,
+      attachmentSizes: keys.map((k) => fs.statSync(this.file(k)).size),
       attachmentNames: keys.map((k) => k.slice(37)),
       images,
       context: [prompt, ...texts].join("\n\n"),

@@ -146,8 +146,25 @@ class Coordinator {
     });
     this.notify("bots");
   }
-  publicEntry({ context, images, interrupted, ...rest }) {
+  publicEntry({ context, images, interrupted, attachmentSizes, ...rest }) {
     return rest;
+  }
+  displayEntries(message) {
+    const item = this.publicEntry(message);
+    if (!message.attachmentPaths?.length) return [item];
+    const cards = message.attachmentPaths.map((file_path, i) => ({
+      kind: "user-attachment",
+      id: message.id + "-" + i,
+      file_path,
+      file_name: message.attachmentNames[i],
+      byteSize: message.attachmentSizes?.[i],
+      clientNonce: message.clientNonce,
+      timestampMs: message.timestampMs,
+      batchId: message.batchId,
+      replyTo: message.replyTo,
+    }));
+    if (item.content) cards.push(item);
+    return cards;
   }
   transcript(id, type, message) {
     this.emit("transcript", {
@@ -239,7 +256,7 @@ class Coordinator {
         const page = s.page(a);
         return {
           ...page,
-          entries: page.entries.map((m) => this.publicEntry(m)),
+          entries: page.entries.flatMap((m) => this.displayEntries(m)),
         };
       }
       case "resolveAgentCreation":
@@ -298,7 +315,22 @@ class Coordinator {
         for (const [key, job] of this.active)
           if (ids.includes(key) || job.agents.some((x) => ids.includes(x.id)))
             this.stop(key, ids.includes(key));
+        const keys = ids.flatMap((x) =>
+          s.db
+            .prepare(
+              "SELECT json_extract(body,'$.attachmentPaths') AS paths FROM entries WHERE bot=? AND json_extract(body,'$.attachmentPaths') IS NOT NULL",
+            )
+            .all(x)
+            .flatMap((r) => JSON.parse(r.paths)),
+        );
         s.deleteBots(ids);
+        for (const key of keys)
+          if (
+            !s.db
+              .prepare("SELECT 1 FROM entries WHERE instr(body,?)>0 LIMIT 1")
+              .get(key)
+          )
+            this.attachments?.discard(key);
         this.publish();
         return { transcript: [] };
       }
@@ -380,7 +412,11 @@ class Coordinator {
     const user = entry("user", prompt, {
       clientNonce: nonce,
       ...files,
-      ...(a.replyToId ? { replyToId: a.replyToId } : {}),
+      ...(files ? { batchId: randomUUID() } : {}),
+      ...(a.replyToId ? { replyTo: a.replyToId } : {}),
+      ...(typeof a.richText === "string" && a.richText.length < 250000
+        ? { richText: a.richText }
+        : {}),
     });
     const job = { agents, abort: new AbortController(), current: null };
     s.transaction(() => {
@@ -392,7 +428,8 @@ class Coordinator {
       });
     });
     this.active.set(id, job);
-    this.transcript(id, "appended", user);
+    for (const card of this.displayEntries(user))
+      this.transcript(id, "appended", card);
     this.publish();
     // Resolve the acceptance separately. The model never owns the renderer RPC lifetime.
     job.done = new Promise((resolve) => setImmediate(resolve))
@@ -419,8 +456,7 @@ class Coordinator {
         ...(grouped ? { senderAgentId: agent.id, senderName: agent.name } : {}),
       });
       job.current = msg;
-      s.saveEntry(id, msg);
-      this.transcript(id, "appended", msg);
+      // The native working indicator is visible until the first token.
       this.notify("busy", id);
       let lastWrite = 0;
       const signal = AbortSignal.any([
@@ -450,7 +486,7 @@ class Coordinator {
             msg.content = text;
             if (Date.now() - lastWrite >= 65) {
               s.saveEntry(id, msg);
-              this.transcript(id, "updated", msg);
+              this.transcript(id, lastWrite ? "updated" : "appended", msg);
               lastWrite = Date.now();
             }
           },
@@ -478,6 +514,9 @@ class Coordinator {
     const s = this.store;
     msg.isStreaming = false;
     const unseen = id !== s.get("selected");
+    const exists = !!s.db
+      .prepare("SELECT 1 FROM entries WHERE id=?")
+      .get(msg.id);
     s.transaction(() => {
       s.saveEntry(id, msg);
       s.update(id, {
@@ -487,7 +526,7 @@ class Coordinator {
         unreadCount: unseen ? s.bot(id).unreadCount + 1 : 0,
       });
     });
-    this.transcript(id, "updated", msg);
+    this.transcript(id, exists ? "updated" : "appended", msg);
   }
   stop(id, deleting = false) {
     const job = this.active.get(id);
@@ -500,6 +539,7 @@ class Coordinator {
       msg.content = (msg.content ? msg.content + "\n\n" : "") + "_Stopped._";
       this.finishMessage(id, msg);
     }
+    if (!deleting && !this.closed) this.publish();
     this.notify("busy", id);
     return true;
   }

@@ -155,6 +155,12 @@ function bindShell({
     )
       return s.ui(method, a);
     switch (method) {
+      // Local conversations do not reserve or upload anything to a cloud computer.
+      case "signalBoxIntent":
+      case "precaptionStagedAttachment":
+      case "preuploadStagedAttachment":
+      case "releaseStagedAttachmentPreupload":
+        return null;
       case "getThemeState":
         return boot().theme;
       case "setThemePreference": {
@@ -246,6 +252,7 @@ function bindShell({
             const value = await handle(method, args);
             return { ok: true, value: value ?? null };
           } catch (e) {
+            trace?.("ipcError", { method, error: e.message });
             toast(e.message);
             return {
               ok: false,
