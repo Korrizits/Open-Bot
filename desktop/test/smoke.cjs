@@ -304,6 +304,9 @@ async function smoke() {
     await page.keyboard.press("Escape");
     await label("Nova").click({ button: "right" });
     await exact("Pin").click();
+    const pinned = () =>
+      page.locator('[data-layout="pinned"][aria-label="Nova"]');
+    await pinned().waitFor();
     console.log("✓ Cancellation, message search and pinning");
     panel = await models();
     await panel.getByText("New group", { exact: true }).click();
@@ -336,6 +339,16 @@ async function smoke() {
     await app.close();
     app = null;
     await open();
+    await pinned().waitFor();
+    await pinned().click({ button: "right" });
+    await exact("Unpin").click();
+    await pinned().waitFor({ state: "detached" });
+    await page.reload();
+    await label("Nova").waitFor();
+    await label("Nova").click({ button: "right" });
+    await exact("Pin").waitFor();
+    await page.keyboard.press("Escape");
+    console.log("✓ Sidebar pins survive restart and unpinning survives reload");
     await label("Nova").click();
     await label("Prompt").filter({ hasText: "Unsent draft" }).waitFor();
     await reaction().waitFor();

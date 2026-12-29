@@ -422,3 +422,26 @@ test("reactions toggle on individual messages and file cards without being sent 
   assert.match(quote, /\[File\] test.txt/);
   assert.doesNotMatch(quote, /memo/);
 });
+
+test("pin order survives other preference writes and bot removal without reviving old pins", (t) => {
+  const { store: s, id } = setup(t);
+  const b = s.create().id;
+  const key = "sand.client.slice.account.local.ui-agent-refs";
+  const read = () => JSON.parse(s.ui("readClientPersistence", { key })).value;
+  s.pin([b, id, id, "unknown"]);
+  assert.deepEqual(read().pinnedAgentIds, [b, id]);
+  s.ui("writeClientPersistence", {
+    key,
+    value: JSON.stringify({
+      schemaVersion: 1,
+      value: { pinnedAgentIds: [id], otherOption: true },
+    }),
+  });
+  assert.deepEqual(read().pinnedAgentIds, [b, id]);
+  assert.equal(read().otherOption, true);
+  s.deleteBots([id]);
+  assert.deepEqual(read().pinnedAgentIds, [b]);
+  assert.equal(read().otherOption, true);
+  s.pin([]);
+  assert.deepEqual(read().pinnedAgentIds, []);
+});
