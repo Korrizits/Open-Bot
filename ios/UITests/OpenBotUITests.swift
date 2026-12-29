@@ -374,6 +374,38 @@ final class OpenBotUITests: XCTestCase {
         }
     #endif
 
+    @MainActor func testBrowserTabsAndOfflinePageReturnToDraftWithoutSending() throws {
+        let app = try browserTask("Summarize https://example.org")
+        let use = app.buttons["web.capture"]
+        open(app.buttons["web.open"], expecting: use)
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: use)
+        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 60), .completed)
+        let settings = app.buttons["web.settings"]
+        let save = app.buttons["web.saveOffline"]
+        open(settings, expecting: save)
+        open(save, expecting: app.buttons["OK"])
+        open(app.buttons["OK"], expecting: settings)
+        let tabs = app.buttons["web.tabs"]
+        let add = app.buttons["web.tab.add"]
+        open(tabs, expecting: add)
+        waitFor(app.buttons["web.offline"])
+        open(add, expecting: app.buttons["web.open"])
+        XCTAssertFalse(use.exists)
+        open(tabs, expecting: add)
+        XCTAssertEqual(app.buttons.matching(identifier: "web.tab").count, 2)
+        capture("Browser tabs and saved text")
+        open(app.buttons.matching(identifier: "web.tab").element(boundBy: 1), expecting: use)
+        XCTAssertTrue(use.isEnabled)
+        open(tabs, expecting: add)
+        open(app.buttons["Close example.org"], expecting: add)
+        XCTAssertEqual(app.buttons.matching(identifier: "web.tab").count, 1)
+        open(app.buttons["web.offline"], expecting: app.buttons["web.attach"])
+        let text = element("web.excerpt", in: app).value as? String ?? ""
+        XCTAssertTrue(text.localizedCaseInsensitiveContains("documentation"))
+        open(app.buttons["web.attach"], expecting: app.buttons["web.draft.0"])
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+    }
+
     @MainActor func testCaptureRealWebsiteAndKeepSourceOffline() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",

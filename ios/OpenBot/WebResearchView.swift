@@ -8,7 +8,11 @@ struct WebResearchView: View {
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @AppStorage("webSearchEngine") private var engine = SearchEngine.duckDuckGo
-    @State private var browser = ResearchBrowser()
+    @State private var tabs = BrowserTabs()
+    private var browser: ResearchBrowser { tabs.selected }
+    @State private var showTabs = false
+    @State private var pendingArticle: Document?
+    @State private var savedPage: String?
     @State private var navigator = BotNavigator()
     @State private var clearing = false
     @State private var showWebsites = false
@@ -54,7 +58,7 @@ struct WebResearchView: View {
                         Text(issue).font(.footnote).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding()
                     }
-                    ResearchPage(browser: browser)
+                    ResearchPage(browser: browser).id(browser.tabID)
                     Divider()
                     if let bot = reader, navigator.trail != nil || navigator.paused {
                         BrowserProgress(
@@ -74,11 +78,31 @@ struct WebResearchView: View {
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
+                    if intent.researcher == nil && navigator.trail == nil {
+                        Button {
+                            typing = false
+                            showTabs = true
+                        } label: {
+                            Image(systemName: "square.on.square")
+                        }
+                        .accessibilityLabel("Tabs and offline pages")
+                        .accessibilityValue("\(tabs.all.count)")
+                        .accessibilityIdentifier("web.tabs")
+                        .disabled(navigator.running || busy)
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Picker("Search engine", selection: $engine) {
                             ForEach(SearchEngine.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
                         if browser.readable && !browser.loading {
+                            if intent.researcher == nil {
+                                Button(
+                                    "Save for offline", systemImage: "arrow.down.circle", action: saveArticle
+                                )
+                                .accessibilityIdentifier("web.saveOffline")
+                            }
                             Button("Find on page", systemImage: "magnifyingglass") {
                                 typing = false
                                 browser.page.findInteraction?.presentFindNavigator(showingReplace: false)
@@ -111,12 +135,39 @@ struct WebResearchView: View {
                     original = app.conversation(roomID, at: thread)?.draft
                     if intent.researcher == nil && app.conversation(roomID, at: thread)?.saveWebsiteData == true
                     {
-                        browser = ResearchBrowser(profile: roomID)
+                        tabs.reset(profile: roomID)
                     }
                     typing = input.isEmpty
                 }
             }
             .onDisappear { navigator.cancel(browser) }
+            .sheet(isPresented: $showTabs, onDismiss: openPendingArticle) {
+                BrowserTabsSheet(
+                    tabs: tabs, saved: app.room(roomID)?.readingList ?? [],
+                    select: { tab in
+                        tabs.select(tab)
+                        input = browser.address?.absoluteString ?? ""
+                        showTabs = false
+                    },
+                    add: {
+                        tabs.add()
+                        input = ""
+                        showTabs = false
+                    },
+                    close: { tab in
+                        tabs.close(tab)
+                        input = browser.address?.absoluteString ?? ""
+                    },
+                    read: { file in
+                        pendingArticle = file
+                        showTabs = false
+                    })
+            }
+            .alert("Saved for offline", isPresented: .hasValue($savedPage)) {
+                Button("OK") { savedPage = nil }
+            } message: {
+                Text("Open the text in Tabs or this chat’s Files. Nothing was sent to a model.")
+            }
             .sheet(isPresented: $showWebsites) {
                 WebsiteData(presented: $showWebsites, store: WKWebsiteDataStore(forIdentifier: roomID)) {
                     website in
@@ -133,7 +184,9 @@ struct WebResearchView: View {
                     Task { await clearData() }
                 }
             } message: {
-                Text("This signs you out of websites in this browser. Saved chat excerpts stay in the Library.")
+                Text(
+                    "This closes open tabs and signs you out of websites in this browser. Saved files and chat excerpts stay in the Library."
+                )
             }
             .onChange(of: browser.address) { _, value in
                 if !typing, let value { input = value.absoluteString }
@@ -257,11 +310,16 @@ struct WebResearchView: View {
                                     try app.change { state in
                                         state.edit(roomID) { $0.saveWebsiteData = enabled }
                                     }
-                                    browser = ResearchBrowser(profile: enabled ? roomID : nil)
+                                    tabs.reset(profile: enabled ? roomID : nil)
                                 } catch { problem = error.localizedDescription }
                             })
                     )
-                    .font(.subheadline).disabled(busy).accessibilityIdentifier("web.persist")
+                    .font(.subheadline).disabled(busy || !tabs.others.isEmpty).accessibilityIdentifier(
+                        "web.persist")
+                    if !tabs.others.isEmpty {
+                        Text("Close the other tabs to change website storage.").font(.caption).foregroundStyle(
+                            .secondary)
+                    }
                     Text(
                         browser.profile == nil
                             ? "Private browsing. Website data from this session is discarded when you close it."
@@ -423,15 +481,45 @@ struct WebResearchView: View {
         defer { busy = false }
         navigator.cancel(browser)
         let store = browser.page.configuration.websiteDataStore
-        browser = ResearchBrowser()
+        tabs.reset(profile: nil)
         if let website {
             await website.remove(from: store)
         } else {
             await store.removeData(
                 ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
         }
-        browser = ResearchBrowser(profile: profile)
+        tabs.reset(profile: profile)
         input = ""
+    }
+
+    private func saveArticle() {
+        guard !busy, !navigator.running, browser.readable, !browser.loading else { return }
+        busy = true
+        let tab = browser
+        Task {
+            defer { busy = false }
+            do {
+                let page = try await tab.capture(forTask: true)
+                guard tab === browser, app.conversation(roomID, at: thread) != nil else { return }
+                let copy = try ReadingCopy(
+                    title: page.title, url: page.url, content: page.content, date: page.date)
+                try app.saveReadingCopy(copy, to: roomID)
+                savedPage = copy.document.name
+            } catch {
+                problem = (error as? BotError)?.message ?? "Couldn’t save this page. Check available storage."
+            }
+        }
+    }
+
+    private func openPendingArticle() {
+        guard let pendingArticle, let url = pendingArticle.webAddress else { return }
+        self.pendingArticle = nil
+        do {
+            let body = try app.readOffline(pendingArticle, in: roomID)
+            captured = CapturedPage(
+                url: url, title: String(pendingArticle.name.dropLast(4)),
+                content: body, date: pendingArticle.date)
+        } catch { problem = error.localizedDescription }
     }
 
     private func attach(_ source: WebSource) throws {

@@ -6,13 +6,14 @@ struct CapturedPage: Identifiable {
     let url: URL
     let title: String
     let content: String
-    let date = Date()
+    var date = Date()
     var links: [PageAnchor] = []
 }
 
 // Private by default. If the owner opts in, WebKit keeps website data in a
 // store dedicated to this bot, separate from Safari and all provider sessions.
 @MainActor @Observable final class ResearchBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
+    let tabID = UUID()
     @ObservationIgnored let page: WKWebView
     let profile: UUID?
     private(set) var controlled = false
@@ -25,10 +26,12 @@ struct CapturedPage: Identifiable {
     var failure: String?
     @ObservationIgnored private var epoch = 0
 
-    init(profile: UUID? = nil) {
+    init(profile: UUID? = nil, sharingSessionWith tab: ResearchBrowser? = nil) {
         self.profile = profile
         let configuration = WKWebViewConfiguration()
-        if let profile {
+        if let tab, tab.profile == profile {
+            configuration.websiteDataStore = tab.page.configuration.websiteDataStore
+        } else if let profile {
             configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: profile)
         } else {
             configuration.websiteDataStore = .nonPersistent()
