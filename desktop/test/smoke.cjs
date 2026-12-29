@@ -97,6 +97,25 @@ async function smoke() {
     );
     await open();
     console.log("✓ Packaged chat launched in a temporary profile");
+    await label("View conversation details").click();
+    await page
+      .locator(
+        'button[aria-label="Back to details"],button[aria-label="Bot settings"]',
+      )
+      .first()
+      .waitFor();
+    if (await label("Back to details").isVisible())
+      await label("Back to details").click();
+    await label("Private browser").waitFor();
+    await label("Create a routine").waitFor();
+    assert.doesNotMatch(
+      await page.locator("body").innerText(),
+      /Couldn't render this|unexpected error/,
+    );
+    await label("Close").click();
+    console.log(
+      "✓ Bot information panel displays browser and routine controls",
+    );
     const voice = async (mode) => {
       const [popup] = await Promise.all([
         app.waitForEvent("window", { timeout: 45000 }),
@@ -115,7 +134,10 @@ async function smoke() {
     console.log("✓ Voice input returns a draft without transmitting it");
     if (process.env.OPENBOT_TEST_APPLE === "1") {
       await chat("Calculate six times seven. Reply with only the two digits.");
-      await visible(/\b42\b/, 120000);
+      await page
+        .getByText(/^42[.!]?$/)
+        .first()
+        .waitFor({ timeout: 180000 });
       console.log("✓ Apple Intelligence returned the correct result");
     }
     let panel = await models();
@@ -150,10 +172,12 @@ async function smoke() {
     await label("View conversation details")
       .filter({ hasText: "Nova" })
       .waitFor();
-    await label("Composer actions").click();
+    // 1.16 opens the file picker directly. 1.15 has a composer menu.
+    const direct = await label("Attach file").isVisible();
+    if (!direct) await label("Composer actions").click();
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
-      exact("Attach files").click(),
+      (direct ? label("Attach file") : exact("Attach files")).click(),
     ]);
     await chooser.setFiles({
       name: "memo.txt",
@@ -232,6 +256,11 @@ async function smoke() {
       requests.at(-1).messages.some((m) => m.content?.includes("cyan")),
     );
     dictation = await voice("chat");
+    await dictation
+      .locator("#voices option")
+      .nth(1)
+      .waitFor({ state: "attached" });
+    await dictation.locator("#voices").selectOption({ index: 1 });
     await dictation.getByLabel("Read replies aloud").uncheck();
     await dictation.locator("textarea").fill("A reviewed transcript");
     await dictation.getByText("Send", { exact: true }).click();
