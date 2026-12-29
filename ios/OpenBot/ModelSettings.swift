@@ -144,6 +144,8 @@ struct NewConnection: View {
     @State private var preset = 0
     @State private var key = ""
     @State private var problem: String?
+    @State private var reviewList = false
+    @State private var choosing = false
 
     var body: some View {
         NavigationStack {
@@ -176,10 +178,28 @@ struct NewConnection: View {
                         .accessibilityIdentifier("model.id")
                     SecureField("API key, if required", text: $key)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button {
+                        reviewList = true
+                    } label: {
+                        Label("Browse models", systemImage: "list.bullet")
+                    }
+                    .disabled(connection.base.trimmed.isEmpty)
+                    .accessibilityIdentifier("model.browse")
+                    .confirmationDialog(
+                        "Fetch model IDs from \(connection.host)?", isPresented: $reviewList,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Fetch models") { choosing = true }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(
+                            "This sends the API key you entered. The request contains no chat or file contents."
+                        )
+                    }
                     Toggle("Stream replies", isOn: $connection.streams)
                 } footer: {
                     Text(
-                        "Use the exact model ID from your provider. Keys stay in this device’s Keychain. Editing the endpoint clears the entered key."
+                        "Choose a model or enter its ID. Keys are saved in this iPhone’s Keychain. Changing the endpoint clears the key field."
                     )
                 }
                 Section {
@@ -195,6 +215,11 @@ struct NewConnection: View {
                 }
             }
             .navigationTitle("Connect a model").navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $choosing) {
+                ModelBrowser(connection: connection, key: key) { model in
+                    connection.model = model
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
@@ -213,6 +238,70 @@ struct NewConnection: View {
                 }
             }
             .problem($problem)
+        }
+    }
+}
+
+private struct ModelBrowser: View {
+    let connection: Connection
+    let key: String
+    let select: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+    @State private var identifiers: [String]?
+    @State private var problem: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let problem {
+                    ContentUnavailableView {
+                        Label("Models unavailable", systemImage: "network.slash")
+                    } description: {
+                        Text(problem)
+                    } actions: {
+                        Button("Try again") { attempt += 1 }
+                        Button("Enter ID manually") { dismiss() }
+                    }
+                } else if let identifiers {
+                    let shown = identifiers.filter {
+                        search.isEmpty || $0.localizedCaseInsensitiveContains(search)
+                    }
+                    List(shown, id: \.self) { id in
+                        Button {
+                            select(id)
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text(verbatim: id).foregroundStyle(.primary)
+                                Spacer()
+                                if id == connection.model { Image(systemName: "checkmark") }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                    }
+                    .overlay { if shown.isEmpty { ContentUnavailableView.search(text: search) } }
+                    .searchable(text: $search, prompt: "Find a model")
+                } else {
+                    ProgressView("Loading models from \(connection.host)…")
+                }
+            }
+            .navigationTitle("Choose a model")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", role: .cancel) { dismiss() }
+                }
+            }
+            .task(id: attempt) {
+                problem = nil
+                do {
+                    identifiers = try await DirectSession().models(connection, key: key)
+                } catch {
+                    if !Task.isCancelled { problem = error.localizedDescription }
+                }
+            }
         }
     }
 }

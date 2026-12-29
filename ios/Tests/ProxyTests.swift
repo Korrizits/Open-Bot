@@ -13,10 +13,15 @@ func directLoopback(_ format: WireFormat) async throws {
     let model = Connection(
         name: "Fixture", format: format, base: "http://127.0.0.1:\(port)/v1", model: "fixture")
     let input = Generation(instructions: "Synthetic prompt", messages: [.init(role: .user, text: "Hello!")])
+    let names = try await DirectSession().models(model, key: "fixture-only")
+    #expect(names == ["fixture", "test"])
     let text = try await DirectSession().complete(model, key: "fixture-only", generation: input) { _ in }
     #expect(text == "Local 🌅")
     var redirect = model
     redirect.base = "http://127.0.0.1:\(port)/redirect"
+    await #expect(throws: BotError.self) {
+        try await DirectSession().models(redirect, key: "fixture-only")
+    }
     await #expect(throws: BotError.self) {
         try await DirectSession().complete(redirect, key: "fixture-only", generation: input) { _ in }
     }

@@ -49,6 +49,12 @@ struct Connection: Identifiable, Equatable, Codable {
         guard !item.model.contains(where: \.isNewline), !item.name.contains(where: \.isNewline) else {
             throw BotError("Keep the name and model ID on one line.")
         }
+        item.base = try normalizedBase()
+        return item
+    }
+
+    private func normalizedBase() throws -> String {
+        var endpoint: String
         let value = try base.checked("a base URL", limit: 2048)
         guard !value.contains("\\"),
             let parts = URLComponents(string: value, encodingInvalidCharacters: false),
@@ -70,15 +76,15 @@ struct Connection: Identifiable, Equatable, Codable {
             // trusting name resolution or permitting cleartext LAN requests.
             var local = parts
             local.host = "127.0.0.1"
-            guard let endpoint = local.url else { throw BotError("Invalid loopback URL.") }
-            item.base = endpoint.absoluteString
+            guard let loopback = local.url else { throw BotError("Invalid loopback URL.") }
+            endpoint = loopback.absoluteString
         } else {
-            item.base = url.absoluteString
+            endpoint = url.absoluteString
         }
-        while item.base.hasSuffix("/") { item.base.removeLast() }
-        if item.base.hasSuffix("/" + format.suffix) { item.base.removeLast(format.suffix.count + 1) }
-        if format == .ollama && item.base.hasSuffix("/api") { item.base.removeLast(4) }
-        return item
+        while endpoint.hasSuffix("/") { endpoint.removeLast() }
+        if endpoint.hasSuffix("/" + format.suffix) { endpoint.removeLast(format.suffix.count + 1) }
+        if format == .ollama && endpoint.hasSuffix("/api") { endpoint.removeLast(4) }
+        return endpoint
     }
 
     static func checkedKey(_ raw: String) throws -> String {
@@ -89,21 +95,39 @@ struct Connection: Identifiable, Equatable, Codable {
         return key
     }
 
-    func request(key raw: String, generation: Generation) throws -> URLRequest {
-        let item = try checked()
+    private func authenticated(_ url: URL, key raw: String, timeout: TimeInterval) throws -> URLRequest {
         let key = try Self.checkedKey(raw)
-        guard let url = URL(string: item.base + "/" + format.suffix) else {
-            throw BotError("Check your server URL.")
-        }
-        var request = URLRequest(url: url, timeoutInterval: 90)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         if format == .messages {
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             if !key.isEmpty { request.setValue(key, forHTTPHeaderField: "x-api-key") }
         } else if !key.isEmpty {
             request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         }
+        return request
+    }
+
+    // The user can ask for model IDs before selecting or saving a model.
+    // This GET has no access to conversations, bot prompts, or draft text.
+    func catalogRequest(key: String) throws -> URLRequest {
+        let suffix = format == .ollama ? "api/tags" : "models"
+        guard let url = URL(string: try normalizedBase() + "/" + suffix) else {
+            throw BotError("Check your server URL.")
+        }
+        var request = try authenticated(url, key: key, timeout: 25)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    func request(key raw: String, generation: Generation) throws -> URLRequest {
+        let item = try checked()
+        guard let url = URL(string: item.base + "/" + format.suffix) else {
+            throw BotError("Check your server URL.")
+        }
+        var request = try authenticated(url, key: raw, timeout: 90)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         var messages = generation.messages.map { ["role": $0.role.rawValue, "content": $0.text] }
         var payload: [String: Any] = ["model": item.model, "stream": streams]
         switch format {
@@ -136,16 +160,45 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
         completionHandler(nil)
     }
 
-    func complete(_ connection: Connection, key: String, generation: Generation, update: Snapshot) async throws
-        -> String
-    {
-        let request = try connection.request(key: key, generation: generation)
+    private func session(timeout: TimeInterval) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.urlCache = nil
         configuration.urlCredentialStorage = nil
-        configuration.timeoutIntervalForResource = 300
-        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        configuration.timeoutIntervalForResource = timeout
+        return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+    }
+
+    func models(_ connection: Connection, key: String) async throws -> [String] {
+        let request = try connection.catalogRequest(key: key)
+        let session = session(timeout: 35)
+        defer { session.invalidateAndCancel() }
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            guard let http = response as? HTTPURLResponse else { throw BotError("Unexpected model list.") }
+            guard (200...299).contains(http.statusCode) else { throw Self.failure(http.statusCode) }
+            var data = Data()
+            for try await byte in bytes {
+                if data.count % 4096 == 0 { try Task.checkCancellation() }
+                guard data.count < ModelCatalog.limit else { throw ModelCatalog.tooLarge }
+                data.append(byte)
+            }
+            try Task.checkCancellation()
+            return try ModelCatalog.identifiers(in: data, format: connection.format)
+        } catch let error as BotError {
+            throw error
+        } catch {
+            try Task.checkCancellation()
+            throw BotError(
+                "Couldn’t load models from \(connection.host). Enter a model ID manually or try again.")
+        }
+    }
+
+    func complete(_ connection: Connection, key: String, generation: Generation, update: Snapshot) async throws
+        -> String
+    {
+        let request = try connection.request(key: key, generation: generation)
+        let session = session(timeout: 300)
         defer { session.invalidateAndCancel() }
         do {
             let (bytes, response) = try await session.bytes(for: request)

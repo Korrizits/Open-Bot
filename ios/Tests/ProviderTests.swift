@@ -159,3 +159,37 @@ func liveAppleIntelligence() async throws {
     #expect(!OnDeviceStatus.missingAssets(CancellationError()))
     #expect(!OnDeviceStatus.missingAssets(BotError("Arbitrary model error")))
 }
+
+@Test func catalogFetchIsExplicitAndHasNoPrompt() throws {
+    let initial = Connection.presets[0]
+    #expect(initial.model.isEmpty)
+    #expect(throws: BotError.self) { try initial.checked() }
+    let first = try initial.catalogRequest(key: "local-demo")
+    #expect(first.httpMethod == "GET")
+    #expect(first.url?.absoluteString == "http://127.0.0.1:8317/v1/models")
+    #expect(first.httpBody == nil)
+    #expect(first.value(forHTTPHeaderField: "Authorization") == "Bearer local-demo")
+    var other = Connection(name: "", format: .messages, base: "https://example.org/v1/messages/", model: "")
+    let messages = try other.catalogRequest(key: "anthropic-demo")
+    #expect(messages.url?.path == "/v1/models")
+    #expect(messages.value(forHTTPHeaderField: "x-api-key") == "anthropic-demo")
+    #expect(messages.value(forHTTPHeaderField: "Authorization") == nil)
+    other.format = .ollama
+    other.base = "http://localhost:11434/api/chat"
+    #expect(try other.catalogRequest(key: "").url?.absoluteString == "http://127.0.0.1:11434/api/tags")
+    other.base = "http://example.org/v1"
+    #expect(throws: BotError.self) { try other.catalogRequest(key: "") }
+}
+
+@Test func catalogFiltersAndLimitsUntrustedNames() throws {
+    let data = Data(
+        #"{"data":[{"id":"ok"},{"id":"ok"},{"id":"bad\nline"},{"id":"a\u202eb"},{"id":""},{"id":" test "}],"other":"private"}"#
+            .utf8)
+    #expect(try ModelCatalog.identifiers(in: data, format: .chat) == ["ok"])
+    #expect(throws: BotError.self) { try ModelCatalog.identifiers(in: data, format: .ollama) }
+    #expect(throws: BotError.self) {
+        try ModelCatalog.identifiers(in: Data(repeating: 0, count: ModelCatalog.limit + 1), format: .chat)
+    }
+    let tooMany = try JSONSerialization.data(withJSONObject: ["data": (0...4096).map { ["id": "bot-\($0)"] }])
+    #expect(throws: BotError.self) { try ModelCatalog.identifiers(in: tooMany, format: .messages) }
+}

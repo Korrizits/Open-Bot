@@ -22,15 +22,35 @@ const routes = {
 };
 const seen = new Set();
 let redirects = 0;
+let catalogs = 0;
 const fixture = http.createServer(async (req, res) => {
   try {
-    assert.equal(req.method, "POST");
     assert.ok(req.url !== "/wrong-host", "unexpected redirect");
     if (req.url.startsWith("/redirect/")) {
       redirects++;
       res.writeHead(307, { Location: "/wrong-host" }).end();
       return;
     }
+    if (req.method === "GET") {
+      assert.ok(req.url === "/v1/models" || req.url === "/v1/api/tags");
+      assert.equal(req.headers.accept, "application/json");
+      assert.ok(!req.headers["content-length"]);
+      if (req.headers["anthropic-version"]) {
+        assert.equal(req.headers["x-api-key"], "fixture-only");
+        assert.equal(req.headers.authorization, undefined);
+      } else {
+        assert.equal(req.headers.authorization, "Bearer fixture-only");
+      }
+      catalogs++;
+      const body =
+        req.url === "/v1/api/tags"
+          ? { models: [{ name: "test" }, { model: "fixture" }] }
+          : { data: [{ id: "test" }, { id: "fixture" }, { id: "test" }] };
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(body));
+      return;
+    }
+    assert.equal(req.method, "POST");
     const [style, value] = routes[req.url];
     seen.add(style);
     if (style === "messages") {
@@ -88,10 +108,11 @@ fixture.listen(0, "127.0.0.1", () => {
   });
   test.on("exit", (code) => {
     fixture.close();
-    if (code || seen.size !== 4 || redirects !== 4) process.exitCode = 1;
+    if (code || seen.size !== 4 || redirects !== 8 || catalogs !== 4)
+      process.exitCode = 1;
     else if (!process.exitCode)
       console.log(
-        "All four directly connected protocols passed with redirects blocked.",
+        "Model discovery and streaming passed for all four protocols with redirects blocked.",
       );
   });
 });
