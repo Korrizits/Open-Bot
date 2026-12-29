@@ -106,7 +106,8 @@ async function build() {
     const hash = createHash("sha256")
       .update(asar.getRawHeader(archive).headerString)
       .digest("hex");
-    for (const file of ["ui", "OnDevice", "Voice"])
+    const helpers = ["OnDevice", "Voice", "PDFText"];
+    for (const file of ["ui", ...helpers])
       copy(join(target, file), join(resources, file));
     copy(join(dist, "LICENSE"), join(resources, "Electron-LICENSE"));
     copy(
@@ -146,8 +147,8 @@ async function build() {
         "NSCameraUsageDescription",
       ],
     );
-    run("codesign", "--force", "--sign", "-", join(resources, "OnDevice"));
-    run("codesign", "--force", "--sign", "-", join(resources, "Voice"));
+    for (const file of helpers)
+      run("codesign", "--force", "--sign", "-", join(resources, file));
     run("codesign", "--deep", "--force", "--sign", "-", bundle);
     run("codesign", "--verify", "--deep", "--strict", bundle);
     const previous = join(work, "previous.app");

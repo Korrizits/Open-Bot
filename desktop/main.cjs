@@ -56,7 +56,10 @@ async function launch({
     copyright: "Open Bot contributors",
   });
   const store = new Store(path.join(profile, "workspace.sqlite"), safeStorage);
-  const files = new Files(path.join(profile, "files"));
+  const files = new Files(
+    path.join(profile, "files"),
+    path.join(assets, "PDFText"),
+  );
   const web = {
     sandbox: true,
     contextIsolation: true,

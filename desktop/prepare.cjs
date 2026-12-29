@@ -116,7 +116,7 @@ function prepare(source = "/Applications/Grok Bot.app") {
     )
       fs.rmSync(work, { recursive: true, force: true });
   }
-  for (const name of ["OnDevice", "Voice"])
+  for (const name of ["OnDevice", "Voice", "PDFText"])
     execFileSync(
       "xcrun",
       [
