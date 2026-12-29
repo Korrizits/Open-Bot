@@ -128,6 +128,7 @@ async function launch({
               model: models.find((m) => m.id === store.modelId(b.id))?.name,
             })),
             routines: c.routines.list(),
+            library: bot && !bot.isGroup ? c.library.snapshot(id) : null,
             recipients: id ? store.destinations(id).model : null,
           }
         : {}),
@@ -259,6 +260,11 @@ async function launch({
         enabled: !!s.bot,
         click: () => settings("bot"),
       },
+      {
+        label: "Memory & skills…",
+        enabled: !!s.bot && !s.group,
+        click: () => settings("library"),
+      },
       { label: "New group…", click: () => settings("group") },
       {
         label: "Routines…",
@@ -295,6 +301,13 @@ async function launch({
             mode: 0o600,
           });
         return { state: state(), saved: !canceled && !!filePath };
+      }
+      if (action === "library") {
+        if (store.get("selected") !== input.id)
+          throw Error("The selected bot changed. Open Memory & skills again.");
+        store.transaction(() => c.library.modify(input.id, input));
+        refresh();
+        return { state: state() };
       }
       if (action === "instructions") {
         store.update(input.id, {
@@ -431,6 +444,7 @@ async function launch({
             click: () => settings(),
           },
           { label: "Bot instructions…", click: () => settings("bot") },
+          { label: "Memory & skills…", click: () => settings("library") },
           { label: "Routines…", click: () => settings("routines") },
           { label: "Privacy & data…", click: () => settings("privacy") },
           { type: "separator" },

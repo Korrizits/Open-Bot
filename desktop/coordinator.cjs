@@ -1,5 +1,6 @@
 "use strict";
 const { randomUUID } = require("node:crypto");
+const { Library, command } = require("./library.cjs");
 const { speakers, isStop } = require("./chat.cjs");
 const { Routines } = require("./routines.cjs");
 const { generate } = require("./models.cjs");
@@ -77,6 +78,7 @@ class Coordinator {
     this.active = new Map();
     this.ports = new Set();
     this.closed = false;
+    this.library = new Library(store);
     this.routines = new Routines(store, this);
   }
   connect(port) {
@@ -530,6 +532,16 @@ class Coordinator {
         stopped ? "Stopped." : "No work is running in this chat.",
       );
     }
+    if (direct && !bot.isGroup && !files && !user.replyTo) {
+      const operation = command(prompt);
+      if (operation) {
+        const receipt = this.localReply(id, user, () =>
+          this.library.answer(id, operation),
+        );
+        this.stop(id);
+        return receipt;
+      }
+    }
     const agents = bot.isGroup
       ? speakers(
           bot.memberIds.map((member) => s.bot(member)),
@@ -543,6 +555,12 @@ class Coordinator {
     const connections = new Map(agents.map((a) => [a.id, s.connection(a.id)]));
     const job = {
       agents,
+      guidance: new Map(
+        agents.map((agent) => [
+          agent.id,
+          this.library.guidance(agent, bot.isGroup, prompt),
+        ]),
+      ),
       connections,
       group: bot.isGroup ? bot : null,
       abort: new AbortController(),
@@ -627,6 +645,7 @@ class Coordinator {
           agent.description,
           job.group?.instructions,
           agent.instructions,
+          job.guidance.get(agent.id),
           grouped
             ? "This is a group conversation. Answer as yourself. Consider earlier replies from the other bots."
             : "",

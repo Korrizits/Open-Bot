@@ -213,8 +213,18 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
         throw Error("Unsupported action.");
       const prompt = string(data.text, 12000).trim();
       if (s.job) throw Error("There is already a reply in progress.");
-      coordinator.send({ agentId: s.id, clientNonce: randomUUID(), prompt });
+      coordinator.send(
+        { agentId: s.id, clientNonce: randomUUID(), prompt },
+        { direct: true },
+      );
       const job = coordinator.active.get(s.id);
+      if (!job) {
+        const answer = store
+          .page({ id: s.id, limit: 1 })
+          .entries.at(-1)?.content;
+        if (data.speak === true && answer) run(s, "--speak", answer);
+        return { answer };
+      }
       s.job = job;
       await job.done;
       s.job = null;

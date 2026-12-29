@@ -384,3 +384,32 @@ textarea {
   min-height: 28px;
   padding: 0 10px;
 }
+.row.library {
+  align-items: center;
+}
+.row.library strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.row.library span {
+  flex: 1;
+}
+.note {
+  white-space: pre-wrap;
+  color: var(--ink);
+  max-height: 10em;
+  overflow: auto;
+}
+@media (max-height: 610px) {
+  aside {
+    padding-top: 38px;
+    padding-bottom: 12px;
+  }
+  header {
+    margin-bottom: 10px;
+  }
+  h3,
+  .foot {
+    margin-top: 12px;
+  }
+}

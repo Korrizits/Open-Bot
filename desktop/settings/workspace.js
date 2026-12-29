@@ -30,6 +30,7 @@ function showWorkspace(page) {
     "h1",
     {
       bot: "Bot instructions",
+      library: "Memory & skills",
       group: "New group",
       routines: "Routines",
       privacy: "Privacy & data",
@@ -113,6 +114,134 @@ function showWorkspace(page) {
   }
   if (page !== "group" && !bot) {
     info.textContent = "Select a bot in the sidebar first.";
+    return;
+  }
+  if (page === "library") {
+    if (!state.library || !bot || bot.isGroup) {
+      info.textContent =
+        "Open a bot’s individual chat to manage memories and skills.";
+      return;
+    }
+    heading.textContent = "Memory & skills · " + bot.name;
+    info.textContent =
+      "Saved memories go to this bot’s selected model. Skills are shared instructions you can enable per bot and run by name. Keep passwords and keys out of both.";
+    const { notes, skills, useMemoryInGroups } = state.library;
+    async function commit(input) {
+      await request("library", { id, ...input });
+      showWorkspace("library");
+    }
+    const edit = (skill, old) => {
+      container.dataset.editing = "true";
+      form.replaceChildren();
+      row.replaceChildren();
+      heading.textContent =
+        (old ? "Edit " : "New ") + (skill ? "skill" : "memory");
+      let name;
+      if (skill) {
+        name = text(form, "Skill name");
+        name.maxLength = 64;
+        name.placeholder = "Weekly brief";
+        name.value = old?.name || "";
+      }
+      const area = text(
+        form,
+        skill ? "Instructions" : "What should this bot remember?",
+        "textarea",
+      );
+      area.rows = 8;
+      area.maxLength = skill ? 6000 : 1200;
+      area.value = old?.body || "";
+      area.placeholder = skill
+        ? "Summarize progress, flag risks and name the next owner."
+        : "I prefer examples in Swift.";
+      if (skill)
+        add(
+          form,
+          "p",
+          "Saving enables this skill for " +
+            bot.name +
+            ". Other bots will need to enable an edited skill again.",
+        );
+      button(row, "Cancel", () => showWorkspace("library"));
+      add(row, "span");
+      button(
+        row,
+        skill ? "Save skill" : "Save memory",
+        () =>
+          commit({
+            action: skill ? "skill" : "note",
+            text: area.value,
+            key: old?.id,
+            name: name?.value,
+          }),
+        "primary",
+      );
+      (name || area).focus();
+    };
+    const header = (label, action, skill) => {
+      const line = add(form, "div", null, "row library");
+      add(line, "strong", label);
+      add(line, "span");
+      button(line, action, () => edit(skill));
+    };
+    function item(data, skill) {
+      const card = add(form, "div", null, "routine");
+      if (skill) add(card, "strong", data.name);
+      add(card, "p", data.body, "note");
+      const bar = add(card, "div", null, "row");
+      if (skill)
+        button(bar, data.enabled ? "Disable" : "Enable", () =>
+          commit({ action: "enable", key: data.id, value: !data.enabled }),
+        );
+      add(bar, "span");
+      button(bar, "Edit", () => edit(skill, data));
+      button(
+        bar,
+        skill ? "Delete" : "Forget",
+        () => {
+          bar.replaceChildren();
+          add(
+            bar,
+            "span",
+            skill ? "Remove from every bot?" : "Remove this memory?",
+          );
+          button(bar, "Cancel", () => showWorkspace("library"));
+          button(
+            bar,
+            "Remove",
+            () => commit({ action: skill ? "delete" : "forget", key: data.id }),
+            "danger",
+          );
+        },
+        "danger",
+      );
+    }
+    header("Memories", "Add memory", false);
+    if (!notes.length)
+      add(
+        form,
+        "p",
+        "Say “Remember that I prefer short replies” in chat, or add a memory here.",
+      );
+    const line = add(form, "label", null, "flag");
+    const box = add(line, "input");
+    box.type = "checkbox";
+    box.checked = useMemoryInGroups;
+    box.onchange = () =>
+      commit({ action: "groups", value: box.checked }).catch((e) => {
+        box.checked = useMemoryInGroups;
+        result.textContent = e.message;
+      });
+    add(line, "span", "Let this bot use its memories in group conversations");
+    for (const note of notes) item(note, false);
+    header("Skills", "New skill", true);
+    if (!skills.length)
+      add(
+        form,
+        "p",
+        "Create a skill called Weekly brief, then send “Use Weekly brief” with your notes.",
+      );
+    for (const skill of skills) item(skill, true);
     return;
   }
   if (page === "bot") {
