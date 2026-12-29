@@ -556,3 +556,151 @@ test("unreadable PDFs fail before staging and missing extracts never fall back t
     /PDF text unavailable/,
   );
 });
+
+test("a validated follow-up redirects streaming work but a retry or broken attachment never interrupts it", async (t) => {
+  const first = Promise.withResolvers(),
+    trash = Promise.withResolvers(),
+    requests = [];
+  const {
+    c,
+    store: s,
+    id,
+    prompt,
+  } = setup(t, async (_, args) => {
+    requests.push(args.messages);
+    if (requests.length > 1) return "Updated plan";
+    args.onText("Earlier plan");
+    first.resolve(args.signal);
+    await trash.promise;
+    args.onText("late");
+    return "late";
+  });
+  c.call("sendPrompt", prompt);
+  const job = c.active.get(id);
+  const signal = await first.promise;
+  c.call("sendPrompt", prompt);
+  const follow = { ...prompt, prompt: "Switch plans", clientNonce: "second" };
+  assert.throws(() =>
+    c.call("sendPrompt", { ...follow, attachmentPaths: ["does-not-exist"] }),
+  );
+  assert.throws(() =>
+    c.call("sendPrompt", { ...follow, replyToId: "missing" }),
+  );
+  assert.equal(signal.aborted, false);
+  assert.equal(c.active.get(id), job);
+  c.call("sendPrompt", follow);
+  assert.equal(signal.aborted, true);
+  trash.resolve();
+  await Promise.all([c.active.get(id).done, job.done]);
+  assert.deepEqual(
+    requests[1].map((m) => m.content),
+    ["Hello", "Switch plans"],
+  );
+  assert.deepEqual(
+    s.page({ id }).entries.map((m) => m.content),
+    ["Hello", "Earlier plan\n\n_Stopped._", "Switch plans", "Updated plan"],
+  );
+});
+test("Stop now cancels immediately without a paid call or future command replay", async (t) => {
+  const sent = [];
+  const {
+    c,
+    id,
+    store: s,
+    prompt,
+  } = setup(t, async (_, args) => {
+    sent.push(args.messages);
+    return "Here";
+  });
+  c.call("sendPrompt", prompt);
+  const job = c.active.get(id);
+  const stop = { ...prompt, prompt: "Please stop now!", clientNonce: "stop" };
+  c.call("sendPrompt", stop);
+  assert.ok(!c.active.has(id));
+  assert.ok(c.call("sendPrompt", stop).accepted);
+  await job.done;
+  assert.equal(sent.length, 0);
+  assert.equal(s.page({ id }).entries.length, 3);
+  assert.equal(c.call("promptAcceptanceStatus", stop).outcome, "accepted");
+  c.call("sendPrompt", {
+    ...prompt,
+    prompt: "Stop repeating that answer",
+    clientNonce: "new",
+  });
+  await c.active.get(id).done;
+  assert.deepEqual(
+    sent[0].map((m) => m.content),
+    ["Hello", "Stop repeating that answer"],
+  );
+});
+test("group recipients follow stable mention IDs, replies, mention order and @everyone", async (t) => {
+  const { c, store: s, id } = setup(t);
+  const second = s.create({ name: "Nova" }).id;
+  const third = s.create({ name: "Nova Prime" }).id;
+  const room = c.create(
+    { name: "Meeting", memberAgentIds: [id, second, third] },
+    true,
+  ).agentId;
+  const chips = (ids) =>
+    JSON.stringify({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: ids.map((id) => ({
+            type: "mention",
+            attrs: { id, label: "Nova", mentionSuggestionChar: "@" },
+          })),
+        },
+      ],
+    });
+  const ask = async (prompt, extra = {}) => {
+    const m = { agentId: room, prompt, clientNonce: randomUUID(), ...extra };
+    c.call("sendPrompt", m);
+    const job = c.active.get(room);
+    await job.done;
+    return job.agents.map((m) => m.id);
+  };
+  assert.deepEqual(await ask("@Nova review", { richText: chips([second]) }), [
+    second,
+  ]);
+  const replyToId = s.page({ id: room }).entries.at(-1).id;
+  assert.deepEqual(await ask("Explain", { replyToId }), [second]);
+  assert.deepEqual(await ask("@Open Bot explain", { replyToId }), [id]);
+  assert.deepEqual(await ask("@Nova Prime, @Open Bot and @Nova review"), [
+    third,
+    id,
+    second,
+  ]);
+  assert.deepEqual(await ask("Please @nova then @Open Bot and @nova again"), [
+    second,
+    id,
+  ]);
+  assert.deepEqual(
+    await ask("abc@nova.com \x60@Nova\x60\n  > @Open Bot\n@Nova Prime"),
+    [third],
+  );
+  assert.deepEqual(
+    await ask("Everyone, please respond", {
+      richText: chips(["__everyone__"]),
+    }),
+    [id, second, third],
+  );
+  assert.deepEqual(await ask("@everyone", { replyToId }), [id, second, third]);
+  assert.deepEqual(
+    await ask("@Nova @Open Bot", { richText: chips([second, id, second]) }),
+    [second, id],
+  );
+  await assert.rejects(ask("@Missing feedback"), /group member/);
+  await assert.rejects(
+    ask("@Nova feedback", { richText: chips([randomUUID()]) }),
+    /no longer/,
+  );
+  s.update(third, { name: "Nova" });
+  await assert.rejects(ask("@Nova"), /group member/);
+  assert.deepEqual(await ask("@Nova feedback", { richText: chips([third]) }), [
+    third,
+  ]);
+  c.call("setGroupMembers", { id: room, memberIds: [id, third] });
+  await assert.rejects(ask("More", { replyToId }), /no longer/);
+});

@@ -1,5 +1,6 @@
 "use strict";
 const { randomUUID } = require("node:crypto");
+const { speakers, isStop } = require("./chat.cjs");
 const { Routines } = require("./routines.cjs");
 const { generate } = require("./models.cjs");
 const { string } = require("./store.cjs");
@@ -39,6 +40,7 @@ function history(entries, agent) {
   let currentTurn = true;
   for (const m of entries.slice().reverse()) {
     if (
+      m.localOnly ||
       m.interrupted ||
       m.isStreaming ||
       !["user", "assistant"].includes(m.role)
@@ -154,6 +156,7 @@ class Coordinator {
     context,
     images,
     interrupted,
+    localOnly,
     attachmentSizes,
     fileReactions,
     ...rest
@@ -387,7 +390,7 @@ class Coordinator {
       case "reactToMessage":
         return this.react(id, a);
       case "sendPrompt":
-        return this.send(a);
+        return this.send(a, { direct: true });
       case "promptAcceptanceStatus": {
         const echo = s.echo(id, a.clientNonce);
         return echo
@@ -489,7 +492,7 @@ class Coordinator {
       coverage: { kind: matches.length === 100 ? "recent" : "complete" },
     };
   }
-  send(a) {
+  send(a, { direct = false } = {}) {
     const s = this.store,
       id = a.agentId,
       bot = s.bot(id);
@@ -501,14 +504,12 @@ class Coordinator {
         throw Error("This message ID has already been used.");
       return { accepted: true };
     }
-    if (this.active.has(id))
+    if (!direct && this.active.has(id))
       throw Error("Wait for the current reply or stop it first.");
     const files = a.attachmentPaths?.length
       ? this.attachments?.prepare(a.attachmentPaths, prompt)
       : null;
     if (!files && !prompt.trim()) throw Error("Type a message first.");
-    const agents = bot.isGroup ? bot.memberIds.map((x) => s.bot(x)) : [bot];
-    if (!agents.length) throw Error("Add a bot to this group first.");
     const user = entry("user", prompt, {
       clientNonce: nonce,
       ...files,
@@ -523,6 +524,20 @@ class Coordinator {
         ? { richText: a.richText }
         : {}),
     });
+    if (direct && isStop(user)) {
+      const stopped = this.stop(id);
+      return this.localReply(id, user, () =>
+        stopped ? "Stopped." : "No work is running in this chat.",
+      );
+    }
+    const agents = bot.isGroup
+      ? speakers(
+          bot.memberIds.map((member) => s.bot(member)),
+          user,
+          user.replyTo && this.target(id, user.replyTo).entry.senderAgentId,
+        )
+      : [bot];
+    if (!agents.length) throw Error("Add a bot to this group first.");
     // Snapshot every destination before accepting the prompt. A model change
     // midway through a multi-bot turn must not route history to a new endpoint.
     const connections = new Map(agents.map((a) => [a.id, s.connection(a.id)]));
@@ -533,6 +548,9 @@ class Coordinator {
       abort: new AbortController(),
       current: null,
     };
+    // Only a fresh, valid user turn may preempt a running reply. Before
+    // acceptance, validate files, reply targets and every queued connection.
+    if (direct) this.stop(id);
     s.transaction(() => {
       s.saveEntry(id, user);
       s.update(id, {
@@ -557,6 +575,25 @@ class Coordinator {
           );
         }
       });
+    return { accepted: true };
+  }
+  localReply(id, user, respond) {
+    const s = this.store;
+    const reply = s.transaction(() => {
+      const answer = entry("assistant", respond(), { localOnly: true });
+      user.localOnly = true;
+      s.saveEntry(id, user);
+      s.saveEntry(id, answer);
+      s.update(id, {
+        lastActivityAt: answer.timestampMs,
+        hasUnread: false,
+        unreadCount: 0,
+      });
+      return answer;
+    });
+    this.transcript(id, "appended", user);
+    this.transcript(id, "appended", reply);
+    this.publish();
     return { accepted: true };
   }
   async run(id, job) {
