@@ -354,6 +354,7 @@ class Coordinator {
       }
       case "setGroupMembers": {
         const ids = [...new Set(a.memberIds ?? a.memberAgentIds ?? [])];
+        if (ids.length > 6) throw Error("Groups support up to six bots.");
         if (!s.bot(id).isGroup || ids.some((x) => s.bot(x).isGroup))
           throw Error("Invalid group members.");
         const bot = s.update(id, { memberIds: ids });

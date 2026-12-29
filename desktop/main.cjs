@@ -19,6 +19,7 @@ const { Coordinator } = require("./coordinator.cjs");
 const { bindVoice } = require("./voice/main.cjs");
 const { bindBrowser } = require("./browser/main.cjs");
 const { bindShell, isolate, protect, from } = require("./shell.cjs");
+const { duplicate, reset } = require("./profiles.cjs");
 const { validate, listModels, generate, presets } = require("./models.cjs");
 
 const { checkRelease, targetFor } = require("./compatibility.cjs");
@@ -320,6 +321,41 @@ async function launch({
     );
     Menu.buildFromTemplate(template).popup({ window: win });
   }
+  async function manageBot(action, id, parent) {
+    if (!id || store.get("selected") !== id)
+      throw Error("Select the bot again.");
+    const bot = store.bot(id);
+    const copy = action === "duplicate";
+    if (copy && bot.isGroup)
+      throw Error("Choose an individual bot to duplicate.");
+    const { response } = await dialog.showMessageBox(parent, {
+      type: copy ? "question" : "warning",
+      message: copy
+        ? "Duplicate " + bot.name + "?"
+        : "Reset the conversation with " + bot.name + "?",
+      detail: copy
+        ? "Copies saved instructions, avatar, model, voice and enabled skills. Routines start paused. Chats, files and personal memories stay with the original bot."
+        : "This deletes messages and stops the current reply. Files, saved memories, skills, routines and bot settings stay on this computer. This cannot be undone.",
+      buttons: ["Cancel", copy ? "Duplicate" : "Reset conversation"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (!response || quitting) return false;
+    if (store.get("selected") !== id)
+      throw Error("The selected bot changed. Try again.");
+    if (copy) {
+      const bot = duplicate(c, id);
+      send("dune-rpc:main:e:focus-agent", { id: bot.id });
+    } else {
+      reset(c, id);
+      wc.reload();
+    }
+    return true;
+  }
+  const manage = (action) =>
+    manageBot(action, store.get("selected"), win).catch((e) =>
+      toast(e.message),
+    );
   ipcMain.handle("models:request", async (e, action, input) => {
     if (!from(panel, e)) return { error: "Unexpected window." };
     try {
@@ -354,6 +390,10 @@ async function launch({
         store.transaction(() => c.library.modify(input.id, input));
         refresh();
         return { state: state() };
+      }
+      if (action === "duplicate" || action === "reset") {
+        const changed = await manageBot(action, input.id, panel);
+        return { changed, state: state() };
       }
       if (action === "instructions") {
         store.update(input.id, {
@@ -582,6 +622,9 @@ async function launch({
             accelerator: "CmdOrCtrl+Shift+M",
             click: menu,
           },
+          { label: "Duplicate Bot…", click: () => manage("duplicate") },
+          { label: "Reset conversation…", click: () => manage("reset") },
+          { type: "separator" },
           { label: "Stop reply", accelerator: "CmdOrCtrl+.", click: stop },
           {
             label: "Private browser…",

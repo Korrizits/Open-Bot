@@ -275,6 +275,7 @@ class Store {
           ),
         ]
       : [];
+    if (memberIds.length > 6) throw Error("Groups support up to six bots.");
     for (const member of memberIds)
       if (this.bot(member).isGroup) throw Error("Choose individual bots.");
     const bot = {

@@ -259,8 +259,16 @@ function showWorkspace(page) {
     const area = text(form, "Instructions", "textarea");
     area.placeholder =
       "For example, review my notes, flag open questions and keep replies concise.";
-    area.rows = 10;
+    area.rows = 7;
     area.value = bot.instructions || "";
+    const actions = add(form, "div", null, "row");
+    const manage = async (action) => {
+      const { changed } = await request(action, { id });
+      if (changed) window.close();
+    };
+    if (!bot.isGroup)
+      button(actions, "Duplicate Bot…", () => manage("duplicate"));
+    button(actions, "Reset conversation…", () => manage("reset"), "danger");
     area.maxLength = 6000;
     add(row, "span");
     button(
@@ -301,7 +309,8 @@ function showWorkspace(page) {
       "Create group",
       async () => {
         const memberIds = options.filter((v) => v.checked).map((v) => v.value);
-        if (memberIds.length < 2) throw Error("Select at least two bots.");
+        if (memberIds.length < 2 || memberIds.length > 6)
+          throw Error("Select two to six bots.");
         if (!name.value.trim()) throw Error("Give the group a name.");
         await request("group", { memberIds, name: name.value.trim() });
         window.close();

@@ -12,6 +12,7 @@ const common = [
   "coordinator.cjs",
   "chat.cjs",
   "library.cjs",
+  "profiles.cjs",
   "routines.cjs",
   "shell.cjs",
   "files.cjs",

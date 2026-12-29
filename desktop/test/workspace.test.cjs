@@ -973,3 +973,107 @@ test("either bot can stop a handoff and late tokens do not reach either transcri
       "Started\n\n_Stopped._",
     );
 });
+
+test("a duplicate starts without private history, group permissions or scheduled work", async (t) => {
+  const { duplicate } = require("../profiles.cjs");
+  const { store: s, c, id, prompt } = setup(t);
+  s.update(id, {
+    instructions: "Edit carefully",
+    speaker: "chosen",
+    description: "Editor",
+    notificationsEnabled: true,
+    useMemoryInGroups: true,
+  });
+  const image =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4//8/AwAI/AL+KDvzeAAAAABJRU5ErkJggg==";
+  s.setAvatar(id, image);
+  c.library.saveNote(id, "My private memory");
+  c.library.saveSkill(id, "Edit", "Refine the draft");
+  s.choose(id, s.saveModel({ ...config, key: "kept local" }));
+  c.send(prompt);
+  await c.active.get(id).done;
+  c.routines.call("createAgentAutomation", {
+    id,
+    spec: {
+      name: "Check",
+      prompt: "Review",
+      trigger: { type: "cron", schedule: "15 9 * * 1-5" },
+    },
+  });
+  const copy = duplicate(c, id);
+  assert.equal(copy.name, "Open Bot copy");
+  assert.equal(copy.speaker, "chosen");
+  assert.equal(copy.instructions, "Edit carefully");
+  assert.equal(copy.notificationsEnabled, false);
+  assert.equal(s.get("main"), id);
+  assert.equal(s.get("selected"), copy.id);
+  assert.equal(s.modelId(copy.id), s.modelId(id));
+  assert.equal(s.models().length, 2);
+  assert.equal(s.avatar(id).dataUrl, s.avatar(copy.id).dataUrl);
+  assert.equal(s.page({ id: copy.id }).entries.length, 0);
+  const data = c.library.snapshot(copy.id);
+  assert.equal(data.useMemoryInGroups, false);
+  assert.deepEqual(data.notes, []);
+  assert.equal(data.skills[0].enabled, true);
+  const [draft] = c.routines.all(copy.id);
+  assert.notEqual(draft.id, c.routines.all(id)[0].id);
+  assert.equal(draft.isEnabled, false);
+  assert.equal(draft.nextRunAt, null);
+  assert.equal(draft.prompt, "Review");
+  assert.deepEqual(draft.runs, []);
+  assert.equal(duplicate(c, id).name, "Open Bot copy 2");
+  const team = s.create({ memberIds: [id, copy.id] }, true);
+  assert.throws(() => duplicate(c, team.id), /individual/);
+});
+test("chat reset keeps only file cards, saved data and unrelated conversations", async (t) => {
+  const { reset } = require("../profiles.cjs");
+  const { store: s, c, id, prompt, attachments } = setup(t);
+  const other = s.create({ name: "Other" });
+  const file = attachments.stage("example.txt", Buffer.from("File excerpt"));
+  s.pin([id, other.id]);
+  c.library.saveNote(id, "My separate note");
+  c.send({
+    ...prompt,
+    attachmentPaths: [file.path],
+    prompt: "Discard this message",
+  });
+  await c.active.get(id).done;
+  c.send({ ...prompt, agentId: other.id });
+  await c.active.get(other.id).done;
+  c.send({ ...prompt, clientNonce: "pending" });
+  const job = c.active.get(id);
+  reset(c, id);
+  await job.done;
+  const saved = s.page({ id }).entries;
+  assert.equal(saved.length, 1);
+  assert.doesNotMatch(
+    JSON.stringify(saved),
+    /File excerpt|Discard this message|Ready|Hello/,
+  );
+  assert.equal(saved[0].localOnly, true);
+  const [card] = c.displayEntries(saved[0]);
+  assert.equal(card.file_path, file.path);
+  assert.deepEqual(s.pins(), [id, other.id]);
+  assert.equal(s.page({ id: other.id }).entries.length, 2);
+  assert.equal(c.library.notes(id).length, 1);
+  assert.equal(
+    fs.readFileSync(attachments.file(file.path), "utf8"),
+    "File excerpt",
+  );
+  c.call("deleteAgents", { ids: [id] });
+  assert.throws(() => attachments.file(file.path));
+});
+test("group creation and changes count distinct members and stop at six", (t) => {
+  const { store: s, c } = setup(t);
+  const ids = Array.from(
+    { length: 7 },
+    (_, n) => s.create({ name: "Bot " + n }).id,
+  );
+  const team = s.create({ memberIds: [...ids.slice(1), ids[1]] }, true);
+  assert.equal(team.memberIds.length, 6);
+  assert.throws(() => s.create({ memberIds: ids }, true), /six/);
+  assert.throws(
+    () => c.call("setGroupMembers", { id: team.id, memberIds: ids }),
+    /six/,
+  );
+});
