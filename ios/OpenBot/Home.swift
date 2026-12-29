@@ -367,12 +367,14 @@ private struct SearchResults: View {
     let open: (UUID?, UUID?) -> Void
     @Environment(Workshop.self) private var app
     @State private var selected: Scope = .all
-    enum Scope: String, CaseIterable { case all, bots, groups, messages, files, routines }
+    @State private var libraryPage: Result?
+    enum Scope: String, CaseIterable { case all, bots, groups, messages, files, pages, routines }
     struct Result: Identifiable {
         let scope: Scope
         let room: Room
         let detail: String
         var message: UUID?
+        var page: BotPage?
         var id = UUID()
     }
 
@@ -387,6 +389,14 @@ private struct SearchResults: View {
                 for file in room.documents where file.name.localizedStandardContains(query) {
                     let message = room.posts.last(where: { $0.attachments.contains(file.id) })
                     results.append(Result(scope: .files, room: room, detail: file.name, message: message?.id))
+                }
+            }
+            if selected == .pages || selected == .all {
+                for page in room.savedPages
+                where page.current.title.localizedStandardContains(query)
+                    || page.current.text.localizedStandardContains(query)
+                {
+                    results.append(Result(scope: .pages, room: room, detail: page.current.title, page: page))
                 }
             }
             if selected == .routines || selected == .all {
@@ -412,6 +422,9 @@ private struct SearchResults: View {
         Picker("Search in", selection: $selected) {
             ForEach(Scope.allCases, id: \.self) { Text($0.rawValue.capitalized) }
         }
+        .sheet(item: $libraryPage) { result in
+            PageViewer(chat: result.room.id, route: PageRoute(page: result.page))
+        }
         if hits.isEmpty { ContentUnavailableView.search(text: query) }
         ForEach(Scope.allCases.dropFirst(), id: \.self) { scope in
             let rows = hits.filter { $0.scope == scope }
@@ -419,7 +432,7 @@ private struct SearchResults: View {
                 Section(scope.rawValue.capitalized) {
                     ForEach(rows) { item in
                         Button {
-                            open(item.room.id, item.message)
+                            if item.page != nil { libraryPage = item } else { open(item.room.id, item.message) }
                         } label: {
                             HStack {
                                 Portrait(room: item.room, size: 34)

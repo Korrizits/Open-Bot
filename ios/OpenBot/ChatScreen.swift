@@ -9,6 +9,7 @@ struct ChatScreen: View {
     @State private var showProfile = false
     @State private var showModels = false
     @State private var showFiles = false
+    @State private var showLibrary = false
     @State private var showTools = false
     @State private var suggestion: PhoneRequest?
     @State private var phoneAction: PhoneRequest?
@@ -39,6 +40,7 @@ struct ChatScreen: View {
                 .toolbar { header(room) }
                 .sheet(isPresented: $showProfile) { Profile(room, navigate: { navigate($0, nil) }) }
                 .sheet(isPresented: $showModels) { closable { ModelList() } }
+                .sheet(isPresented: $showLibrary) { closable { BotLibrary(id: id) } }
                 .sheet(isPresented: $showFiles) { closable { FileList(id: id) } }
                 .sheet(isPresented: $showRoutines) { closable { Routines(id: id) } }
                 .sheet(isPresented: $showTools, onDismiss: { phoneAction = nil }) {
@@ -164,6 +166,11 @@ struct ChatScreen: View {
                     }
                 }
                 Button {
+                    showLibrary = true
+                } label: {
+                    Label("Library", systemImage: "books.vertical")
+                }.accessibilityIdentifier("chat.library")
+                Button {
                     showFiles = true
                 } label: {
                     Label("Files", systemImage: "folder")
@@ -232,7 +239,9 @@ struct ChatScreen: View {
                         return
                     }
                     app.editDraft(id) {
-                        $0 = Draft(text: source.text, attachments: source.attachments, quote: source.quote, webSources: source.webSources)
+                        $0 = Draft(
+                            text: source.text, attachments: source.attachments, quote: source.quote,
+                            webSources: source.webSources)
                     }
                     submit()
                 }
@@ -357,7 +366,9 @@ struct ChatScreen: View {
             HStack(spacing: 8) {
                 ForEach(Array(sources.enumerated()), id: \.element.id) { index, source in
                     HStack(spacing: 3) {
-                        Button { savedSource = source } label: {
+                        Button {
+                            savedSource = source
+                        } label: {
                             SourceCard(source: source, index: index + 1).frame(width: 202)
                         }.buttonStyle(.plain).accessibilityIdentifier("web.draft.\(index)")
                         Button {

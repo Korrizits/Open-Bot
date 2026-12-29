@@ -183,6 +183,27 @@ final class OpenBotUITests: XCTestCase {
             .firstMatch.waitForExistence(timeout: 5))
     }
 
+    @MainActor func testSaveReplyOpenLibraryAndAttachPageCopy() {
+        let app = launch(["--chat-preview", "--reply-cards"])
+        let response = app.staticTexts["message.bot"].firstMatch
+        waitFor(response)
+        response.press(forDuration: 1.1)
+        open(app.buttons["message.savePage"], expecting: app.buttons["page.save"])
+        open(app.buttons["page.save"], expecting: element("page.title", in: app))
+        capture("Page reader")
+        open(app.buttons["page.close"], expecting: app.buttons["message.page"])
+        open(app.buttons["chat.actions"], expecting: app.buttons["chat.library"])
+        open(app.buttons["chat.library"], expecting: app.buttons["library.pages"])
+        waitFor(app.buttons["library.links"])
+        capture("Library")
+        open(app.buttons["library.pages"], expecting: app.buttons["page.attach"])
+        open(app.buttons["page.attach"], expecting: app.buttons["page.confirmAttach"])
+        open(app.buttons["page.confirmAttach"], expecting: app.buttons["library.new"])
+        XCTAssertTrue(app.buttons["page.attach"].waitForNonExistence(timeout: 10))
+        open(app.buttons["Done"], expecting: app.buttons["chat.send"])
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+    }
+
     @MainActor func testPreviewConversation() {
         let app = launch(["--chat-preview"])
         waitFor(app.staticTexts["Keep the list handy, please."])

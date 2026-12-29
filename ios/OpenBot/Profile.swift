@@ -49,6 +49,11 @@ struct Profile: View {
                 }
                 if !creating, let current = app.room(profile.id) {
                     Section {
+                        NavigationLink {
+                            BotLibrary(id: current.id)
+                        } label: {
+                            Label("Library", systemImage: "books.vertical")
+                        }
                         if !profile.isGroup {
                             NavigationLink {
                                 MemoryList(id: current.id)
@@ -133,7 +138,7 @@ struct Profile: View {
                 }
             } message: {
                 Text(
-                    "Messages and the current draft will be removed. Your bot’s memory, files, routines and settings stay on this iPhone."
+                    "Messages and the current draft will be removed. Your bot’s memory, pages, files, routines and settings stay on this iPhone."
                 )
             }
             .confirmationDialog("Delete \(profile.name)?", isPresented: $deleting, titleVisibility: .visible) {

@@ -12,6 +12,7 @@ struct ThreadView: View {
     let retry: (Post) -> Void
     @State private var nearBottom = true
     @State private var selection: Post?
+    @State private var page: PageRoute?
     @State private var player = SpeechPlayer()
     @State private var link: SiteReference?
     @State private var source: WebSource?
@@ -77,6 +78,7 @@ struct ThreadView: View {
                 }
             }
         }
+        .sheet(item: $page) { PageViewer(chat: room.id, route: $0) }
         .sheet(item: $selection) { message in
             TextSelectionSheet(value: message.text, insert: insert)
         }
@@ -97,12 +99,15 @@ struct ThreadView: View {
             }
         )
         .sheet(item: $source) { SavedSource(item: $0) }
-        .sheet(item: $link, onDismiss: {
-            if let pending = reading {
-                reading = nil
-                read(pending)
+        .sheet(
+            item: $link,
+            onDismiss: {
+                if let pending = reading {
+                    reading = nil
+                    read(pending)
+                }
             }
-        }) { destination in
+        ) { destination in
             NavigationStack {
                 ScrollView {
                     VStack(spacing: 12) {
@@ -178,7 +183,9 @@ struct ThreadView: View {
                     }.frame(maxHeight: 45).padding(.horizontal, 4)
                 }
                 ForEach(Array((post.webSources ?? []).enumerated()), id: \.element.id) { index, item in
-                    Button { source = item } label: {
+                    Button {
+                        source = item
+                    } label: {
                         SourceCard(source: item, index: index + 1)
                     }.buttonStyle(.plain).contextMenu { menu(post) }
                         .accessibilityIdentifier("web.saved.\(index)")
@@ -195,6 +202,9 @@ struct ThreadView: View {
                 }
                 if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing).contextMenu { menu(post) }
+                }
+                if let saved = room.savedPages.first(where: { $0.origin == post.id }) {
+                    PageCard(page: saved) { page = PageRoute(page: saved) }
                 }
                 if !outgoing, post.status == .done, !post.text.isEmpty {
                     ReplyCards(post: post, preview: { link = SiteReference($0) }, save: { export = $0 })
@@ -291,6 +301,15 @@ struct ThreadView: View {
                 UIPasteboard.general.string = post.text
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
+            }
+            if !post.privateCommand, post.status == .done {
+                let saved = room.savedPages.first(where: { $0.origin == post.id })
+                Button {
+                    page = PageRoute(page: saved, origin: post)
+                } label: {
+                    Label(saved == nil ? "Save as page" : "Open page", systemImage: "doc.richtext")
+                }
+                .accessibilityIdentifier("message.savePage")
             }
             ShareLink(item: post.text) { Label("Share", systemImage: "square.and.arrow.up") }
             Button {
