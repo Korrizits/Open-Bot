@@ -6,7 +6,7 @@ The optional `desktop:build:vendor` command contacts `downloads.cursor.com` to f
 
 Chats, drafts, bot instructions, routine prompts and attachments live in the current user's Open Bot Desktop profile as ordinary local files. API keys are encrypted with Electron safeStorage using macOS Keychain protection. The workspace does not import another app's accounts, conversations or cookies.
 
-Apple Intelligence handles text locally. When you choose a provider, it receives your instructions, recent conversation context and submitted files. Group members use their own providers in turn. Recurring prompts can run while the window is hidden. Switching providers can share prior chat history with the new provider. A loopback server may forward requests elsewhere.
+Apple Intelligence handles text locally. When you choose a provider, it receives your instructions, recent conversation context and submitted files. For PDFs, the original stays on this Mac. The provider receives the file name and text extracted locally, which may include hidden text. Group members use their own providers in turn. Recurring prompts can run while the window is hidden. Switching providers can share prior chat history with the new provider. A loopback server may forward requests elsewhere.
 
 Voice input uses on-device recognition when available. You can edit text before sending. The private browser uses a temporary session and a local proxy. Websites see normal browser traffic. The selected model receives a page excerpt only after you review and send it. [Read the complete Mac guide](desktop/README.md#your-data).
 
