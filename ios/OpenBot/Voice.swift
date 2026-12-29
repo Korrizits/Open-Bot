@@ -6,6 +6,7 @@ import SwiftUI
 struct VoiceRequest: Identifiable {
     let id: UUID
     let conversation: Bool
+    var thread: UUID?
 }
 
 // The audio tap runs off the main actor. This bridge bounds access to the
@@ -111,7 +112,8 @@ private final class AudioFeed: @unchecked Sendable {
     @ObservationIgnored private var ownsGeneration = false
 
     var canSendNow: Bool {
-        guard let request, let app, let room = app.room(request.id), room.modelID == nil, !room.isGroup,
+        guard let request, let app, let room = app.conversation(request.id, at: request.thread),
+            room.modelID == nil, !room.isGroup,
             !room.draft.ready, room.draft.quote == nil, !app.running(request.id)
         else { return false }
         return !words.trimmed.isEmpty && (phase == .ready || phase == .listening)
@@ -122,7 +124,7 @@ private final class AudioFeed: @unchecked Sendable {
         phase = .requesting
         self.request = request
         self.app = app
-        guard let room = app.room(request.id) else {
+        guard let room = app.conversation(request.id, at: request.thread) else {
             closed = true
             return
         }
@@ -287,10 +289,10 @@ private final class AudioFeed: @unchecked Sendable {
         let current = UUID()
         token = current
         let transcript = words.trimmed
-        app.editDraft(id) { $0.text = transcript }
+        app.editDraft(id, thread: request.thread) { $0.text = transcript }
         do {
             // Voice cannot approve a network request or send an existing draft.
-            let turn = try app.prepare(id)
+            let turn = try app.prepare(id, thread: request.thread)
             guard turn.remote.isEmpty else { throw BotError("Review this message in chat.") }
             try app.send(turn)
         } catch {
@@ -310,7 +312,9 @@ private final class AudioFeed: @unchecked Sendable {
             await generation?.value
             guard let self, !self.closed, self.token == current else { return }
             self.ownsGeneration = false
-            guard let post = app.room(id)?.posts.last, post.status == .done, post.role != .user else {
+            guard let post = app.conversation(id, at: request.thread)?.posts.last, post.status == .done,
+                post.role != .user
+            else {
                 self.pause("The reply stopped. Check the conversation for details.")
                 return
             }
@@ -324,7 +328,9 @@ private final class AudioFeed: @unchecked Sendable {
     func insert() {
         guard let request else { return }
         let transcript = words.trimmed
-        app?.editDraft(request.id) { $0.text += ($0.text.isEmpty ? "" : " ") + transcript }
+        app?.editDraft(request.id, thread: request.thread) {
+            $0.text += ($0.text.isEmpty ? "" : " ") + transcript
+        }
         end()
     }
 
@@ -378,7 +384,7 @@ struct VoicePanel: View {
         VStack(spacing: 21) {
             Text(request.conversation ? "Voice chat" : "Dictation").font(.headline)
             Spacer()
-            if let room = app.room(request.id) {
+            if let room = app.conversation(request.id, at: request.thread) {
                 Portrait(room: room, size: 114)
                     .symbolEffect(.pulse, isActive: !reduced && audio.phase == .listening)
                 Text(room.name).font(.title2.weight(.semibold))

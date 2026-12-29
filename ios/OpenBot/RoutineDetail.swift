@@ -20,11 +20,12 @@ struct RoutineRoute: Identifiable {
 
 struct RoutineSheet: View {
     let route: RoutineRoute
+    var thread: UUID?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            RoutineDetail(route: route)
+            RoutineDetail(route: route, thread: thread)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
@@ -34,6 +35,7 @@ struct RoutineSheet: View {
 
 struct RoutineDetail: View {
     let route: RoutineRoute
+    var thread: UUID?
     @Environment(Workshop.self) private var app
     @State private var editing: Routine?
     @State private var pending: RoutineTurn?
@@ -78,7 +80,7 @@ struct RoutineDetail: View {
         }
         .navigationTitle(item?.name ?? runs.first?.receipt.name ?? "Routine")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing) { RoutineEditor(room: route.room, routine: $0) }
+        .sheet(item: $editing) { RoutineEditor(room: route.room, routine: $0, thread: thread) }
         .confirmationDialog(
             "Run with online models?", isPresented: .hasValue($pending),
             titleVisibility: .visible, presenting: pending

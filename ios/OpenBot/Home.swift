@@ -3,6 +3,7 @@ import SwiftUI
 struct ChatRoute: Hashable {
     var id: UUID
     var message: UUID?
+    var thread: UUID?
 }
 
 private struct Editor: Identifiable {
@@ -43,7 +44,9 @@ struct WorkspaceHome: View {
                 }
             }
             .navigationDestination(for: ChatRoute.self) { route in
-                ChatScreen(route: route, voice: $voice, navigate: open)
+                ChatScreen(route: route, voice: $voice, navigate: open) { root in
+                    path.append(ChatRoute(id: route.id, thread: root))
+                }
             }
         }
         .sheet(item: $launcher.incoming) { document in
@@ -190,7 +193,11 @@ struct WorkspaceHome: View {
             path = []
             return
         }
-        path = [ChatRoute(id: id, message: message)]
+        if let root = app.room(id)?.post(message)?.threadID {
+            path = [ChatRoute(id: id, message: root), ChatRoute(id: id, message: message, thread: root)]
+        } else {
+            path = [ChatRoute(id: id, message: message)]
+        }
     }
 
     private func newRoom(_ group: Bool) {

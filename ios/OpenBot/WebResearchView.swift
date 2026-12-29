@@ -4,6 +4,7 @@ import WebKit
 struct WebResearchView: View {
     let roomID: UUID
     let intent: WebIntent
+    var thread: UUID?
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @AppStorage("webSearchEngine") private var engine = SearchEngine.duckDuckGo
@@ -24,19 +25,19 @@ struct WebResearchView: View {
 
     private var target: URL? { try? WebDestination.destination(input, engine: engine) }
     private var reader: Room? {
-        guard let identity = intent.researcher else { return app.room(roomID) }
+        guard let identity = intent.researcher else { return app.conversation(roomID, at: thread) }
         guard let bot = app.room(identity.id), BotIdentity(bot) == identity, !bot.isGroup, !bot.hidden else {
             return nil
         }
         return bot
     }
     private var needsDraft: Bool {
-        original.map(intent.requiresDraft) != false || app.room(roomID)?.isGroup != false
-            || app.room(roomID)?.modelID != nil || reader?.modelID != nil
+        original.map(intent.requiresDraft) != false || app.conversation(roomID, at: thread)?.isGroup != false
+            || app.conversation(roomID, at: thread)?.modelID != nil || reader?.modelID != nil
             || browser.profile != nil
     }
     private var mayRead: Bool {
-        guard let room = app.room(roomID), let reader else { return false }
+        guard let room = app.conversation(roomID, at: thread), let reader else { return false }
         return !app.running(roomID) && !app.running(reader.id) && !room.draft.hasWebSources && !busy
     }
 
@@ -107,8 +108,9 @@ struct WebResearchView: View {
                 if original == nil {
                     input = intent.address
                     limit = intent.pageLimit
-                    original = app.room(roomID)?.draft
-                    if intent.researcher == nil && app.room(roomID)?.saveWebsiteData == true {
+                    original = app.conversation(roomID, at: thread)?.draft
+                    if intent.researcher == nil && app.conversation(roomID, at: thread)?.saveWebsiteData == true
+                    {
                         browser = ResearchBrowser(profile: roomID)
                     }
                     typing = input.isEmpty
@@ -241,7 +243,7 @@ struct WebResearchView: View {
                 .buttonStyle(.bordered).controlSize(.large)
                 if let researcher = intent.researcher {
                     Label(
-                        "\(researcher.name) will send the answer back to \(app.room(roomID)?.name ?? "this chat"). Both chats will keep the excerpts. This task uses a private browser.",
+                        "\(researcher.name) will send the answer back to \(app.conversation(roomID, at: thread)?.name ?? "this chat"). Both chats will keep the excerpts. This task uses a private browser.",
                         systemImage: "bubble.left.and.bubble.right"
                     )
                     .font(.footnote).foregroundStyle(.secondary)
@@ -268,7 +270,9 @@ struct WebResearchView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 }
                 if intent.researcher == nil,
-                    let sources = app.room(roomID)?.posts.reversed().compactMap(\.webSources).flatMap({ $0 }),
+                    let sources = app.conversation(roomID, at: thread)?.posts.reversed().compactMap(
+                        \.webSources
+                    ).flatMap({ $0 }),
                     !sources.isEmpty
                 {
                     Divider()
@@ -321,7 +325,9 @@ struct WebResearchView: View {
                 .labelStyle(.iconOnly).frame(width: 40, height: 44)
             }
             Spacer()
-            if navigator.trail == nil, let bot = reader, app.room(roomID)?.draft.hasWebSources == false {
+            if navigator.trail == nil, let bot = reader,
+                app.conversation(roomID, at: thread)?.draft.hasWebSources == false
+            {
                 Button {
                     beginTask(at: nil)
                 } label: {
@@ -374,7 +380,7 @@ struct WebResearchView: View {
         }
         navigator.start(
             browser: browser, app: app, room: bot, initial: url, question: goal, limit: limit,
-            search: intent.siteSearch
+            search: intent.siteSearch, thread: intent.researcher == nil ? thread : nil
         ) {
             trail in
             finishTask(trail, answer: url != nil && browser.profile == nil)
@@ -382,7 +388,9 @@ struct WebResearchView: View {
     }
 
     private func finishTask(_ trail: BrowserTrail, answer: Bool) {
-        guard let original, let bot = app.room(roomID), bot.draft == original, !app.running(roomID) else {
+        guard let original, let bot = app.conversation(roomID, at: thread), bot.draft == original,
+            !app.running(roomID)
+        else {
             problem = "The chat changed. Check your draft before attaching these pages."
             return
         }
@@ -392,7 +400,7 @@ struct WebResearchView: View {
                 next.text = intent.addressQuestion(trail.question)
             }
             let turn = try preparedTask(next, in: bot)
-            try app.change { state in state.edit(roomID) { $0.draft = next } }
+            try app.change { state in state.edit(roomID) { $0[draftFor: thread] = next } }
             if answer && !needsDraft && turn.remote.isEmpty {
                 try app.send(turn)
                 ActivityHub.shared.followReply(app, room: roomID)
@@ -402,7 +410,7 @@ struct WebResearchView: View {
     }
 
     private func preparedTask(_ draft: Draft, in bot: Room) throws -> Turn {
-        let turn = try Turn(bot, in: app.state, draft: draft, interactive: true)
+        let turn = try Turn(bot, in: app.state, draft: draft, interactive: true, thread: thread)
         guard turn.team?.opening?.recipient == intent.researcher?.id else {
             throw BotError("The intended researcher changed. Return to chat and check the recipient.")
         }
@@ -427,7 +435,7 @@ struct WebResearchView: View {
     }
 
     private func attach(_ source: WebSource) throws {
-        guard let original, app.room(roomID)?.draft == original else {
+        guard let original, app.conversation(roomID, at: thread)?.draft == original else {
             throw BotError("Your draft changed. Open the page again to combine it with the new text.")
         }
         var draft = original
@@ -438,10 +446,10 @@ struct WebResearchView: View {
             draft.text = intent.addressQuestion(
                 intent.question.trimmed.isEmpty ? "Summarize the attached sources." : intent.question)
         }
-        if intent.researcher != nil, let bot = app.room(roomID) {
+        if intent.researcher != nil, let bot = app.conversation(roomID, at: thread) {
             _ = try preparedTask(draft, in: bot)
         }
-        try app.change { state in state.edit(roomID) { $0.draft = draft } }
+        try app.change { state in state.edit(roomID) { $0[draftFor: thread] = draft } }
         attached = true
         captured = nil
     }
@@ -536,6 +544,7 @@ struct SourceCard: View {
 struct SavedSource: View {
     let item: WebSource
     let roomID: UUID
+    var thread: UUID?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var open
     @State private var confirm = false
@@ -585,7 +594,7 @@ struct SavedSource: View {
                 .background(.bar)
                 .disabled(!WebDestination.allows(item.url))
             }
-            .sheet(item: $browse) { WebResearchView(roomID: roomID, intent: $0) }
+            .sheet(item: $browse) { WebResearchView(roomID: roomID, intent: $0, thread: thread) }
         }
     }
 }

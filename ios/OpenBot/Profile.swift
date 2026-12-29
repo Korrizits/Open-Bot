@@ -10,11 +10,16 @@ struct Profile: View {
     @State private var deleting = false
     @State private var duplicate: Room?
     let creating: Bool
+    let thread: UUID?
     let navigate: (UUID?) -> Void
 
-    init(_ profile: Room, creating: Bool = false, navigate: @escaping (UUID?) -> Void = { _ in }) {
+    init(
+        _ profile: Room, creating: Bool = false, thread: UUID? = nil,
+        navigate: @escaping (UUID?) -> Void = { _ in }
+    ) {
         _profile = State(initialValue: profile)
         self.creating = creating
+        self.thread = thread
         self.navigate = navigate
     }
 
@@ -67,7 +72,7 @@ struct Profile: View {
                 if !creating, let current = app.room(profile.id) {
                     Section {
                         NavigationLink {
-                            BotLibrary(id: current.id)
+                            BotLibrary(id: current.id, thread: thread)
                         } label: {
                             Label("Library", systemImage: "books.vertical")
                         }
@@ -84,7 +89,7 @@ struct Profile: View {
                             }
                         }
                         NavigationLink {
-                            Routines(id: current.id)
+                            Routines(id: current.id, thread: thread)
                         } label: {
                             Label(
                                 "Routines", systemImage: "clock.arrow.trianglehead.2.counterclockwise.rotate.90"

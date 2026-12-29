@@ -16,7 +16,7 @@ import WebKit
 
     func start(
         browser: ResearchBrowser, app: Workshop, room: Room, initial: URL?, question: String, limit: Int,
-        search: WebsiteSearch? = nil,
+        search: WebsiteSearch? = nil, thread: UUID? = nil,
         complete: @escaping @MainActor (BrowserTrail) -> Void
     ) {
         guard !running, !app.running(room.id) else {
@@ -49,18 +49,18 @@ import WebKit
                 var resuming = initial == nil
                 if let search, let initial, initial == search.site {
                     try await browser.waitUntilReadable()
-                    try self.validate(token, app: app, room: room)
+                    try self.validate(token, app: app, room: room, thread: thread)
                     let results = try await browser.findSearch(search)
-                    try self.validate(token, app: app, room: room)
+                    try self.validate(token, app: app, room: room, thread: thread)
                     self.status = "Searching " + (initial.host ?? "site")
                     browser.visit(results)
                 }
                 while var progress = self.trail, !progress.full {
                     try await browser.waitUntilReadable()
-                    try self.validate(token, app: app, room: room)
+                    try self.validate(token, app: app, room: room, thread: thread)
                     self.status = "Reading " + (browser.address?.host ?? "page")
                     let page = try await browser.capture(forTask: true)
-                    try self.validate(token, app: app, room: room)
+                    try self.validate(token, app: app, room: room, thread: thread)
                     let observation = try progress.add(
                         page: page.url, title: page.title,
                         text: page.content, anchors: page.links, resuming: resuming)
@@ -71,7 +71,7 @@ import WebKit
                     self.status = "Checking links on this iPhone"
                     let prompt = try observation.navigationPrompt(goal: question, localModel: localModel)
                     let choice = try await app.engine.complete(prompt, with: nil) { _ in }
-                    try self.validate(token, app: app, room: room)
+                    try self.validate(token, app: app, room: room, thread: thread)
                     guard !browser.loading, browser.page.url == page.url else {
                         throw BotError(
                             "The site changed while the bot was reading. Take over and check the page.")
@@ -80,7 +80,7 @@ import WebKit
                     self.status = "Following “" + String(link.name.prefix(60)) + "”"
                     browser.visit(link.url)
                 }
-                try self.validate(token, app: app, room: room)
+                try self.validate(token, app: app, room: room, thread: thread)
                 if let trail = self.trail, !trail.sources.isEmpty {
                     self.status = self.step == 1 ? "Read one page" : "Read \(self.step) pages"
                     complete(trail)
@@ -94,10 +94,10 @@ import WebKit
         }
     }
 
-    private func validate(_ token: UUID, app: Workshop, room: Room) throws {
+    private func validate(_ token: UUID, app: Workshop, room: Room, thread: UUID?) throws {
         try Task.checkCancellation()
         guard runID == token else { throw CancellationError() }
-        guard let latest = app.room(room.id), latest.selection == room.selection,
+        guard let latest = app.conversation(room.id, at: thread), latest.selection == room.selection,
             latest.draft == room.draft, latest.members == room.members, !app.running(room.id)
         else { throw BotError("The chat changed. Review these sources before using them.") }
     }

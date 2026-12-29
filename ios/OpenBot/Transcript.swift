@@ -3,6 +3,9 @@ import SwiftUI
 struct ThreadView: View {
     let room: Room
     let startAt: UUID?
+    let thread: UUID?
+    let summaries: [UUID: ThreadSummary]
+    let openThread: (UUID) -> Void
     let show: (Document) -> Void
     let consult: (DelegationStart) -> Void
     let navigate: (UUID?, UUID?) -> Void
@@ -49,6 +52,14 @@ struct ThreadView: View {
                                 Text(stamp(post.date)).font(.caption).foregroundStyle(.secondary)
                             }
                             row(post)
+                            if post.id == thread {
+                                HStack {
+                                    Text("Replies").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                    Rectangle().fill(.quaternary).frame(height: 1)
+                                }
+                                .padding(.horizontal, 5)
+                                .accessibilityIdentifier("thread.divider")
+                            }
                         }
                         .id(post.id)
                     }
@@ -118,7 +129,7 @@ struct ThreadView: View {
                 && room.posts.last?.status == .done
         }
         .sheet(item: $page) { PageViewer(chat: room.id, route: $0) }
-        .sheet(item: $scheduled) { RoutineSheet(route: $0) }
+        .sheet(item: $scheduled) { RoutineSheet(route: $0, thread: thread) }
         .sheet(item: $selection) { message in
             TextSelectionSheet(value: message.text, insert: insert)
         }
@@ -138,7 +149,7 @@ struct ThreadView: View {
                 return .handled
             }
         )
-        .sheet(item: $source) { SavedSource(item: $0, roomID: room.id) }
+        .sheet(item: $source) { SavedSource(item: $0, roomID: room.id, thread: thread) }
         .sheet(
             item: $link,
             onDismiss: {
@@ -277,6 +288,9 @@ struct ThreadView: View {
                         .buttonStyle(.plain).padding(.horizontal, 9).padding(.vertical, 4)
                         .background(Color.primary.opacity(0.08), in: Capsule())
                 }
+                if let summary = summaries[post.id] {
+                    ThreadLink(summary: summary) { openThread(post.id) }
+                }
                 if player.speaking == post.id {
                     Button {
                         player.stop()
@@ -330,6 +344,14 @@ struct ThreadView: View {
                 reply(post)
             } label: {
                 Label("Reply", systemImage: "arrowshape.turn.up.left")
+            }
+            if thread == nil && post.canStartThread {
+                Button {
+                    openThread(post.id)
+                } label: {
+                    Label("Reply in Thread", systemImage: "bubble.left.and.bubble.right")
+                }
+                .accessibilityIdentifier("message.thread")
             }
             if !room.isGroup, !room.hidden, post.canAskAnotherBot {
                 Button {
