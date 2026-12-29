@@ -10,6 +10,7 @@ struct MailCard: View {
     @State private var problem: String?
     @State private var preview: MailPreview?
     @Environment(Workshop.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicType
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -41,14 +42,27 @@ struct MailCard: View {
                     .caption
                 ).foregroundStyle(.secondary)
             } else {
-                HStack(spacing: 12) {
-                    Button("Edit") { editing = true }.accessibilityIdentifier("mail.edit")
+                let layout =
+                    dynamicType.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 0))
+                layout {
+                    Button {
+                        editing = true
+                    } label: {
+                        Text("Edit").frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                    }.accessibilityIdentifier("mail.edit")
                     ShareLink(item: draft.shareText) {
                         Label("Share draft", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                     }
-                    Button("Discard draft", systemImage: "trash", role: .destructive) { discarding = true }
-                        .labelStyle(.iconOnly).accessibilityIdentifier("mail.discard")
-                    Spacer(minLength: 2)
+                    Button(role: .destructive) {
+                        discarding = true
+                    } label: {
+                        Label("Discard draft", systemImage: "trash").labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                    }.accessibilityIdentifier("mail.discard")
+                    if !dynamicType.isAccessibilitySize { Spacer(minLength: 2) }
                     Button {
                         do {
                             guard MFMailComposeViewController.canSendMail() else {
@@ -73,7 +87,7 @@ struct MailCard: View {
                 do { try app.discardMail(for: post, replacing: draft, in: room) } catch {
                     problem = error.localizedDescription
                 }
-            }.accessibilityIdentifier("mail.discard.confirm")
+            }
         } message: {
             Text("The original bot reply will stay in chat. Your edits will be removed.")
         }

@@ -1228,7 +1228,7 @@ final class OpenBotUITests: XCTestCase {
         open(app.buttons["mail.discard"], expecting: keep)
         dismissSheet(keep, returningTo: app.buttons["mail.review"])
         waitFor(app.staticTexts["Saved on iPhone"])
-        let confirm = app.alerts.buttons["Discard draft"]
+        let confirm = app.alerts.buttons["Discard draft"].firstMatch
         open(app.buttons["mail.discard"], expecting: confirm)
         capture("Confirm draft removal")
         dismissSheet(confirm, returningTo: element("message.bot", in: app))
