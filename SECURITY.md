@@ -10,13 +10,15 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 
 ## Security boundaries
 
-### Desktop and iPhone · 0.3.0
+### Desktop 0.3.0 and iPhone 0.4.0
 
 The public desktop shells include an isolated first-run window. Download size and digest, archive digest, renderer digest and version are pinned per platform in [compatibility.cjs](desktop/compatibility.cjs). Mac imports require the reviewed application signature. Windows imports read a specific, verified installer payload or a matching archive. Setup does not execute the installer. The cache is checked on launch. Keep the local cache, private builds, user data, device profiles and signing material out of public packages.
 
 The desktop renderer, model settings, voice and browser controls run in separate sandboxed contexts. Browser pages have no app preload or model IPC. The public web proxy restricts destinations. Model calls originate in the main process and reject redirects. A saved key is bound to the provider endpoint and format. External content can contain misleading instructions. Review the excerpt and destination before sending it. Desktop routines can contact providers without a fresh confirmation while Open Bot is running.
 
-The phone ships with no configured destination. On-device tools, Apple Intelligence and Qwen require no API key. The phone loads only the model packaged in the app. The build verifies SHA-256 digests for the weights and native runtime. Optional model connections use HTTPS or loopback and reject redirects. Keychain records are device-only. A user-selected proxy can relay requests to other providers. The [phone guide](ios/README.md) covers file protection, system permissions and signing.
+The iPhone app starts with no external model selected. The build verifies SHA-256 digests for Qwen and llama.cpp. The CLIProxyAPI bridge is linked into the app and prepares provider requests on the phone. OpenAI and OpenRouter authorization use short-lived loopback callbacks and PKCE. The app keeps credentials in device-only Keychain records. Model connections use HTTPS or loopback and reject redirects. A chosen proxy can relay requests off the device.
+
+WebKit sessions are ephemeral by default. Opting into storage enables a per-chat store. Website text and model output are untrusted. Navigation uses observed links and website search controls with limits on page count and destinations. Take over for sign-in and check excerpts from signed-in sessions before sharing. Removing cookies does not remove messages. Bot handoffs use a fixed roster and bounded recursion. Review the destination list for online turns. See the [phone guide](ios/README.md) for permissions, data removal and signing.
 
 Unsigned Windows and iPhone packages and ad hoc Mac builds lack verified publisher identity. Verify the source, compare release digests and follow platform signing requirements. A checksum alone cannot establish who built a package.
 

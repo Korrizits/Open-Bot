@@ -1,14 +1,18 @@
 # Privacy
 
-## iPhone · 0.3.0
+## iPhone · 0.4.0
 
-**Use on device** starts without an account or server. Apple Intelligence and the included Qwen model process generative requests on the phone. No model download is needed to use Qwen. Explicit local tools and memory commands run without a model. The app has no analytics endpoint. Chat data and file copies use iOS file protection, with app backup exclusion. API keys use non-synchronizing, device-only Keychain items.
+**Use on device** starts without an account or server. Apple Intelligence and the included Qwen model run on the phone. Local tools and memory commands work without a model. Chat records and file copies use iOS file protection and backup exclusion. API keys and sign-in tokens use non-synchronizing, device-only Keychain items. Open Bot has no analytics endpoint.
 
-When another app opens a file in Open Bot, you choose a conversation before the file is read into a draft. This makes a local copy and does not send a message. Opening a cloud file can cause its provider to download it.
+**Bots and routines.** Bots can exchange questions and answers inside the workspace. The two conversations keep their own copies. Named research assignments include the collected source excerpts. A helper uses its configured model. Check any online destinations at send time. In Settings, **Include other online models** can expand the set of eligible helpers. A local routine can run in the foreground, including one catch-up when you return.
 
-Connecting an optional endpoint is a separate decision from selecting it for a bot. Choosing **Browse models → Fetch models** makes a direct request with the entered key, if any. That request includes no chat or file contents. When you approve a message, the provider or proxy can receive instructions, saved memories, recent context and submitted excerpts. It may charge, retain data or relay a request. The loopback address on iPhone refers to the phone itself. Review the destination before sending.
+**Web browser.** WebKit sends network requests to sites you open and links followed by a bot. Searches send terms to the engine or website you choose. The phone chooses links locally. Private sessions discard their website data when closed. **Keep website data for this chat** enables a separate persistent WebKit store for that conversation. Anyone with access to the unlocked app may be able to use a signed-in site. Clear individual sites or the whole store in Browser settings. Clearing site data leaves chat excerpts intact. Saved citation URLs omit queries and fragments. Titles and excerpts can still contain personal information.
 
-Local dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time can appear on the Lock Screen and Dynamic Island. When using voice, consider who can hear the reply. Shortcuts, Siri and system apps follow your Apple settings. Contacts, Calendar and Reminders require separate permission. Content you add to a draft can reach the chosen model if you send it. Calendar entries, reminders, Mail drafts and exports can sync through accounts or destinations you choose. [Read the phone guide](ios/README.md).
+**Providers.** The app translates requests locally with the embedded CLIProxyAPI library. Hosted inference goes to the service selected for the bot. Connecting a model and choosing it for a bot are separate steps. Browser authorization visits the provider and briefly listens on the phone’s loopback interface for its callback. Fetching model IDs sends the credential, if present, without sending chat or file contents. On an approved send, a provider or proxy can receive instructions, memories, recent conversation and submitted excerpts. It can charge, retain data or forward the request. Account disconnection and API key revocation may require provider settings.
+
+**Files and system apps.** Opening a file prompts for a conversation and makes a local draft copy. A cloud file provider may download the original. Calendar, Reminders, Contacts, location and alarms depend on system permissions. Data added to a message can reach its chosen model. Calendar changes, reminders, Mail drafts and exports can sync through your accounts. Sending email requires a separate action in Mail.
+
+**Voice and Live Activities.** Dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time may appear on the Lock Screen and Dynamic Island. Others can hear spoken replies. Shortcuts, Siri and system apps follow your Apple settings. [Read the phone guide](ios/README.md).
 
 ## Mac and Windows desktop · 0.3.0
 
