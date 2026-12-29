@@ -23,11 +23,14 @@ final class Workshop {
     @ObservationIgnored let engine: any Inference
     @ObservationIgnored private let secrets = SecretStore()
     let disk: WorkspaceDisk
+    let thumbnails: SourceThumbnails
 
     init(disk: WorkspaceDisk = .local, engine: any Inference = ModelDriver()) throws {
         self.engine = engine
         self.disk = disk
-        state = try disk.load()
+        let stored = try disk.load()
+        state = stored
+        thumbnails = SourceThumbnails(disk: disk, state: stored)
     }
 
     func running(_ id: UUID) -> Bool { active[id] != nil }
@@ -45,11 +48,15 @@ final class Workshop {
         try disk.save(next)
         delayedSave?.cancel()
         state = next
+        thumbnails.trim(to: next)
     }
 
     func flush() {
         delayedSave?.cancel()
-        do { try disk.save(state) } catch { report(error) }
+        do {
+            try disk.save(state)
+            thumbnails.trim(to: state)
+        } catch { report(error) }
     }
 
     private func deferSave() {
@@ -386,6 +393,7 @@ final class Workshop {
             let answer = Post(
                 role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming,
                 answersPhoneData: turn.draft.phoneData == nil ? nil : true,
+                sourceQuestion: turn.draft.hasWebSources && !current.isGroup ? user : nil,
                 routine: current.post(user)?.routine,
                 mail: current.isGroup ? nil : MailDraft.request(turn.draft),
                 threadID: turn.threadID, voiceMemo: VoiceMemo.requested(by: turn.draft) ? true : nil

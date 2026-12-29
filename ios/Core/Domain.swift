@@ -124,6 +124,9 @@ struct Post: Identifiable, Codable, Equatable {
     var webSources: [WebSource]?
     var phoneData: String?
     var answersPhoneData: Bool?
+    // Pair visual citations with their answer while preserving the original
+    // question and excerpts as the single source of truth.
+    var sourceQuestion: UUID?
     var routine: RoutineReceipt?
     var meeting: MeetingOptions?
     var mail: MailDraft?
@@ -224,6 +227,7 @@ struct Workspace: Equatable, Codable {
     var includeRemoteBots: Bool?
     var botRegion: BotRegion?
     var sharedBrowser: SharedBrowser?
+    var saveSourceThumbnails: Bool?
 
     init() {
         let first = Room(name: "Open Bot", avatar: Avatar(tone: .blue, shape: .drop))
