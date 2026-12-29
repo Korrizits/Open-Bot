@@ -3,19 +3,33 @@
 set -eu
 usage() {
     cat <<'HELP'
-Usage: ios/Scripts/test-simulator.sh [--live-web] [--system-tools] [--prepared]
+Usage: ios/Scripts/test-simulator.sh [--live-web] [--system-tools] [--prepared] [--only=Suite/testName ...]
   --live-web      Test on public sites and a public model catalog, without keys.
   --system-tools  Exercise sharing, Calendar, Reminders and AlarmKit on the temporary phone.
   --prepared      Reuse dependencies from prepare-model.sh --simulator and prepare-proxy.sh.
+  --only=...      Select a test class or a test within it. Repeat for several.
+                  Example: --only=OpenBotUITests/testPrivateConversation
 HELP
 }
 export TEST_RUNNER_OPENBOT_LIVE_WEB=0 TEST_RUNNER_OPENBOT_ALARM=0 TEST_RUNNER_OPENBOT_CALENDAR=0 TEST_RUNNER_OPENBOT_SYSTEM_SHARE=0
 prepared=0
+filters=""
 for option in "$@"; do
     case "$option" in
         --live-web) export TEST_RUNNER_OPENBOT_LIVE_WEB=1 ;;
         --system-tools) export TEST_RUNNER_OPENBOT_ALARM=1 TEST_RUNNER_OPENBOT_CALENDAR=1 TEST_RUNNER_OPENBOT_SYSTEM_SHARE=1 ;;
         --prepared) prepared=1 ;;
+        --only=*)
+            name=${option#--only=}
+            case "$name" in
+                ""|*[!A-Za-z0-9_/]*|/*|*/|*/*/*) usage >&2; exit 2 ;;
+            esac
+            case "$name" in
+                OpenBotUITests|DelegationUITests|ShareSystemUITests) ;;
+                OpenBotUITests/test*|DelegationUITests/test*|ShareSystemUITests/test*) ;;
+                *) usage >&2; exit 2 ;;
+            esac
+            filters="$filters -only-testing:OpenBotUITests/$name" ;;
         --help|-h) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
@@ -42,7 +56,12 @@ build() {
     xcodebuild -project ios/OpenBot.xcodeproj -scheme OpenBot -configuration Debug \
         -jobs 2 -derivedDataPath "$derived" "$@"
 }
-build -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build-for-testing
+build -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+    COMPILER_INDEX_STORE_ENABLE=NO build-for-testing
+# Reuse this exact build. Avoid keeping another project build service and
+# indexing the simulator SDK while WebKit and the local model are running.
+testplan="$derived/Build/Products/OpenBot_iphonesimulator$(xcrun --sdk iphonesimulator --show-sdk-version)-arm64.xctestrun"
+[ -f "$testplan" ] || { echo 'Xcode did not produce the expected simulator test plan.' >&2; exit 1; }
 app="$derived/Build/Products/Debug-iphonesimulator/OpenBot.app"
 identifier="$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")"
 [ -n "$identifier" ]
@@ -69,5 +88,10 @@ if [ "$TEST_RUNNER_OPENBOT_CALENDAR" = 1 ]; then
         xcrun simctl privacy "$device" grant "$service" "$identifier"
     done
 fi
-build -destination "platform=iOS Simulator,id=$device" -resultBundlePath "$run/OpenBot.xcresult" \
-    -parallel-testing-enabled NO -testLanguage en -testRegion US test-without-building
+# Filters contain only the validated identifiers above.
+set -f
+# shellcheck disable=SC2086
+set -- $filters
+xcodebuild -xctestrun "$testplan" -jobs 1 -destination "platform=iOS Simulator,id=$device" \
+    -resultBundlePath "$run/OpenBot.xcresult" -parallel-testing-enabled NO \
+    -testLanguage en -testRegion US "$@" test-without-building
