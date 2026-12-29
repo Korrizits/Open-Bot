@@ -21,9 +21,24 @@ func finish(_ state: String, _ message: String = "") -> Never {
 }
 
 final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
-    func read(_ text: String, using synthesizer: AVSpeechSynthesizer) {
+    struct Request: Decodable {
+        let text: String
+        let voice: String?
+    }
+
+    static var choices: [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices().filter {
+            !$0.voiceTraits.contains(.isPersonalVoice) && $0.identifier.hasPrefix("com.apple.")
+        }
+    }
+
+    func read(_ request: Request, using synthesizer: AVSpeechSynthesizer) {
         synthesizer.delegate = self
-        synthesizer.speak(AVSpeechUtterance(string: text))
+        let utterance = AVSpeechUtterance(string: request.text)
+        if let key = request.voice, !key.isEmpty {
+            utterance.voice = Speaker.choices.first { $0.identifier == key }
+        }
+        synthesizer.speak(utterance)
         send("speaking")
     }
 
@@ -124,12 +139,20 @@ struct Voice {
             finish("available", ready ? "on-device" : "text-only")
         case "--listen":
             dictation.requestAccess()
+        case "--voices":
+            let values = Speaker.choices.map {
+                ["id": $0.identifier, "name": $0.name, "language": $0.language]
+            }
+            if let data = try? JSONEncoder().encode(values) {
+                FileHandle.standardOutput.write(data)
+            }
+            return
         case "--speak":
             let data = FileHandle.standardInput.readDataToEndOfFile()
-            guard let text = String(data: data, encoding: .utf8), !text.isEmpty else { finish("finished") }
+            guard let request = try? JSONDecoder().decode(Speaker.Request.self, from: data), !request.text.isEmpty else { finish("finished") }
             let synth = AVSpeechSynthesizer()
             speech = synth
-            speaker.read(text, using: synth)
+            speaker.read(request, using: synth)
         default:
             finish("error", "Unknown speech action.")
         }

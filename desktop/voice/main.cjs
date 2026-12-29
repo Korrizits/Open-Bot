@@ -1,7 +1,8 @@
 "use strict";
 const { BrowserWindow, ipcMain, nativeTheme } = require("electron");
 const { randomUUID } = require("node:crypto");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
+const runHelper = require("node:util").promisify(execFile);
 const { createInterface } = require("node:readline");
 const path = require("node:path");
 const { protect, isolate, from } = require("../shell.cjs");
@@ -53,7 +54,11 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
     proc.once("error", fail);
     proc.once("close", fail);
     proc.stdin.on("error", () => {});
-    proc.stdin.end(text.slice(0, 6000));
+    proc.stdin.end(
+      mode === "--speak"
+        ? JSON.stringify({ text: text.slice(0, 6000), voice: s.voice })
+        : "",
+    );
     createInterface({ input: proc.stdout }).on("line", (line) => {
       if (s.child !== proc) return;
       try {
@@ -97,7 +102,12 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
     });
     protect(panel);
     isolate(panel.webContents.session, __dirname);
-    const s = { ...saved, panel, mode };
+    const s = {
+      ...saved,
+      panel,
+      mode,
+      voice: store.bot(saved.id).speaker || "",
+    };
     session = s;
     panel.on("closed", () => {
       stopAudio(s);
@@ -125,6 +135,22 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
     try {
       if (action === "load")
         return { name: s.name, model: s.model, mode: s.mode };
+      if (action === "voices" && s.mode === "chat") {
+        const { stdout } = await runHelper(
+          path.join(assets, "Voice"),
+          ["--voices"],
+          { timeout: 15000, env: {} },
+        );
+        s.choices = JSON.parse(stdout);
+        return { voices: s.choices, selected: s.voice };
+      }
+      if (action === "select" && s.mode === "chat") {
+        if (data.id !== "" && !s.choices?.some((v) => v.id === data.id))
+          throw Error("Choose a voice on this Mac.");
+        store.update(s.id, { speaker: data.id });
+        s.voice = data.id;
+        return {};
+      }
       if (action === "stop") {
         stopAudio(s);
         if (s.job && coordinator.active.get(s.id) === s.job)

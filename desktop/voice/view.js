@@ -92,6 +92,25 @@ window.voice.request("load").then((info) => {
   $("name").textContent = info.name;
   $("model").textContent = info.model;
   $("read").hidden = mode !== "chat";
+  if (mode === "chat")
+    window.voice.request("voices").then((result) => {
+      if (!result.voices) return;
+      for (const item of result.voices.sort(
+        (a, b) =>
+          a.language.localeCompare(b.language) || a.name.localeCompare(b.name),
+      ))
+        $("voices").append(
+          new Option(item.name + " · " + item.language, item.id),
+        );
+      if (result.voices.some((v) => v.id === result.selected))
+        $("voices").value = result.selected;
+      $("voices").onchange = async () => {
+        const { error } = await window.voice.request("select", {
+          id: $("voices").value,
+        });
+        if (error) failure(error);
+      };
+    });
   $("title").textContent = mode === "chat" ? "Voice chat" : "Voice input";
   submit.textContent = mode === "chat" ? "Send" : "Add to message";
   field.focus();

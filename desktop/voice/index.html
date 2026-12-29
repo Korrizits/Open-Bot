@@ -29,9 +29,12 @@
       <div id="status" role="status">
         Audio stays on this Mac. Review the text before sending.
       </div>
-      <label id="read" hidden
-        ><input type="checkbox" checked /> Read replies aloud</label
-      >
+      <div id="read" hidden>
+        <label><input type="checkbox" checked /> Read replies aloud</label>
+        <select id="voices" aria-label="Mac voice">
+          <option value="">System voice</option>
+        </select>
+      </div>
       <footer>
         <button id="listen">Start listening</button
         ><button id="submit" disabled>Send</button>
