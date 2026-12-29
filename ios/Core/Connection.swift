@@ -24,6 +24,23 @@ struct Connection: Identifiable, Equatable, Codable {
     var model: String
     var streams = true
     var hasKey = false
+    var gateway: EmbeddedGateway?
+    var accountID: UUID?
+
+    static func embedded(_ gateway: EmbeddedGateway, model: String, name: String, account: UUID? = nil) -> Self {
+        Connection(name: name, format: .responses, base: EmbeddedGateway.provider, model: model,
+            hasKey: gateway == .openAIKey, gateway: gateway, accountID: account)
+    }
+
+    private func checkRoute() throws {
+        guard let gateway else {
+            if accountID != nil { throw BotError("Invalid model account. Reconnect your model.") }
+            return
+        }
+        guard base == EmbeddedGateway.provider, format == .responses, streams,
+            (gateway == .chatGPT) == (accountID != nil), (gateway == .openAIKey) == hasKey
+        else { throw BotError("This connection requires a direct, authenticated OpenAI request.") }
+    }
 
     static let presets: [Connection] = [
         Connection(name: "CLIProxyAPI", format: .chat, base: "http://127.0.0.1:8317/v1", model: ""),
@@ -43,6 +60,7 @@ struct Connection: Identifiable, Equatable, Codable {
     }
 
     func checked() throws -> Connection {
+        try checkRoute()
         var item = self
         item.name = try name.checked("a connection name", limit: 64)
         item.model = try model.checked("a model ID", limit: 300)
@@ -110,6 +128,8 @@ struct Connection: Identifiable, Equatable, Codable {
     // The user can ask for model IDs before selecting or saving a model.
     // This GET has no access to conversations, bot prompts, or draft text.
     func catalogRequest(key: String) throws -> URLRequest {
+        try checkRoute()
+        if gateway == .chatGPT { throw BotError("Use your ChatGPT account to choose a model.") }
         let suffix = format == .ollama ? "api/tags" : "models"
         guard let url = URL(string: try normalizedBase() + "/" + suffix) else {
             throw BotError("Check your server URL.")
@@ -129,6 +149,12 @@ struct Connection: Identifiable, Equatable, Codable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         var messages = generation.messages.map { ["role": $0.role.rawValue, "content": $0.text] }
+        if gateway != nil {
+            guard !raw.trimmed.isEmpty else { throw ChatGPTAPI.signInAgain }
+            messages.insert(["role": "system", "content": generation.instructions], at: 0)
+            request.httpBody = try EmbeddedProxy.request(model: item.model, messages: messages)
+            return request
+        }
         var payload: [String: Any] = ["model": item.model, "stream": streams]
         switch format {
         case .messages:
@@ -160,7 +186,7 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
         completionHandler(nil)
     }
 
-    private func session(timeout: TimeInterval) -> URLSession {
+    func session(timeout: TimeInterval) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.urlCache = nil
@@ -203,7 +229,10 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
         do {
             let (bytes, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse else { throw BotError("Unexpected provider reply.") }
-            guard (200...299).contains(http.statusCode) else { throw Self.failure(http.statusCode) }
+            guard (200...299).contains(http.statusCode) else {
+                if connection.gateway == .chatGPT { throw ChatGPTAPI.failure(http.statusCode) }
+                throw Self.failure(http.statusCode)
+            }
             var decoder = StreamDecoder(contentType: http.mimeType, streaming: connection.streams)
             var lastPaint = ContinuousClock.now - .seconds(1)
             for try await byte in bytes {
@@ -215,7 +244,7 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
                 if decoder.ended { break }
             }
             try Task.checkCancellation()
-            return try decoder.finish()
+            return try decoder.finish(requireCompletion: connection.gateway != nil)
         } catch let error as BotError {
             throw error
         } catch {

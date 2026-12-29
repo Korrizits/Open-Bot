@@ -144,6 +144,9 @@ final class Workshop {
             throw BotError("Choose a different connection name.")
         }
         let value = try Connection.checkedKey(key)
+        if (item.gateway == .chatGPT && !value.isEmpty) || (item.gateway == .openAIKey && value.isEmpty) {
+            throw BotError("Check the credentials for this OpenAI connection.")
+        }
         item.hasKey = !value.isEmpty
         if item.hasKey { try secrets.save(value, id: item.id) }
         do { try change { $0.models.append(item) } } catch {

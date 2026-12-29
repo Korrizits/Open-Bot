@@ -49,7 +49,14 @@ struct ModelDriver: Inference {
     func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws -> String {
         try Task.checkCancellation()
         if let model {
-            let key = model.hasKey ? try secrets.read(model.id) : ""
+            let model = try model.checked()
+            let key: String
+            if let account = model.accountID, model.gateway == .chatGPT {
+                key = try await ChatGPTAccounts.shared.access(account)
+            } else {
+                key = model.hasKey ? try secrets.read(model.id) : ""
+            }
+            try Task.checkCancellation()
             return try await DirectSession().complete(model, key: key, generation: generation, update: update)
         }
         return try await device.complete(generation, update: update)
