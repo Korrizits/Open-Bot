@@ -27,10 +27,11 @@ final class DelegationUITests: XCTestCase {
 
     @MainActor private func open(_ button: XCUIElement, showing next: XCUIElement) {
         waitFor(button)
-        button.tap()
-        if next.waitForExistence(timeout: 6) { return }
-        if button.exists && button.isEnabled && button.isHittable && !next.exists {
-            button.press(forDuration: 0.18)
+        button.press(forDuration: 0.15)
+        for _ in 0..<2 {
+            if next.waitForExistence(timeout: 6) { return }
+            guard button.exists && button.isEnabled && button.isHittable && !next.exists else { break }
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.19)
         }
         waitFor(next)
     }
@@ -50,6 +51,25 @@ final class DelegationUITests: XCTestCase {
         XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Keep this draft.")
     }
 
+    @MainActor private func reply(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", text)).firstMatch
+    }
+
+    @MainActor func testModelChoosesAnotherBotWithoutAnOwnerRelay() {
+        let app = launch()
+        _ = enter("Plan the hike.", in: app)
+        open(app.buttons["chat.send"], showing: app.buttons["bot.open.reply"])
+        waitFor(reply("We’ll take the ridge and avoid the closed bridge.", in: app))
+        XCTAssertFalse(app.buttons["bot.review"].exists)
+        XCTAssertFalse(app.buttons["bot.send"].exists)
+        capture("Automatic bot conversation")
+        openRobin(in: app)
+        waitFor(reply("Which trail is safe?", in: app))
+        waitFor(reply("The bridge is closed. Take the ridge.", in: app))
+        XCTAssertFalse(reply("Plan the hike.", in: app).exists)
+        capture("Automatic recipient")
+    }
+
     @MainActor func testPrivateMentionReviewAndJumpToRecipient() {
         let app = launch()
         let prompt = enter("@ro", in: app)
@@ -59,7 +79,8 @@ final class DelegationUITests: XCTestCase {
         suggestion.tap()
         XCTAssertEqual(prompt.value as? String, "@Robin ")
         prompt.typeText("Review my plan")
-        open(app.buttons["chat.send"], showing: app.buttons["bot.review"])
+        open(app.buttons["chat.plus"], showing: app.buttons["bot.compose"])
+        open(app.buttons["bot.compose"], showing: app.buttons["bot.review"])
         XCTAssertEqual(element("bot.request", in: app).value as? String, "Review my plan")
         let memory = app.buttons["bot.memory"]
         waitFor(memory)
@@ -76,13 +97,13 @@ final class DelegationUITests: XCTestCase {
         waitFor(reviewed)
         XCTAssertEqual(reviewed.label, "Review my plan")
         capture("Review on-device question")
-        app.buttons["bot.send"].tap()
+        open(app.buttons["bot.send"], showing: app.buttons["bot.open.reply"])
         // The fixture answers this way only with one user message, Robin's
         // local model, the matching skill and the explicitly chosen memory.
-        waitFor(app.staticTexts["Robin suggests a red shell."])
+        waitFor(reply("Robin suggests a red shell.", in: app))
         capture("Answer in Scout")
         openRobin(in: app)
-        waitFor(app.staticTexts["Robin suggests a red shell."])
+        waitFor(reply("Robin suggests a red shell.", in: app))
         capture("Linked answer in Robin")
     }
 
@@ -116,10 +137,8 @@ final class DelegationUITests: XCTestCase {
     @MainActor func testCasualAskStopsAndReopensReviewFromDestination() {
         let app = launch()
         _ = enter("Have Robin review the map", in: app)
-        open(app.buttons["chat.send"], showing: app.buttons["bot.review"])
-        open(app.buttons["bot.review"], showing: app.buttons["bot.send"])
-        app.buttons["bot.send"].tap()
-        waitFor(app.staticTexts["Looking over the map"])
+        open(app.buttons["chat.send"], showing: app.buttons["bot.open.reply"])
+        waitFor(reply("Looking over the map", in: app))
         openRobin(in: app)
         open(app.buttons["bot.stop"], showing: app.buttons["Review again"])
         capture("Stopped from the recipient")

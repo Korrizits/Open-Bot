@@ -99,13 +99,16 @@ struct ChatScreen: View {
                     "Send to another model?", isPresented: .hasValue($reviewing),
                     titleVisibility: .visible, presenting: reviewing
                 ) { turn in
-                    Button("Send once") { accept(turn, approved: true) }
+                    Button(turn.team == nil ? "Send once" : "Send this task") { accept(turn, approved: true) }
                     Button("Keep editing", role: .cancel) {}
                 } message: { turn in
                     let names = turn.remote.map { "\($0.name) · \($0.base)" }.joined(separator: "\n")
+                    let collaboration = turn.team == nil ? "" :
+                        "\n\nThis task may also share bot names, roles, questions and answers with these connections. Bots can make up to \(BotTeam.limit) exchanges without asking again. Each reply may count toward usage."
                     Text(
                         names
-                            + "\n\nThese connections receive the message, recent conversation, instructions, relevant memories, file excerpts and attached web sources. A proxy may forward them. Providers may charge for use."
+                            + "\n\nThese connections may receive the message, recent conversation, instructions, relevant memories, file excerpts and attached web sources. A proxy may forward them. Providers may charge for use."
+                            + collaboration
                     )
                 }
                 .problem($problem)
@@ -430,6 +433,7 @@ struct ChatScreen: View {
                     } label: {
                         Label("Message another bot", systemImage: "at")
                     }
+                    .accessibilityIdentifier("bot.compose")
                 }
                 Button {
                     showTools = true
@@ -539,14 +543,29 @@ struct ChatScreen: View {
     }
 
     private func submitMessage() {
-        guard !openRequest(.mention) else { return }
+        // A normal chat can route a text request itself. Explicit selection,
+        // quoted material and intentionally empty @mentions still open the
+        // optional editor to choose the exact excerpt or write a question.
+        if let room = app.room(id) {
+            do {
+                if let request = try BotMention.resolve(room.draft, from: room, in: app.state),
+                    request.question.isEmpty || room.draft.quote != nil || !room.draft.attachments.isEmpty
+                    || room.draft.hasWebSources {
+                    _ = openRequest(.mention)
+                    return
+                }
+            } catch {
+                problem = error.localizedDescription
+                return
+            }
+        }
         if let room = app.room(id), let intent = WebIntent.suggest(room.draft) {
             keyboard = false
             web = intent
             return
         }
         do {
-            let turn = try app.prepare(id)
+            let turn = try app.prepare(id, interactive: true)
             if !turn.remote.isEmpty { reviewing = turn } else { accept(turn, approved: false) }
         } catch { problem = error.localizedDescription }
     }

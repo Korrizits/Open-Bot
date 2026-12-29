@@ -40,6 +40,17 @@ struct Profile: View {
                     .padding(.vertical, 4)
                 }
                 if profile.isGroup { memberSection } else { modelSection }
+                if !profile.isGroup {
+                    Section {
+                        TextField("For example, research and fact-checking", text: Binding(
+                            get: { profile.specialty ?? "" }, set: { profile.specialty = $0 }))
+                            .accessibilityIdentifier("profile.role")
+                    } header: {
+                        Text("Role on the team")
+                    } footer: {
+                        Text("Other bots can see this role and ask for help. Keep private details in Instructions.")
+                    }
+                }
                 Section("Instructions") {
                     TextField(
                         "Give \(profile.name.trimmed.isEmpty ? "this bot" : profile.name) a role or goal",

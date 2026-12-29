@@ -18,7 +18,7 @@
                     name: "Robin", avatar: Avatar(tone: .orange, shape: .puff), instructions: "Stay concise.",
                     localModel: .qwen, memories: ["Use a red shell."],
                     skills: [Skill(name: "Review", instructions: "Check the weather.")],
-                    draft: Draft(text: "Keep this draft."))
+                    draft: Draft(text: "Keep this draft."), specialty: "Trail safety")
                 let atlas = Room(
                     name: "Atlas", avatar: Avatar(tone: .blue, shape: .bloom), modelID: model.id)
                 state.welcomed = true
@@ -34,6 +34,18 @@
         {
             if generation.instructions.contains("Rewrite the user's text"), model == nil {
                 return "Could you double-check this trail?"
+            }
+            if generation.messages.last?.text == "Plan the hike.",
+                generation.instructions.contains("Trail safety"), generation.instructions.contains("message_bot") {
+                return #"{"message_bot":"Robin","text":"Which trail is safe?"}"#
+            }
+            if generation.instructions.contains("You are Robin"), generation.localModel == .qwen,
+                generation.messages.map(\.text) == ["Which trail is safe?"] {
+                return "The bridge is closed. Take the ridge."
+            }
+            if generation.instructions.contains("You are Scout"),
+                generation.messages.last?.text.contains("The bridge is closed. Take the ridge.") == true {
+                return "We’ll take the ridge and avoid the closed bridge."
             }
             if generation.messages.last?.text.lowercased() == "review the map" {
                 await update("Looking over the map")
