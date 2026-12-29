@@ -93,11 +93,13 @@ function verifyPackage(archive, setup) {
   const expected = new Set(["package.json", ...files.keys()]);
   for (const entry of asar.listPackage(archive)) {
     const name = entry.replaceAll("\\", "/").replace(/^\//, "");
-    const info = asar.statFile(archive, name, false);
+    // ASAR traverses nested directories using the host path separator.
+    const member = path.normalize(name);
+    const info = asar.statFile(archive, member, false);
     if (info.files) continue;
     if (info.link || info.unpacked || !expected.delete(name))
       throw Error("Unexpected file in package: " + name);
-    const bytes = asar.extractFile(archive, name);
+    const bytes = asar.extractFile(archive, member);
     if (name === "package.json") {
       const m = JSON.parse(bytes);
       if (

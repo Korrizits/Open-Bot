@@ -19,7 +19,7 @@ function rendererFiles(archive, asar) {
   const files = new Map();
   const read = (file) =>
     asar
-      ? asar.extractFile(archive, file)
+      ? asar.extractFile(archive, path.normalize(file))
       : fs.readFileSync(path.join(archive, file));
   for (const name of names.filter((x) => asset.test(x)).sort())
     files.set("assets/" + name, read(web + "assets/" + name));

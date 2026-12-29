@@ -145,7 +145,7 @@ test("first-run downloads verify the byte count and digest without modifying a p
     ),
   );
 });
-test("desktop release contains only the reviewed first-party app and setup files", async (t) => {
+test("desktop archive contains only reviewed app, setup and document reader files", async (t) => {
   const { packageApp, verifyPackage } = require("../package-app.cjs");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bot-package-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -153,7 +153,11 @@ test("desktop release contains only the reviewed first-party app and setup files
   const archive = path.join(dir, "app.asar");
   verifyPackage(archive, true);
   assert.throws(() => verifyPackage(archive, false));
-  const entries = require("@electron/asar").listPackage(archive);
+  const entries = require("@electron/asar")
+    .listPackage(archive)
+    .map((name) => name.replaceAll("\\", "/"));
+  assert.ok(entries.includes("/node_modules/buffer-crc32/dist/index.cjs"));
+  assert.ok(entries.includes("/node_modules/xmlchars/xml/1.0/ed5.js"));
   assert.ok(
     !entries.some((v) =>
       /grok[- ]bot|interface\.json|channels\.json|workspace\.sqlite|app\.asar|\.dmg|\.exe/i.test(
