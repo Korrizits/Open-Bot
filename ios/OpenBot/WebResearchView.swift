@@ -23,6 +23,7 @@ struct WebResearchView: View {
     private var browser: ResearchBrowser { tabs.selected }
     @State private var showTabs = false
     @State private var pendingArticle: Document?
+    @State private var pendingComparison: InspectedPages?
     @State private var savedPage: String?
     @State private var navigator = BotNavigator()
     @State private var clearing = false
@@ -259,6 +260,11 @@ struct WebResearchView: View {
             .sheet(isPresented: $showTabs, onDismiss: openPendingArticle) {
                 BrowserTabsSheet(
                     tabs: tabs, saved: app.room(roomID)?.readingList ?? [], roomID: roomID,
+                    original: original,
+                    compare: { pages in
+                        pendingComparison = pages
+                        showTabs = false
+                    },
                     reopened: {
                         input = browser.address?.absoluteString ?? ""
                         showTabs = false
@@ -819,6 +825,19 @@ struct WebResearchView: View {
     }
 
     private func openPendingArticle() {
+        if let pages = pendingComparison {
+            pendingComparison = nil
+            do {
+                guard let original, app.conversation(roomID, at: thread)?.draft == original,
+                    scene == .active, storageAllowed, intent.researcher == nil, !app.running(roomID)
+                else { throw BotError("The chat changed. Review the tabs again.") }
+                try pages.validate(in: tabs)
+                let draft = try pages.comparison.adding(to: original)
+                try app.change { state in state.edit(roomID) { $0[draftFor: thread] = draft } }
+                dismiss()
+            } catch { problem = error.localizedDescription }
+            return
+        }
         guard let pendingArticle, let url = pendingArticle.webAddress else { return }
         self.pendingArticle = nil
         do {

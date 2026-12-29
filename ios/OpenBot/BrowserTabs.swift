@@ -15,7 +15,7 @@ import WebKit
 
     var empty: Bool { others.isEmpty && selected.address == nil && !selected.loading }
     var readyToCompare: Bool {
-        !others.isEmpty && all.allSatisfy { $0.readable && !$0.loading && $0.failure == nil }
+        all.filter { $0.readable && !$0.loading && $0.failure == nil }.count > 1
     }
 
     func address(for tab: ResearchBrowser) -> URL? {
@@ -101,6 +101,8 @@ struct BrowserTabsSheet: View {
     let tabs: BrowserTabs
     let saved: [Document]
     let roomID: UUID
+    let original: Draft?
+    let compare: (InspectedPages) -> Void
     let reopened: () -> Void
     let select: (ResearchBrowser) -> Void
     let add: () -> Void
@@ -150,6 +152,13 @@ struct BrowserTabsSheet: View {
                     }
                     Button("New tab", systemImage: "plus", action: add)
                         .disabled(!tabs.canOpen).accessibilityIdentifier("web.tab.add")
+                    if let original, tabs.readyToCompare, original.phoneData == nil, !original.hasWebSources {
+                        NavigationLink {
+                            CompareBrowserTabs(tabs: tabs, original: original, add: compare)
+                        } label: {
+                            Label("Compare tabs", systemImage: "rectangle.split.2x1")
+                        }.accessibilityIdentifier("web.tabs.compare")
+                    }
                 } header: {
                     Text(tabs.selected.profile == nil ? "Private tabs" : "Open tabs")
                 } footer: {
