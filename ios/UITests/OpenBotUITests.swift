@@ -184,6 +184,27 @@ final class OpenBotUITests: XCTestCase {
     }
 
     #if targetEnvironment(simulator)
+        @MainActor func testCalendarOpeningsWaitForTheSystemEventEditor() throws {
+            try XCTSkipUnless(
+                ProcessInfo.processInfo.environment["OPENBOT_CALENDAR"] == "1",
+                "Requires an isolated simulator with Calendar test access.")
+            let app = launch(["--chat-preview", "--meeting-check"])
+            let review = app.buttons["Find openings"]
+            open(app.buttons["chat.send"], expecting: review)
+            review.tap()
+            let first = app.buttons["meeting.option.0"]
+            XCTAssertTrue(first.waitForExistence(timeout: 70))
+            waitFor(app.buttons["meeting.option.2"])
+            XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+            capture("Calendar openings")
+            open(first, expecting: app.navigationBars["New Event"])
+            capture("Review opening")
+            open(app.buttons["Cancel"].firstMatch, expecting: first)
+            XCTAssertTrue(app.navigationBars["New Event"].waitForNonExistence(timeout: 15))
+            waitFor(first)
+            XCTAssertFalse(app.staticTexts["Added the event to Calendar."].exists)
+        }
+
         @MainActor func testSimulatorStoreRoundTripAndSelectedPhoneDetails() throws {
             try XCTSkipUnless(
                 ProcessInfo.processInfo.environment["OPENBOT_CALENDAR"] == "1",

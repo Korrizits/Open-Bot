@@ -46,7 +46,7 @@ grep -aq 'https://openrouter.ai/api/v1/auth/keys' "$app/OpenBot" || fail "Missin
 for permission in NSCalendarsFullAccessUsageDescription NSRemindersFullAccessUsageDescription NSContactsUsageDescription NSLocationWhenInUseUsageDescription NSAlarmKitUsageDescription; do
     test -n "$(readkey "$app" "$permission")" || fail "Missing usage description for $permission."
 done
-if strings "$app/OpenBot" | grep -Eq -- '--test-phone-store|--offline-research|--bot-messages|--routine-check|Demo appointment'; then
+if strings "$app/OpenBot" | grep -Eq -- '--test-phone-store|--offline-research|--bot-messages|--routine-check|--meeting-check|Demo appointment'; then
     fail "Simulator workspace included in device build."
 fi
 model="$app/qwen.gguf"

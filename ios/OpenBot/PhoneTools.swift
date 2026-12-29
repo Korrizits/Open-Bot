@@ -95,6 +95,21 @@ struct PhoneTools: View {
                     return
                 }
                 if requested != nil && PhoneRequest.suggest(current) == requested { original = current.draft }
+                if case .times(let request) = requested {
+                    guard let original else {
+                        problem = "The request changed. Try again in chat."
+                        return
+                    }
+                    do {
+                        let options = try await AgendaStore.openings(request, store: store)
+                        try Task.checkCancellation()
+                        try app.showOpenings(options, in: room, original: original)
+                        dismiss()
+                    } catch {
+                        if !Task.isCancelled { problem = error.localizedDescription }
+                    }
+                    return
+                }
                 startRequested()
             }
             .sheet(item: $sheet, onDismiss: finished) { item in
@@ -161,7 +176,7 @@ struct PhoneTools: View {
             } else {
                 problem = "Messages is unavailable on this iPhone."
             }
-        case .routine, nil: break
+        case .routine, .times, nil: break
         }
     }
 

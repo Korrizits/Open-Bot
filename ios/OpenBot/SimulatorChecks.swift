@@ -39,6 +39,11 @@
                     state.edit(id) { room in
                         room.name = "Scout"
                         room.avatar = Avatar(tone: .ink, shape: .orbit)
+                        if CommandLine.arguments.contains("--meeting-check") {
+                            room.draft = Draft(
+                                text: "Book a 30-min intro with Jordan next week. Prefer mornings.")
+                            return
+                        }
                         if CommandLine.arguments.contains("--routine-check") {
                             room.routines = [
                                 Routine(

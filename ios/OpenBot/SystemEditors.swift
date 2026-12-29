@@ -7,6 +7,7 @@ struct SystemEvent: Identifiable {
     let id = UUID()
     var existing: EKEvent?
     var start: Date?
+    var end: Date?
     var title = ""
     var allDay = false
 
@@ -39,8 +40,10 @@ struct EventEditor: UIViewControllerRepresentable {
             if let start = selection.start {
                 next.isAllDay = selection.allDay
                 next.startDate = start
-                next.endDate = Calendar.current.date(
-                    byAdding: selection.allDay ? .day : .hour, value: 1, to: start)
+                next.endDate =
+                    selection.end
+                    ?? Calendar.current.date(
+                        byAdding: selection.allDay ? .day : .hour, value: 1, to: start)
             }
             editor.event = next
         }

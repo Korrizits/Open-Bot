@@ -247,13 +247,15 @@ struct ThreadView: View {
                     }.buttonStyle(.plain)
                         .contextMenu { menu(post) }
                 }
-                if !post.text.isEmpty || post.status == .streaming {
+                if let options = post.meeting {
+                    MeetingCard(room: room.id, post: post.id, options: options)
+                } else if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing).contextMenu { menu(post) }
                 }
                 if let saved = room.savedPages.first(where: { $0.origin == post.id }) {
                     PageCard(page: saved) { page = PageRoute(page: saved) }
                 }
-                if !outgoing, post.status == .done, !post.text.isEmpty {
+                if !outgoing, post.status == .done, !post.text.isEmpty, post.meeting == nil {
                     ReplyCards(post: post, preview: { link = SiteReference($0) }, save: { export = $0 })
                 }
                 if post.status == .interrupted && post.text != "Stopped" {
