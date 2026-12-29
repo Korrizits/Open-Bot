@@ -123,7 +123,7 @@ final class Workshop {
         try next.saveProfile(profile, creating: creating)
         if let old = state.room(profile.id),
             old.members != profile.members || old.selection != profile.selection || old.name != profile.name
-            || old.instructions != profile.instructions || old.specialty != profile.specialty
+                || old.instructions != profile.instructions || old.specialty != profile.specialty
         {
             stopAffected(by: profile.id)
         }
@@ -148,6 +148,9 @@ final class Workshop {
             throw BotError("Choose a different connection name.")
         }
         let value = try Connection.checkedKey(key)
+        if let provider = item.provider, value.isEmpty {
+            throw BotError("Enter a key for \(provider.rawValue) before saving.")
+        }
         if (item.gateway == .chatGPT && !value.isEmpty) || (item.gateway == .openAIKey && value.isEmpty) {
             throw BotError("Check the credentials for this OpenAI connection.")
         }
@@ -308,7 +311,8 @@ final class Workshop {
                 role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming)
             state.edit(id) { $0.posts.append(answer) }
             if let team = turn.team, team.member(speaker.id) != nil {
-                await collaborate(generation, speaker: speaker, in: id, token: token, answer: answer,
+                await collaborate(
+                    generation, speaker: speaker, in: id, token: token, answer: answer,
                     team: team, budget: budget)
             } else {
                 await generate(generation, with: speaker.connection, in: id, token: token, message: answer.id)
@@ -346,7 +350,8 @@ final class Workshop {
         for chat in work.rooms {
             state.edit(chat) { room in
                 guard let index = room.posts.lastIndex(where: { $0.id == message }),
-                    room.posts[index].status == .streaming else { return }
+                    room.posts[index].status == .streaming
+                else { return }
                 if status == .failed, !room.posts[index].text.isEmpty {
                     room.posts[index].text += "\n\n" + text
                 } else {

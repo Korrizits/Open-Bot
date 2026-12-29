@@ -57,6 +57,8 @@ func dispatch(op operation) result {
 	switch op.Op {
 	case "responses":
 		return translate(op)
+	case "gemini", "claude", "responses-text", "chat", "ollama":
+		return providerPayload(op)
 	case "begin":
 		return startLogin(op)
 	case "poll":

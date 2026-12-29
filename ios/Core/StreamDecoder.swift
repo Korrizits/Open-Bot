@@ -98,6 +98,20 @@ struct StreamDecoder {
             fragment = (value["delta"] as? Object)?["text"] as? String
         } else if type == "content_block_start" {
             fragment = (value["content_block"] as? Object)?["text"] as? String
+        } else if let candidates = value["candidates"] as? [Object], let candidate = candidates.first {
+            if let reason = candidate["finishReason"] as? String,
+                ["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION", "SPII"].contains(reason)
+            {
+                throw BotError("The selected model declined this request.")
+            }
+            if let content = candidate["content"] as? Object, let parts = content["parts"] as? [Object] {
+                fragment = parts.compactMap { part -> String? in
+                    guard part["thought"] as? Bool != true else { return nil }
+                    return part["text"] as? String
+                }.joined()
+            }
+        } else if (value["promptFeedback"] as? Object)?["blockReason"] != nil {
+            throw BotError("The selected model declined this request.")
         } else if let choice = (value["choices"] as? [Object])?.first {
             if choice["finish_reason"] as? String == "content_filter" {
                 throw BotError("The selected model declined this request.")

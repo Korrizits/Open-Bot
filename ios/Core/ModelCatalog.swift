@@ -8,12 +8,25 @@ enum ModelCatalog {
         guard data.count <= limit else { throw tooLarge }
         let empty = BotError("No model IDs were found. Check the base URL or enter an ID manually.")
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let records = json[format == .ollama ? "models" : "data"] as? [Any]
+            let records = json[(format == .ollama || format == .gemini) ? "models" : "data"] as? [Any]
         else { throw empty }
         var ids = Set<String>()
         for item in records {
             guard let record = item as? [String: Any] else { continue }
-            let raw = format == .ollama ? record["model"] ?? record["name"] : record["id"]
+            let raw: Any?
+            if format == .gemini {
+                if let methods = record["supportedGenerationMethods"] as? [String],
+                    !methods.contains("generateContent")
+                {
+                    continue
+                }
+                guard let full = record["name"] as? String, full.hasPrefix("models/") else { continue }
+                let path = String(full.dropFirst("models/".count))
+                guard !path.contains("/") else { continue }
+                raw = path
+            } else {
+                raw = format == .ollama ? record["model"] ?? record["name"] : record["id"]
+            }
             guard let value = raw as? String, !value.isEmpty, value.count <= 300,
                 value == value.trimmed,
                 !value.unicodeScalars.contains(where: {

@@ -78,6 +78,30 @@ struct EmbeddedProxy: SignInHelper {
         return try JSONSerialization.data(withJSONObject: body)
     }
 
+    static func adapt(format: WireFormat, model: String, messages: [[String: String]], streaming: Bool) throws
+        -> Data
+    {
+        let operation =
+            switch format {
+            case .responses: "responses-text"
+            case .chat: "chat"
+            case .messages: "claude"
+            case .gemini: "gemini"
+            case .ollama: "ollama"
+            }
+        let result = try perform([
+            "op": operation, "model": model,
+            "body": ["messages": messages, "stream": streaming] as [String: Any],
+        ])
+        guard let body = result["body"] as? [String: Any] else { throw invalid }
+        if format == .gemini {
+            guard body["contents"] is [Any], body["systemInstruction"] != nil else { throw invalid }
+        } else {
+            guard body["model"] as? String == model, body["stream"] as? Bool == streaming else { throw invalid }
+        }
+        return try JSONSerialization.data(withJSONObject: body)
+    }
+
     func begin(host: UUID, client: String?) throws -> BrowserLogin {
         let value = try Self.perform(["op": "begin", "host": host.uuidString, "client": client ?? ""])
         guard let handle = value["handle"] as? String, let raw = value["url"] as? String,

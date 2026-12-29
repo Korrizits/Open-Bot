@@ -57,6 +57,38 @@ import OpenBotProxy
                     == ["Keep replies short.", "One", "Two", "Hello 🌎"]
             else { throw BotError("CLIProxyAPI changed or lost message content.") }
         }
-        print("Verified native Swift → Go → CLIProxyAPI request conversion, callback and cancellation.")
+        for provider in PhoneProvider.allCases {
+            for streaming in [true, false] {
+                let connection = provider.connection(model: "fixture", streams: streaming)
+                let request = try connection.request(key: "native-test", generation: generation)
+                let fields =
+                    try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
+                let text = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                guard request.url?.host == URL(string: provider.base)?.host,
+                    !text.contains("native-test"), !text.contains("authorization"), !text.contains("metadata"),
+                    text.contains("Keep replies short."), text.contains("One"), text.contains("Two"),
+                    text.contains("Hello 🌎"), let fields, fields["tools"] == nil
+                else { throw BotError("A native provider lost text or mixed credentials into the body.") }
+                switch provider.format {
+                case .gemini:
+                    guard fields["contents"] != nil, fields["systemInstruction"] != nil,
+                        request.value(forHTTPHeaderField: "x-goog-api-key") == "native-test"
+                    else { throw BotError("Invalid native Google translation.") }
+                case .messages:
+                    guard fields["system"] != nil, fields["max_tokens"] as? Int == 4096,
+                        request.value(forHTTPHeaderField: "x-api-key") == "native-test"
+                    else { throw BotError("Invalid native Claude translation.") }
+                case .responses:
+                    guard fields["input"] != nil, fields["store"] as? Bool == false else {
+                        throw BotError("Invalid native Responses translation.")
+                    }
+                case .chat, .ollama:
+                    guard fields["messages"] != nil else { throw BotError("Missing chat messages.") }
+                }
+            }
+        }
+        print(
+            "Verified native Swift → Go → CLIProxyAPI for \(PhoneProvider.allCases.count) provider presets, callback and cancellation."
+        )
     }
 }

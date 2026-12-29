@@ -5,6 +5,7 @@ enum WireFormat: String, Codable, CaseIterable {
     case responses = "Responses"
     case messages = "Messages"
     case ollama = "Ollama"
+    case gemini = "Gemini"
 
     var suffix: String {
         switch self {
@@ -12,6 +13,7 @@ enum WireFormat: String, Codable, CaseIterable {
         case .messages: "messages"
         case .responses: "responses"
         case .ollama: "api/chat"
+        case .gemini: "models"
         }
     }
 }
@@ -26,13 +28,21 @@ struct Connection: Identifiable, Equatable, Codable {
     var hasKey = false
     var gateway: EmbeddedGateway?
     var accountID: UUID?
+    var provider: PhoneProvider?
 
-    static func embedded(_ gateway: EmbeddedGateway, model: String, name: String, account: UUID? = nil) -> Self {
-        Connection(name: name, format: .responses, base: EmbeddedGateway.provider, model: model,
+    static func embedded(_ gateway: EmbeddedGateway, model: String, name: String, account: UUID? = nil) -> Self
+    {
+        Connection(
+            name: name, format: .responses, base: EmbeddedGateway.provider, model: model,
             hasKey: gateway == .openAIKey, gateway: gateway, accountID: account)
     }
 
     private func checkRoute() throws {
+        if let provider {
+            guard gateway == nil, accountID == nil, provider.base == base, provider.format == format else {
+                throw BotError("This provider’s endpoint changed. Add a new connection instead.")
+            }
+        }
         guard let gateway else {
             if accountID != nil { throw BotError("Invalid model account. Reconnect your model.") }
             return
@@ -68,6 +78,12 @@ struct Connection: Identifiable, Equatable, Codable {
             throw BotError("Keep the name and model ID on one line.")
         }
         item.base = try normalizedBase()
+        if format == .gemini {
+            if item.model.hasPrefix("models/") { item.model.removeFirst("models/".count) }
+            guard item.model.first?.isLetter == true,
+                item.model.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) })
+            else { throw BotError("Enter a Google model ID without URL parameters or a version path.") }
+        }
         return item
     }
 
@@ -116,7 +132,12 @@ struct Connection: Identifiable, Equatable, Codable {
     private func authenticated(_ url: URL, key raw: String, timeout: TimeInterval) throws -> URLRequest {
         let key = try Self.checkedKey(raw)
         var request = URLRequest(url: url, timeoutInterval: timeout)
-        if format == .messages {
+        if provider != nil && key.isEmpty {
+            throw BotError("Enter an API key for \(provider?.rawValue ?? name).")
+        }
+        if format == .gemini {
+            if !key.isEmpty { request.setValue(key, forHTTPHeaderField: "x-goog-api-key") }
+        } else if format == .messages {
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             if !key.isEmpty { request.setValue(key, forHTTPHeaderField: "x-api-key") }
         } else if !key.isEmpty {
@@ -130,6 +151,7 @@ struct Connection: Identifiable, Equatable, Codable {
     func catalogRequest(key: String) throws -> URLRequest {
         try checkRoute()
         if gateway == .chatGPT { throw BotError("Use your ChatGPT account to choose a model.") }
+        if provider?.catalog == false { throw BotError("Enter a model ID from your provider’s console.") }
         let suffix = format == .ollama ? "api/tags" : "models"
         guard let url = URL(string: try normalizedBase() + "/" + suffix) else {
             throw BotError("Check your server URL.")
@@ -142,7 +164,14 @@ struct Connection: Identifiable, Equatable, Codable {
 
     func request(key raw: String, generation: Generation) throws -> URLRequest {
         let item = try checked()
-        guard let url = URL(string: item.base + "/" + format.suffix) else {
+        let endpoint: String
+        if format == .gemini {
+            let method = streams ? "streamGenerateContent?alt=sse" : "generateContent"
+            endpoint = item.base + "/models/" + item.model + ":" + method
+        } else {
+            endpoint = item.base + "/" + format.suffix
+        }
+        guard let url = URL(string: endpoint) else {
             throw BotError("Check your server URL.")
         }
         var request = try authenticated(url, key: raw, timeout: 90)
@@ -155,8 +184,24 @@ struct Connection: Identifiable, Equatable, Codable {
             request.httpBody = try EmbeddedProxy.request(model: item.model, messages: messages)
             return request
         }
+        #if canImport(OpenBotProxy)
+            if provider != nil {
+                messages.insert(["role": "system", "content": generation.instructions], at: 0)
+                request.httpBody = try EmbeddedProxy.adapt(
+                    format: format, model: item.model,
+                    messages: messages, streaming: streams)
+                return request
+            }
+        #endif
         var payload: [String: Any] = ["model": item.model, "stream": streams]
         switch format {
+        case .gemini:
+            let contents = generation.messages.map { message -> [String: Any] in
+                ["role": message.role == .assistant ? "model" : "user", "parts": [["text": message.text]]]
+            }
+            payload = [
+                "systemInstruction": ["parts": [["text": generation.instructions]]], "contents": contents,
+            ]
         case .messages:
             payload["system"] = generation.instructions
             payload["max_tokens"] = 4096
