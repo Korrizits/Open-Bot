@@ -10,13 +10,13 @@
 
 Work with a team of bots on Mac, Windows or iPhone. Give each bot a role and a model. Bots can ask one another for help and bring the answer back to your conversation.
 
-[**iPhone 0.5.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.5.0) · [iPhone hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.5.0/SHA256SUMS.txt) · [**Desktop 0.3.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) · [Desktop hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/SHA256SUMS.txt) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
+[**iPhone 0.6.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.6.0) · [iPhone hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.6.0/SHA256SUMS.txt) · [**Desktop 0.3.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) · [Desktop hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/SHA256SUMS.txt) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
 | Platform | Package | First launch |
 | --- | --- | --- |
 | Mac · Apple Silicon · macOS 26+ | [Download DMG](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-macOS-arm64.dmg) | Drag Open Bot to Applications. Use Apple Intelligence or connect a model. |
 | Windows 10/11 · x64 | [Download Setup EXE](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-Windows-x64-Setup.exe) | Install for your account. Choose a local endpoint or hosted model. |
-| iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.5.0/Open-Bot-0.5.0-iPhone-unsigned.ipa) | [Sign the app and its components](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
+| iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.6.0/Open-Bot-0.6.0-iPhone-unsigned.ipa) | [Sign the app and its components](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
 
 **Desktop setup** asks you to choose a local copy of the [Grok Bot desktop interface](https://grok.com/bot/download) or approve a direct download of the reviewed 1.16.0 version from the vendor. The installer contains Open Bot and its runtime. The interface stays with you. Open Bot verifies the files before use. Only import software you are entitled to use.
 
@@ -29,6 +29,8 @@ Choose **Use on device** to chat with no server, computer, proxy or account. On 
 Create a second bot named Robin. Ask your first bot to **“Ask Robin to read https://example.org and explain the page.”** Open the browser, let Robin browse and follow the handoff in either chat. Both bots can use local models. The website still needs internet access.
 
 Hold a message to reply in a thread or turn a bot answer into a voice memo. Ask a bot to compare two links, read a PDF, or open the browser to keep a page for offline reading.
+
+Share a photo, PDF, link or selection from another iPhone app. Choose a local bot and it can answer when you reopen Open Bot. You can also let selected bots use the same signed-in browser for a task. Apple Home and direct sharing depend on your signing capabilities.
 
 Use **+** to attach a photo, open a file or choose an iPhone tool. Dictate a message, start voice chat or follow a reply from the Dynamic Island on supported devices. Save answers as editable pages. A routine can remind you or run on the phone while the app is open. [See the iPhone guide](ios/README.md).
 
