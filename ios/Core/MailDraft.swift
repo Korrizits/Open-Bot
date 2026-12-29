@@ -11,6 +11,7 @@ struct MailDraft: Codable, Equatable, Sendable {
     // The system editor can change the content after Open Bot hands it off.
     // This is the state of that handoff, never a delivery receipt.
     var handoff: Handoff?
+    var files: [MailAttachment]?
 
     static let instruction = """
 
@@ -74,6 +75,7 @@ struct MailDraft: Codable, Equatable, Sendable {
         guard !copy.subject.contains(where: \.isNewline) else {
             throw BotError("Keep the subject on one line.")
         }
+        try MailAttachment.validate(files ?? [])
         copy.body = try body.checked("a message", limit: 64_000)
         return copy
     }
@@ -87,6 +89,9 @@ extension Workshop {
             throw BotError("Start a new draft to make changes after opening this one in Mail.")
         }
         var value = try next.checked()
+        guard let chat = room(id), (value.files ?? []).allSatisfy({ $0.matches(chat) }) else {
+            throw MailAttachment.changed
+        }
         value.edited = true
         try updateMail(value, for: post, replacing: previous, in: id)
     }
