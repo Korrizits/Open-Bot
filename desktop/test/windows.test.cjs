@@ -1,0 +1,56 @@
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs"),
+  os = require("node:os"),
+  path = require("node:path");
+const { execFileSync } = require("node:child_process");
+
+test(
+  "Windows speech helper enumerates installed voices and can render offline audio without microphone access",
+  { skip: process.platform !== "win32", timeout: 75000 },
+  (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bot-voice-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const binary = path.join(dir, "Voice.exe");
+    const compiler = path.join(
+      process.env.SystemRoot,
+      "Microsoft.NET/Framework64/v4.0.30319/csc.exe",
+    );
+    const framework = path.join(
+      process.env["ProgramFiles(x86)"],
+      "Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8/System.Speech.dll",
+    );
+    const gac = path.join(
+      process.env.SystemRoot,
+      "Microsoft.NET/assembly/GAC_MSIL/System.Speech",
+    );
+    const speech = fs.existsSync(framework)
+      ? framework
+      : path.join(gac, fs.readdirSync(gac)[0], "System.Speech.dll");
+    const opts = { windowsHide: true, timeout: 30000 };
+    execFileSync(
+      compiler,
+      [
+        "/nologo",
+        "/platform:x64",
+        "/reference:System.Web.Extensions.dll",
+        "/reference:" + speech,
+        "/out:" + binary,
+        path.resolve(__dirname, "../native/Voice.cs"),
+      ],
+      opts,
+    );
+    const voices = JSON.parse(execFileSync(binary, ["--voices"], opts));
+    assert.ok(Array.isArray(voices));
+    if (!voices.length) return;
+    assert.ok(voices.every((v) => v.id && v.language && v.name));
+    const wave = execFileSync(binary, ["--render"], {
+      ...opts,
+      input: JSON.stringify({ text: "Hello", voice: voices[0].id }),
+    });
+    assert.equal(wave.toString("ascii", 0, 4), "RIFF");
+    assert.equal(wave.toString("ascii", 8, 12), "WAVE");
+    assert.ok(wave.length > 44);
+  },
+);
