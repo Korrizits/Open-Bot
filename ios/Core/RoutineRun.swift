@@ -100,6 +100,7 @@ extension Routine {
 extension Turn {
     fileprivate func checkRoutineCommand() throws {
         if let command {
+            if case .clock = command { return }
             guard case .local(let tool, _) = command, tool != .note else {
                 throw BotError("Run note, memory, skill or stop commands from the chat.")
             }

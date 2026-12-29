@@ -253,6 +253,7 @@ final class Workshop {
         let id = turn.roomID
         guard turn.remote.isEmpty || approved else { throw BotError("Review the destination before sending.") }
         let previous = active[id]
+        let region = state.region
         guard previous == nil || previous?.threadID == turn.threadID || turn.command == .stop else {
             throw BotError("A reply is running elsewhere in this chat. Wait for it or stop it first.")
         }
@@ -273,7 +274,9 @@ final class Workshop {
                 }
                 room.posts.append(user)
                 if let command = turn.command {
-                    let result = try command.perform(in: &room, running: previous != nil, thread: turn.threadID)
+                    let result = try command.perform(
+                        in: &room, running: previous != nil, thread: turn.threadID,
+                        region: region, now: user.date)
                     room.posts.append(
                         Post(
                             role: .local, text: result, privateCommand: true, routine: routine,

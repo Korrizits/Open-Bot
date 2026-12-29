@@ -20,6 +20,7 @@ struct MemoFile: FileDocument {
 @MainActor @Observable final class MemoPlayer {
     private(set) var id: UUID?
     private(set) var audio: MemoRecording?
+    private var language: String?
     private(set) var playing = false
     private(set) var position: TimeInterval = 0
     private(set) var rate: Float = 1
@@ -31,17 +32,18 @@ struct MemoFile: FileDocument {
     @ObservationIgnored private var hasSession = false
     enum Intent { case play, save, prepare }
 
-    func start(_ post: Post, intent: Intent) {
+    func start(_ post: Post, intent: Intent, language: String? = nil) {
         guard post.showsMemo else { return }
-        if post.id == id {
+        if post.id == id && self.language == language {
             if audio != nil { perform(intent) } else { clear() }
             return
         }
         clear()
         id = post.id
+        self.language = language
         synthesis = Task { [weak self] in
             do {
-                let prepared = try await MemoRecording.render(post.text)
+                let prepared = try await MemoRecording.render(post.text, language: language)
                 try Task.checkCancellation()
                 guard let self, self.id == post.id else { return }
                 self.output = try AVAudioPlayer(data: prepared.data)
@@ -170,6 +172,7 @@ struct VoiceMemoCard: View {
     let post: Post
     let player: MemoPlayer
     let stopReading: () -> Void
+    @Environment(Workshop.self) private var app
     @State private var transcript = false
     private var selected: Bool { player.id == post.id }
     private var audio: MemoRecording? { selected ? player.audio : nil }
@@ -182,7 +185,7 @@ struct VoiceMemoCard: View {
 
     private func request(_ action: MemoPlayer.Intent) {
         stopReading()
-        player.start(post, intent: action)
+        player.start(post, intent: action, language: app.state.region.language)
     }
 
     var body: some View {

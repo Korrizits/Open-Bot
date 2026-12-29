@@ -12,12 +12,13 @@ struct MemoRecording: Sendable {
     static let unavailable = BotError(
         "This voice couldn’t create audio. Try another voice in iPhone Settings or use Read aloud.")
 
-    @MainActor static func render(_ text: String) async throws -> MemoRecording {
+    @MainActor static func render(_ text: String, language: String? = nil) async throws -> MemoRecording {
         let line = try text.checked("a shorter voice memo", limit: VoiceMemo.characterLimit)
         try Task.checkCancellation()
         let speaker = AVSpeechSynthesizer()
         let message = AVSpeechUtterance(string: line)
-        message.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        message.voice = AVSpeechSynthesisVoice(
+            language: language ?? AVSpeechSynthesisVoice.currentLanguageCode())
         let sink = MemoBuffers()
         let timeout = Task {
             do { try await Task.sleep(for: .seconds(60)) } catch { return }

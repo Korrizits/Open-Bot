@@ -59,6 +59,11 @@ struct Preferences: View {
                     }
                 }
                 Section {
+                    NavigationLink {
+                        RegionSettings()
+                    } label: {
+                        Label("Language & time", systemImage: "globe")
+                    }.accessibilityIdentifier("settings.region")
                     Picker("Appearance", selection: $appearance) {
                         ForEach(AppearanceChoice.allCases, id: \.self) { Text($0.rawValue) }
                     }

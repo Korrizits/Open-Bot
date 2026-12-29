@@ -155,6 +155,7 @@ struct RoutineEditor: View {
     @State private var problem: String?
     @State private var zonePicker = false
     @State private var previous: Routine?
+    @State private var initialized = false
 
     private var time: Binding<Date> {
         Binding {
@@ -233,7 +234,14 @@ struct RoutineEditor: View {
                 }
             }
             .interactiveDismissDisabled(saving)
-            .onAppear { previous = app.room(room)?.routines.first { $0.id == routine.id } }
+            .onAppear {
+                guard !initialized else { return }
+                initialized = true
+                previous = app.room(room)?.routines.first { $0.id == routine.id }
+                if previous == nil && routine.timeZoneID == nil {
+                    routine.timeZoneID = app.state.region.timeZoneID
+                }
+            }
             .sheet(isPresented: $zonePicker) { RoutineZone(selection: $routine.timeZoneID) }
             .problem($problem)
         }

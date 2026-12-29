@@ -219,6 +219,7 @@ struct Workspace: Equatable, Codable {
     var models: [Connection] = []
     var alertLabels: [String: String]?
     var includeRemoteBots: Bool?
+    var botRegion: BotRegion?
 
     init() {
         let first = Room(name: "Open Bot", avatar: Avatar(tone: .blue, shape: .drop))

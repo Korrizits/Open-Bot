@@ -423,7 +423,7 @@ struct ThreadView: View {
             }
             Button {
                 memo.clear()
-                player.speak(post)
+                player.speak(post, language: app.state.region.language)
             } label: {
                 Label(player.speaking == post.id ? "Stop reading" : "Read aloud", systemImage: "speaker.wave.2")
             }.disabled(voiceActive)
