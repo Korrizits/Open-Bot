@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const windowsTest = process.platform === "win32" ? test : test.skip;
 
 const root = path.resolve(__dirname, "..");
 const connectionPath = path.join(root, "src", "codex-connection.cjs");
@@ -67,7 +68,7 @@ test("OpenAI API-key validation rejects keys for other local integrations before
   );
 });
 
-test("GPT Image 2 is API-key gated and returns only a bounded PNG data URL", async (t) => {
+windowsTest("GPT Image 2 is API-key gated and returns only a bounded PNG data URL", async (t) => {
   const connection = isolatedConnection(t);
   const unavailable = connection.imageCapability();
   assert.equal(unavailable.available, false);

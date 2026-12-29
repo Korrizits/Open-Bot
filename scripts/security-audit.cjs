@@ -14,6 +14,13 @@ const SKIP_DIRECTORIES = new Set([
 ]);
 const FORBIDDEN_EXTENSIONS = new Set([
   ".asar",
+  ".ipa",
+  ".gguf",
+  ".dylib",
+  ".dmg",
+  ".mobileprovision",
+  ".provisionprofile",
+  ".cer",
   ".exe",
   ".msi",
   ".db",
@@ -72,6 +79,7 @@ const ALLOWED_BINARY_ASSETS = new Map([
   ],
 ]);
 const FORBIDDEN_PATHS = [
+  /(^|\/)(?:xcuserdata|[^/]+\.xcarchive|[^/]+\.app|[^/]+\.dSYM)(\/|$)/i,
   /(^|\/)browser-seats\/profiles(\/|$)/i,
   /(^|\/)chrome-profile(\/|$)/i,
   /(^|\/)cliproxy\/auth(\/|$)/i,
@@ -447,7 +455,7 @@ for (const relative of [
 }
 if (
   packageManifest.dependencies?.["@novnc/novnc"] !== "1.7.0" ||
-  packageManifest.dependencies?.ws !== "8.21.3"
+  packageManifest.dependencies?.ws !== "8.23.4"
 ) {
   failures.push(
     "package.json: official-computer transport dependencies must remain exactly pinned",
@@ -527,7 +535,7 @@ const documentationRequirements = {
   "NOTICE.md": [
     "noVNC 1.7.0",
     "Mozilla Public License 2.0 (MPL-2.0)",
-    "ws 8.21.3",
+    "ws 8.23.4",
     "MIT License",
     "vendor installer is never embedded or staged",
     "not removed by the Open Bot uninstaller",
@@ -1017,7 +1025,7 @@ try {
   for (const relative of tracked) {
     const normalized = relative.replaceAll("\\", "/");
     const extension = path.extname(normalized).toLowerCase();
-    if ([".exe", ".msi", ".asar", ".zip", ".7z"].includes(extension)) {
+    if ([".exe", ".msi", ".asar", ".zip", ".7z", ".ipa", ".dmg", ".mobileprovision", ".provisionprofile", ".p12", ".cer"].includes(extension)) {
       failures.push(
         `${normalized}: generated/proprietary binary must not be tracked`,
       );

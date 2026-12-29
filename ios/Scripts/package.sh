@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+
+# Build only the iPhone target. The Simulator binary is not installable on
+# a phone even when both builds happen to use the arm64 CPU architecture.
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+"$root/ios/Scripts/prepare-model.sh"
+out="$root/build/ios-work"
+derived="$out/DerivedData"
+mkdir -p "$out/release"
+staging="$(mktemp -d "$out/export.XXXXXX")"
+trap 'rm -rf "$staging"' EXIT
+trap 'exit 1' HUP INT TERM
+
+xcodebuild \
+  -project "$root/ios/OpenBot.xcodeproj" -scheme OpenBot \
+  -configuration Release -destination "generic/platform=iOS" \
+  -derivedDataPath "$derived" -jobs 2 CODE_SIGNING_ALLOWED=NO build
+
+product="$derived/Build/Products/Release-iphoneos/OpenBot.app"
+version="$(plutil -extract CFBundleShortVersionString raw -o - "$product/Info.plist")"
+name="OpenBot-$version-iPhone-unsigned.ipa"
+mkdir -p "$staging/Payload"
+ditto --norsrc "$product" "$staging/Payload/OpenBot.app"
+ditto -c -k --norsrc --keepParent "$staging/Payload" "$staging/$name"
+"$root/ios/Scripts/verify.sh" "$staging/$name"
+mv -f "$staging/$name" "$out/release/$name"
+printf '\nBuilt %s\n' "$out/release/$name"
+printf 'Unsigned IPA. Sign the app and its OpenBotActivity extension before installing.\n'

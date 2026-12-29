@@ -1,0 +1,515 @@
+import PhotosUI
+import SwiftUI
+
+struct ChatScreen: View {
+    let route: ChatRoute
+    @Binding var voice: VoiceRequest?
+    let navigate: (UUID?, UUID?) -> Void
+    @Environment(Workshop.self) private var app
+    @State private var showProfile = false
+    @State private var showModels = false
+    @State private var showFiles = false
+    @State private var showTools = false
+    @State private var suggestion: PhoneRequest?
+    @State private var phoneAction: PhoneRequest?
+    @State private var routineDraft: Routine?
+    @State private var showRoutines = false
+    @State private var reviewing: Turn?
+    @State private var preview: Document?
+    @State private var camera = false
+    @State private var picker = false
+    @State private var importFile = false
+    @State private var loading = false
+    @State private var image: PhotosPickerItem?
+    @State private var problem: String?
+    @FocusState private var keyboard: Bool
+
+    private var id: UUID { route.id }
+    private var draft: Binding<String> {
+        Binding(get: { app.room(id)?.draft.text ?? "" }, set: { next in app.editDraft(id) { $0.text = next } })
+    }
+
+    var body: some View {
+        if let room = app.room(id) {
+            transcript(room)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { header(room) }
+                .sheet(isPresented: $showProfile) { Profile(room, navigate: { navigate($0, nil) }) }
+                .sheet(isPresented: $showModels) { closable { ModelList() } }
+                .sheet(isPresented: $showFiles) { closable { FileList(id: id) } }
+                .sheet(isPresented: $showRoutines) { closable { Routines(id: id) } }
+                .sheet(isPresented: $showTools, onDismiss: { phoneAction = nil }) {
+                    PhoneTools(room: id, requested: phoneAction)
+                }
+                .sheet(item: $routineDraft) { item in
+                    RoutineEditor(room: id, routine: item, source: room.draft.text)
+                }
+                .confirmationDialog(
+                    "Use this iPhone?", isPresented: .hasValue($suggestion),
+                    titleVisibility: .visible, presenting: suggestion
+                ) { request in
+                    Button(request.title) {
+                        if case .routine(let item) = request {
+                            routineDraft = item
+                        } else {
+                            phoneAction = request
+                            showTools = true
+                        }
+                    }
+                    Button("Ask the model") { submitMessage() }
+                    Button("Cancel", role: .cancel) {}
+                } message: { request in
+                    Text(request.explanation)
+                }
+                .sheet(item: $preview) { FilePreview(room: id, file: $0) }
+                .fileImporter(
+                    isPresented: $importFile, allowedContentTypes: LocalFile.types,
+                    allowsMultipleSelection: false
+                ) { result in
+                    do {
+                        if let url = try result.get().first { collect { try await LocalFile.read(url) } }
+                    } catch { problem = "Couldn’t open this file." }
+                }
+                .photosPicker(isPresented: $picker, selection: $image, matching: .images)
+                .onChange(of: image) { _, value in
+                    guard let value else { return }
+                    image = nil
+                    collect {
+                        guard let bytes = try await value.loadTransferable(type: Data.self) else {
+                            throw BotError("Can’t open this image.")
+                        }
+                        return try await LocalFile.photo(bytes)
+                    }
+                }
+                .fullScreenCover(isPresented: $camera) {
+                    Camera { bytes in
+                        camera = false
+                        if let bytes { collect { try await LocalFile.photo(bytes) } }
+                    }.ignoresSafeArea()
+                }
+                .confirmationDialog(
+                    "Send to another model?", isPresented: .hasValue($reviewing),
+                    titleVisibility: .visible, presenting: reviewing
+                ) { turn in
+                    Button("Send once") { accept(turn, approved: true) }
+                    Button("Keep editing", role: .cancel) {}
+                } message: { turn in
+                    let names = turn.remote.map { "\($0.name) · \($0.base)" }.joined(separator: "\n")
+                    Text(
+                        names
+                            + "\n\nThese connections receive the message, recent conversation, instructions, relevant memories and file excerpts. A proxy may forward them. Providers may charge for use."
+                    )
+                }
+                .problem($problem)
+        } else {
+            ContentUnavailableView("Conversation removed", systemImage: "bubble.left")
+        }
+    }
+
+    private func closable<Content: View>(@ViewBuilder _ view: () -> Content) -> some View {
+        NavigationStack {
+            view().toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        showModels = false
+                        showFiles = false
+                        showRoutines = false
+                    }
+                }
+            }
+        }
+    }
+
+    @ToolbarContentBuilder private func header(_ room: Room) -> some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Button {
+                showProfile = true
+            } label: {
+                HStack(spacing: 8) {
+                    Portrait(room: room, size: 26)
+                    Text(room.name).font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: 142)
+                }
+                .frame(minHeight: 42).padding(.horizontal, 13)
+                .glassEffect(.regular.interactive(), in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Details for \(room.name)").accessibilityIdentifier("chat.details")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                if app.running(id) {
+                    Button("Stop reply", systemImage: "stop.circle", role: .destructive) { app.stop(id) }
+                }
+                Button {
+                    showProfile = true
+                } label: {
+                    Label(room.isGroup ? "Chat details" : "Bot details", systemImage: "info.circle")
+                }
+                if !room.isGroup {
+                    Menu {
+                        Picker("Model", selection: modelBinding) {
+                            ModelOptions()
+                        }
+                        Button("Manage models") { showModels = true }
+                    } label: {
+                        Label(
+                            app.state.model(room.modelID)?.name ?? (room.localModel ?? .automatic).name,
+                            systemImage: "cpu")
+                    }
+                }
+                Button {
+                    showFiles = true
+                } label: {
+                    Label("Files", systemImage: "folder")
+                }
+                Button {
+                    showRoutines = true
+                } label: {
+                    Label("Routines", systemImage: "clock")
+                }
+                Button {
+                    do { try app.change { $0.edit(id) { $0.pinned.toggle() } } } catch {
+                        problem = error.localizedDescription
+                    }
+                } label: {
+                    Label(room.pinned ? "Unpin" : "Pin", systemImage: room.pinned ? "pin.slash" : "pin")
+                }
+                ShareLink("Export chat", item: room.exportText())
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .accessibilityLabel("Chat actions").accessibilityIdentifier("chat.actions")
+        }
+    }
+
+    private var modelBinding: Binding<ModelSelection> {
+        Binding(
+            get: { app.room(id)?.selection ?? .local(.automatic) },
+            set: { next in
+                do { try app.selectModel(next, for: id) } catch { problem = error.localizedDescription }
+            })
+    }
+
+    private func transcript(_ room: Room) -> some View {
+        // Keep the composer outside the scroll view so the interactive
+        // keyboard-dismiss gesture cannot consume touches on Send.
+        VStack(spacing: 0) {
+            ThreadView(
+                room: room, startAt: route.message, show: { preview = $0 },
+                reply: { message in
+                    app.editDraft(id) { $0.quote = message.id }
+                    keyboard = true
+                },
+                insert: { snippet in
+                    let quote = "> " + snippet.replacingOccurrences(of: "\n", with: "\n> ")
+                    app.editDraft(id) { $0.text += ($0.text.isEmpty ? "" : "\n\n") + quote + "\n" }
+                    keyboard = true
+                },
+                retry: { post in
+                    guard
+                        let source = room.posts.prefix(while: { $0.id != post.id }).last(where: {
+                            $0.role == .user
+                        }
+                        )
+                    else { return }
+                    if room.draft.ready {
+                        problem = "Send or clear your draft before retrying."
+                        return
+                    }
+                    app.editDraft(id) {
+                        $0 = Draft(text: source.text, attachments: source.attachments, quote: source.quote)
+                    }
+                    submit()
+                }
+            )
+            .overlay {
+                if room.posts.isEmpty && !keyboard && room.draft.text.isEmpty {
+                    EmptyChat(room: room) { value in insertTool(value) }
+                }
+            }
+            composer(room)
+        }
+        .background(Color(uiColor: .systemBackground))
+    }
+
+    private func composer(_ room: Room) -> some View {
+        VStack(spacing: 8) {
+            if let server = app.state.model(room.modelID) {
+                Button {
+                    showProfile = true
+                } label: {
+                    Label(server.name + " · " + server.host, systemImage: "network")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            if let quote = room.post(room.draft.quote) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrowshape.turn.up.left")
+                    Text(quote.text.isEmpty ? "Attachment" : quote.text).lineLimit(2).font(.subheadline)
+                    Spacer()
+                    Button {
+                        app.editDraft(id) { $0.quote = nil }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .accessibilityLabel("Cancel reply")
+                }
+                .foregroundStyle(.secondary).padding(12).background(
+                    .regularMaterial, in: .rect(cornerRadius: 18))
+            }
+            if !room.draft.attachments.isEmpty || loading { draftFiles(room) }
+            if room.isGroup { mentions(room) }
+            HStack(alignment: .bottom, spacing: 8) {
+                attachMenu(room)
+                HStack(alignment: .bottom, spacing: 3) {
+                    TextField("Ask \(room.name)", text: draft, axis: .vertical)
+                        .lineLimit(1...7)
+                        .focused($keyboard)
+                        .padding(.leading, 16).padding(.vertical, 11)
+                        .accessibilityIdentifier("chat.prompt")
+                    if room.draft.ready {
+                        Button {
+                            submit()
+                        } label: {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .resizable().scaledToFit().frame(width: 36, height: 36)
+                                .symbolRenderingMode(.monochrome)
+                                .foregroundStyle(Color(uiColor: .label))
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain).disabled(loading)
+                        .accessibilityLabel("Send").accessibilityIdentifier("chat.send")
+                        .zIndex(2)
+                    } else if app.running(id) {
+                        roundButton("stop.fill", title: "Stop reply") { app.stop(id) }
+                    } else {
+                        Button {
+                            voice = VoiceRequest(id: id, conversation: false)
+                        } label: {
+                            Image(systemName: "mic.fill").font(.body).foregroundStyle(.secondary)
+                                .frame(width: 38, height: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel("Start dictation")
+                        if !room.isGroup {
+                            roundButton("waveform", title: "Start voice chat") {
+                                voice = VoiceRequest(id: id, conversation: true)
+                            }
+                        }
+                    }
+                }
+                .padding(.trailing, 4)
+                .background {
+                    Color.clear
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7)
+    }
+
+    private func roundButton(_ symbol: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Circle().fill(Color(uiColor: .label)).frame(width: 35, height: 35)
+                .overlay {
+                    Image(systemName: symbol).font(.body.weight(.bold)).foregroundStyle(
+                        Color(uiColor: .systemBackground))
+                }
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(title)
+    }
+
+    private func attachMenu(_ room: Room) -> some View {
+        Menu {
+            Section {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button {
+                        camera = true
+                    } label: {
+                        Label("Camera", systemImage: "camera")
+                    }
+                }
+                Button {
+                    picker = true
+                } label: {
+                    Label("Photos", systemImage: "photo")
+                }
+                Button {
+                    importFile = true
+                } label: {
+                    Label("Choose file", systemImage: "folder")
+                }
+            }
+            .disabled(loading || room.draft.attachments.count >= 4)
+            Menu {
+                ForEach(OfflineTool.allCases, id: \.rawValue) { item in
+                    Button(item.label) { insertTool(item) }
+                }
+            } label: {
+                Label("Offline tools", systemImage: "iphone")
+            }
+            if !room.isGroup {
+                Button {
+                    showTools = true
+                } label: {
+                    Label("This iPhone", systemImage: "apps.iphone")
+                }
+                let skills = room.skills.filter(\.enabled)
+                if !skills.isEmpty {
+                    Menu {
+                        ForEach(skills) { item in
+                            Button(item.name) {
+                                draft.wrappedValue = item.name + " · " + draft.wrappedValue
+                                keyboard = true
+                            }
+                        }
+                    } label: {
+                        Label("Skills", systemImage: "sparkles")
+                    }
+                }
+            }
+            Button {
+                showRoutines = true
+            } label: {
+                Label("Routines", systemImage: "clock")
+            }
+        } label: {
+            Image(systemName: "plus").font(.title3).frame(width: 46, height: 46)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Attach or use a tool").accessibilityIdentifier("chat.plus")
+    }
+
+    private func insertTool(_ tool: OfflineTool) {
+        app.editDraft(id) { $0.text = "/" + tool.rawValue + " " + $0.text }
+        keyboard = true
+    }
+
+    private func draftFiles(_ room: Room) -> some View {
+        ScrollView(.horizontal) {
+            HStack {
+                ForEach(room.draft.attachments.compactMap(room.document)) { file in
+                    HStack {
+                        Button {
+                            preview = file
+                        } label: {
+                            AttachmentChip(file: file).frame(maxWidth: 180)
+                        }
+                        Button {
+                            app.editDraft(id) { $0.attachments.removeAll { $0 == file.id } }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .accessibilityLabel("Remove \(file.name)")
+                    }
+                    .buttonStyle(.plain)
+                    .padding(10)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 18))
+                }
+                if loading { ProgressView("Reading on device…") }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    @ViewBuilder private func mentions(_ room: Room) -> some View {
+        let text = room.draft.text
+        if let at = text.lastIndex(of: "@"), at == text.startIndex || text[text.index(before: at)].isWhitespace
+        {
+            let pattern = text[text.index(after: at)...].lowercased()
+            let members = (["everyone"] + room.members.compactMap { app.room($0)?.name }).filter {
+                $0.lowercased().hasPrefix(pattern)
+            }
+            if !members.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(members, id: \.self) { name in
+                            Button("@" + name) {
+                                draft.wrappedValue = String(text[...at]) + name + " "
+                                keyboard = true
+                            }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+    }
+
+    private func collect(_ work: @escaping () async throws -> LocalFile) {
+        loading = true
+        Task {
+            defer { loading = false }
+            do {
+                let local = try await work()
+                try app.attach(local.document, bytes: local.bytes, to: id)
+            } catch { problem = (error as? BotError)?.message ?? "Can’t read this file. Try another." }
+        }
+    }
+
+    private func submit() {
+        if let room = app.room(id), let request = PhoneRequest.suggest(room) {
+            keyboard = false
+            suggestion = request
+        } else {
+            submitMessage()
+        }
+    }
+
+    private func submitMessage() {
+        do {
+            let turn = try app.prepare(id)
+            if !turn.remote.isEmpty { reviewing = turn } else { accept(turn, approved: false) }
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func accept(_ turn: Turn, approved: Bool) {
+        do {
+            try app.send(turn, approved: approved)
+            ActivityHub.shared.followReply(app, room: id)
+        } catch { problem = error.localizedDescription }
+    }
+}
+
+private struct EmptyChat: View {
+    let room: Room
+    let use: (OfflineTool) -> Void
+    @State private var unavailable = OnDeviceStatus.reason
+    @Environment(\.scenePhase) private var scene
+    @Environment(Workshop.self) private var app
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Portrait(room: room, size: 72)
+            Text(room.name).font(.title2.weight(.semibold)).lineLimit(1)
+            if room.isGroup {
+                Text("Mention a bot with @ or ask everyone.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else if let server = app.state.model(room.modelID) {
+                Text("Review each message before it goes to \(server.host).")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else if room.localModel == .apple, let unavailable {
+                Text(unavailable).font(.subheadline).foregroundStyle(.secondary)
+                Text("Available offline").font(.caption.weight(.medium)).foregroundStyle(.secondary).padding(
+                    .top, 6)
+                HStack {
+                    Button("Notes") { use(.note) }
+                    Button("Summarize") { use(.summary) }
+                    Button("Tasks") { use(.actions) }
+                }
+                .controlSize(.small).buttonStyle(.bordered).buttonBorderShape(.capsule)
+            } else {
+                let local = room.localModel ?? .automatic
+                let name =
+                    local == .automatic
+                    ? (unavailable == nil ? "On this iPhone" : "Qwen 2.5 · Offline") : local.name + " · Offline"
+                Label(name, systemImage: "lock.fill").font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 315)
+        .padding(.horizontal, 20)
+        .onChange(of: scene) { _, next in if next == .active { unavailable = OnDeviceStatus.reason } }
+    }
+}

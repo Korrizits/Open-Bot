@@ -57,7 +57,11 @@ test("scheduled and interactive launches use the windowless system script host",
   assert.match(hiddenRunner, /Case "launcher"[\s\S]*waitForExit = False/);
   assert.match(hiddenRunner, /Case "watchdog"[\s\S]*waitForExit = True/);
   assert.match(hiddenRunner, /shell\.Run\(command, 0, waitForExit\)/);
+});
 
+test("the Windows Script Host rejects invalid runner modes", {
+  skip: process.platform !== "win32" && "requires cscript.exe",
+}, () => {
   const syntaxProbe = spawnSync(
     path.join(
       process.env.SystemRoot || "C:\\Windows",

@@ -1,0 +1,254 @@
+import XCTest
+
+final class OpenBotUITests: XCTestCase {
+    @MainActor private func launch(_ arguments: [String] = []) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test"] + arguments
+        app.launch()
+        return app
+    }
+
+    @MainActor private func capture(_ label: String) {
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = label
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
+    @MainActor private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    @MainActor private func waitFor(_ view: XCUIElement) {
+        XCTAssertTrue(view.waitForExistence(timeout: 30), "Missing \(view)")
+    }
+
+    // A simulator under memory pressure can lose a touch while the keyboard
+    // or a system animation is settling. Retry navigation only while the
+    // source control is still active and the destination is still absent.
+    @MainActor private func open(_ control: XCUIElement, expecting destination: XCUIElement) {
+        waitFor(control)
+        control.tap()
+        if destination.waitForExistence(timeout: 7) { return }
+        if control.exists && control.isHittable && control.isEnabled && !destination.exists {
+            control.press(forDuration: 0.17)
+        }
+        waitFor(destination)
+    }
+
+    @MainActor private func message(_ text: String, in app: XCUIApplication) {
+        let target = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", text))
+            .firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 30), "Missing chat result: \(text)")
+    }
+
+    @MainActor private func type(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
+        waitFor(field)
+        field.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) {
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5)).tap()
+        }
+        field.typeText(text)
+    }
+
+    @MainActor private func send(_ text: String, in app: XCUIApplication) {
+        let prompt = element("chat.prompt", in: app)
+        type(text, into: prompt, in: app)
+        let send = element("chat.send", in: app)
+        waitFor(send)
+        XCTAssertTrue(send.isEnabled)
+        send.press(forDuration: 0.18)
+        if !send.waitForNonExistence(timeout: 6), send.exists, send.isHittable,
+            prompt.value as? String == text
+        {
+            send.tap()
+        }
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10), "Sending must clear the draft")
+    }
+
+    @MainActor func testPrivateConversation() {
+        let app = launch()
+        let first = app.buttons["welcome.start"]
+        waitFor(first)
+        capture("Welcome")
+        open(first, expecting: app.buttons["chat.details"])
+        capture("Empty chat")
+        send("Remember that Friday is free.", in: app)
+        message("I’ll remember that in this chat.", in: app)
+        send("What do you remember?", in: app)
+        message("1. Friday is free.", in: app)
+        send("/stats one two three", in: app)
+        message("3 words · 13 characters", in: app)
+        send("Hold", in: app)
+        message("Preparing", in: app)
+        send("Stop now", in: app)
+        message("Stopped.", in: app)
+        send("Try this", in: app)
+        message("Ready on device", in: app)
+        capture("Conversation")
+        open(app.buttons["chat.details"], expecting: element("profile.name", in: app))
+        capture("Profile")
+        app.buttons["profile.save"].tap()
+        waitFor(element("chat.actions", in: app))
+    }
+
+    @MainActor func testBotCreationAndModelList() {
+        let app = launch()
+        let details = app.buttons["chat.details"]
+        open(app.buttons["welcome.start"], expecting: details)
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.add"])
+        open(app.buttons["home.add"], expecting: app.buttons["New Bot"])
+        let field = element("profile.name", in: app)
+        open(app.buttons["New Bot"], expecting: field)
+        type("Scout", into: field, in: app)
+        open(app.buttons["profile.save"], expecting: details)
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
+        capture("Bot list")
+        open(app.buttons["home.settings"], expecting: app.buttons["Models"])
+        open(app.buttons["Models"], expecting: app.buttons["models.add"])
+        capture("On-device mode")
+        let name = element("model.name", in: app)
+        open(app.buttons["models.add"], expecting: name)
+        XCTAssertEqual(name.value as? String, "CLIProxyAPI")
+        XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
+        capture("Connection")
+        open(app.buttons["model.browse"], expecting: app.buttons["Fetch models"])
+        capture("Review model lookup")
+        let cancel = app.buttons.matching(identifier: "Cancel").allElementsBoundByIndex.last
+        XCTAssertNotNil(cancel)
+        cancel?.tap()
+        XCTAssertTrue(app.buttons["Fetch models"].waitForNonExistence(timeout: 6))
+        XCTAssertEqual(name.value as? String, "CLIProxyAPI")
+        XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
+    }
+
+    @MainActor func testPreviewConversation() {
+        let app = launch(["--chat-preview"])
+        waitFor(app.staticTexts["Keep the list handy, please."])
+        capture("Chat preview")
+        open(app.buttons["chat.plus"], expecting: app.buttons["Offline tools"])
+        capture("Composer tools")
+    }
+
+    @MainActor func testIncomingFileKeepsDraftUnsent() {
+        let app = launch(["--test-handoff"])
+        let add = app.buttons["Attach to Open Bot"]
+        waitFor(add)
+        waitFor(app.staticTexts["Open Bot test brief.txt"])
+        capture("Open in Open Bot")
+        open(add, expecting: app.buttons["chat.details"])
+        waitFor(app.buttons["Remove Open Bot test brief.txt"])
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Keep this draft.")
+        XCTAssertFalse(element("message.user", in: app).exists)
+        XCTAssertFalse(element("message.bot", in: app).exists)
+        capture("Unsent file draft")
+    }
+
+    @MainActor func testOfflineToolWithProductionDriver() {
+        let app = launch(["--offline-check"])
+        open(app.buttons["welcome.start"], expecting: app.buttons["chat.details"])
+        send("/stats one two three", in: app)
+        message("3 words · 13 characters", in: app)
+    }
+
+    @MainActor func testAutomaticLocalChatWithProductionDriver() {
+        let app = launch(["--offline-check"])
+        open(app.buttons["welcome.start"], expecting: app.buttons["chat.details"])
+        send("What is 7 plus 4? Reply in digits only.", in: app)
+        let answer = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "message.bot", "11")
+        ).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 100), "A new bot should answer without a server.")
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 45))
+        capture("Automatic on-device answer")
+    }
+
+    @MainActor func testBundledQwenSelectedInBotProfile() {
+        let app = launch(["--offline-check"])
+        let details = app.buttons["chat.details"]
+        open(app.buttons["welcome.start"], expecting: details)
+        open(details, expecting: element("profile.name", in: app))
+        let choice = app.buttons["Qwen 2.5"].firstMatch
+        open(element("profile.model", in: app), expecting: choice)
+        choice.tap()
+        capture("Qwen selected")
+        open(app.buttons["profile.save"], expecting: details)
+        waitFor(app.staticTexts["Qwen 2.5 · Offline"])
+        send("What is the capital of France? Give just one word.", in: app)
+        let answer = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ AND label CONTAINS[c] %@", "message.bot", "Paris")
+        ).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 90), "Missing bundled model result.")
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 45))
+        capture("Offline Qwen reply")
+    }
+
+    @MainActor func testAppleIntelligenceWhenAvailable() throws {
+        let app = launch(["--offline-check", "--apple-check"])
+        open(app.buttons["welcome.start"], expecting: app.buttons["chat.details"])
+        if app.staticTexts["Available offline"].waitForExistence(timeout: 2) {
+            throw XCTSkip("The system reports that its on-device model is unavailable.")
+        }
+        send("What is 7 plus 4? Reply in digits only.", in: app)
+        let answer = app.descendants(matching: .any)
+            .matching(
+                NSPredicate(
+                    format: "identifier == %@ AND label != %@ AND label != %@", "message.bot", "Thinking", "")
+            )
+            .firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 150), "Missing on-device result.")
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 30))
+        capture("Apple Intelligence")
+        if answer.label.hasPrefix("Apple Intelligence couldn’t load its on-device model.") {
+            XCTAssertTrue(app.buttons["Try again"].exists)
+            throw XCTSkip("Apple’s model catalog is missing from this runtime.")
+        }
+        XCTAssertTrue(answer.label.contains("11"), "Unexpected on-device response: \(answer.label)")
+    }
+
+    @MainActor func testTextExportAndLocalLinkReview() {
+        let app = launch(["--chat-preview", "--reply-cards"])
+        let link = app.buttons["message.link"]
+        waitFor(link)
+        waitFor(app.buttons["message.export"])
+        capture("Text and link cards")
+        open(link, expecting: app.buttons["Open in browser"])
+        waitFor(app.staticTexts["example.org"])
+        capture("Review link")
+        app.buttons["Keep chatting"].tap()
+        XCTAssertTrue(app.buttons["Open in browser"].waitForNonExistence(timeout: 8))
+        waitFor(app.buttons["message.export"])
+    }
+
+    @MainActor func testDynamicIslandOnIPhone17Pro() async throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone18,1" else {
+            throw XCTSkip("This test uses the iPhone 17 Pro island position.")
+        }
+        let app = launch(["--test-island"])
+        waitFor(app.buttons["welcome.start"])
+        waitFor(app.staticTexts["Live Activity started"])
+        app.buttons["OK"].tap()
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(
+            app.wait(for: .runningBackground, timeout: 12) || app.state == .runningBackgroundSuspended)
+        try await Task.sleep(for: .seconds(2))
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        capture("Compact activity")
+        let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.295, dy: 0.038))
+        island.press(forDuration: 1.25)
+        try await Task.sleep(for: .milliseconds(800))
+        // SpringBoard can either expand the activity or route directly to
+        // its deep link. In the expanded view tap the title, above Send
+        // and Cancel. In either case the active chat must be the destination.
+        if app.state != .runningForeground {
+            capture("Dynamic Island")
+            let title = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.325, dy: 0.045))
+            title.tap()
+        }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        waitFor(app.buttons["chat.details"])
+        XCTAssertEqual(app.buttons["chat.details"].label, "Details for Open Bot")
+        capture("Activity return")
+    }
+}

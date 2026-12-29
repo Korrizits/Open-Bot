@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Models</title>
+    <link href="style.css" rel="stylesheet" />
+    <script src="workspace.js" defer></script>
+    <script src="settings.js" defer></script>
+  </head>
+  <body>
+    <aside>
+      <header>Models</header>
+      <button id="new"><span>＋</span> Connect model</button>
+      <h3>Available models</h3>
+      <div id="list"></div>
+      <nav>
+        <button data-page="bot">Bot instructions</button
+        ><button data-page="library">Memory &amp; skills</button
+        ><button data-page="group">New group</button
+        ><button data-page="routines">Routines</button>
+        <button data-page="results">Files &amp; replies</button>
+        <button data-page="privacy">Privacy &amp; data</button>
+      </nav>
+      <div class="foot">Open Bot <span>·</span> Local workspace</div>
+    </aside>
+    <main id="modelPage">
+      <section id="device" hidden>
+        <div class="chip" aria-hidden="true">
+          <svg
+            width="34"
+            height="34"
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-width="1.6"
+          >
+            <rect x="6" y="6" width="20" height="20" rx="5" />
+            <path
+              d="M11 3v3m5-3v3m5-3v3M11 26v3m5-3v3m5-3v3M3 11h3m-3 5h3m-3 5h3m20-10h3m-3 5h3m-3 5h3"
+            />
+            <path
+              d="M16 10Q16 16 10 16Q16 16 16 22Q16 16 22 16Q16 16 16 10Z"
+              fill="currentColor"
+            />
+          </svg>
+        </div>
+        <h1>Apple Intelligence</h1>
+        <p>
+          Use the language model built into your Mac. Messages stay on this
+          device. No API key is required.
+        </p>
+        <div class="info">
+          <strong>On this Mac</strong>
+          <p>
+            Requires macOS 26 or later with Apple Intelligence enabled. Best for
+            short text conversations. For pictures or long documents, connect a
+            compatible model.
+          </p>
+        </div>
+      </section>
+      <form id="editor" autocomplete="off" hidden>
+        <h1 id="heading">Connect a model</h1>
+        <div class="pair">
+          <label>Provider<select id="provider"></select></label>
+          <label
+            >API format<select id="protocol">
+              <option value="chat">Chat Completions</option>
+              <option value="responses">OpenAI Responses</option>
+              <option value="messages">Anthropic Messages</option>
+              <option value="ollama">Ollama</option>
+            </select></label
+          >
+        </div>
+        <label
+          >Base URL<input
+            type="url"
+            id="base"
+            placeholder="https://example.com/v1"
+            required
+            autocomplete="off"
+            spellcheck="false"
+        /></label>
+        <label
+          >API key <span id="keyNote">Optional for local servers</span
+          ><input
+            type="password"
+            id="key"
+            placeholder="Stored with macOS Keychain protection"
+            autocomplete="new-password"
+            spellcheck="false"
+        /></label>
+        <label class="flag" id="clearLine" hidden
+          ><input type="checkbox" id="clearKey" /> Remove saved key</label
+        >
+        <div class="row">
+          <label
+            >Model ID<input
+              id="model"
+              list="catalog"
+              required
+              placeholder="Type an ID or fetch models"
+              spellcheck="false"
+              maxlength="300"
+          /></label>
+          <datalist id="catalog"></datalist
+          ><button id="discover" type="button">Fetch models</button>
+        </div>
+        <select id="choose" hidden aria-label="Available model IDs"></select>
+        <label
+          >Display name <span>Optional</span
+          ><input id="name" placeholder="Same as model ID" maxlength="180"
+        /></label>
+        <details id="imageOptions">
+          <summary>Image generation</summary>
+          <label
+            >Image model ID <span>Optional, on the same server</span>
+            <input
+              id="imageModel"
+              placeholder="Your image model"
+              maxlength="300"
+            />
+          </label>
+          <p>
+            For the avatar generator. Your provider must support
+            OpenAI-compatible image generation and return image data.
+          </p>
+        </details>
+        <div class="flags">
+          <label class="flag"
+            ><input type="checkbox" id="stream" checked />Stream replies</label
+          ><label class="flag"
+            ><input type="checkbox" id="images" />Send images</label
+          >
+        </div>
+      </form>
+      <section id="actions">
+        <label>Use for<select id="scope"></select></label>
+        <p class="notice" id="notice">
+          The selected provider receives conversation history and submitted
+          files. Testing sends a short prompt and may incur a charge.
+        </p>
+        <div role="status" aria-live="polite" id="status"></div>
+        <footer>
+          <button id="remove" class="danger">Remove</button><span></span
+          ><button id="test">Test connection</button
+          ><button id="save" class="primary">Save model</button>
+        </footer>
+      </section>
+    </main>
+    <main id="workspace" hidden></main>
+  </body>
+</html>

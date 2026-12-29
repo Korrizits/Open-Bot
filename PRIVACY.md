@@ -1,5 +1,29 @@
 # Privacy
 
+## iPhone · 0.3.0
+
+**Use on device** starts without an account or server. Apple Intelligence and the included Qwen model process generative requests on the phone. No model download is needed to use Qwen. Explicit local tools and memory commands run without a model. The app has no analytics endpoint. Chat data and file copies use iOS file protection, with app backup exclusion. API keys use non-synchronizing, device-only Keychain items.
+
+When another app opens a file in Open Bot, you choose a conversation before the file is read into a draft. This makes a local copy and does not send a message. Opening a cloud file can cause its provider to download it.
+
+Connecting an optional endpoint is a separate decision from selecting it for a bot. Choosing **Browse models → Fetch models** makes a direct request with the entered key, if any. That request includes no chat or file contents. When you approve a message, the provider or proxy can receive instructions, saved memories, recent context and submitted excerpts. It may charge, retain data or relay a request. The loopback address on iPhone refers to the phone itself. Review the destination before sending.
+
+Local dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time can appear on the Lock Screen and Dynamic Island. When using voice, consider who can hear the reply. Shortcuts, Siri and system apps follow your Apple settings. Contacts, Calendar and Reminders require separate permission. Content you add to a draft can reach the chosen model if you send it. Calendar entries, reminders, Mail drafts and exports can sync through accounts or destinations you choose. [Read the phone guide](ios/README.md).
+
+## Mac and Windows desktop · 0.3.0
+
+First launch offers a direct download from the vendor or a verified local copy. With a local copy, interface setup works offline. The manual update check contacts GitHub and the vendor’s update service after approval. It sends no chat, account or provider details.
+
+Chat history, drafts, bot instructions, memories, skills, routine prompts and attachments live as ordinary files in the current user's Open Bot Desktop profile. API keys use Electron safeStorage with OS protection. The app has its own profile and account settings. It does not import conversations, credentials or cookies from the vendor app or earlier Windows workflow.
+
+Mac users can run the built-in Apple Intelligence model. Windows users choose their own endpoint. Each external model receives the applicable instructions, recent messages, submitted images and document excerpts. Local text extraction can include text hidden in a document. Group members use their selected providers in turn. A handoff shares the approved task and quote, plus the receiving bot’s instructions. The result is visible in both conversations. A model change can send prior messages to the new provider. Deleting a message or memory cannot recall information already sent.
+
+The private browser uses a temporary session and a local proxy. Websites see normal browser traffic after navigation. You decide which page excerpts to send. Speech recognition and read-aloud use local system engines. Optional completion notifications omit bot names and chat contents. Scheduled prompts may send while Open Bot is open and hidden. Check the recipients under **Routines** and **Privacy & data**.
+
+Files you save stay at your chosen destination after the conversation is deleted. The [desktop guide](desktop/README.md#your-data) lists data locations and the contents of each kind of export.
+
+## Earlier Windows edition · 0.1.11
+
 Open Bot is local-first. Private browser seats remain the default. Its services listen only on `127.0.0.1`, use fresh random local credentials, and store each bot's browser profile separately under the current Windows user's Local AppData folder.
 
 The project does not collect telemetry. Operational logs stay on the PC. Browser and bridge diagnostics remove URL paths, credentials, queries and fragments, plus bearer tokens, API keys, JWTs, and device codes before writing. API keys entered in the app—including an optional local-model server key—are protected with Windows DPAPI for the current user. CLIProxyAPI manages OAuth and imported provider credentials in this installation's private local state directory. A Vertex service-account upload is held in a private temporary file only for the local import and is then deleted; the resulting CLIProxy credential remains in that private auth directory.

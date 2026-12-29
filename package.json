@@ -4,27 +4,47 @@
   "description": "A local multi-model coworker app powered by the AI provider the user chooses.",
   "private": true,
   "license": "MIT",
-  "homepage": "https://github.com/LimonLimez/Open-Bot",
+  "homepage": "https://github.com/Korrizits/Open-Bot",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LimonLimez/Open-Bot.git"
+    "url": "https://github.com/Korrizits/Open-Bot.git"
   },
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test tests/*.test.cjs",
+    "test": "node --test tests/*.test.cjs desktop/test/*.test.cjs",
     "audit:release": "node scripts/security-audit.cjs",
     "check": "node --check scripts/patch-app.cjs && node --check src/bridge.cjs && node --check src/codex-connection.cjs && node --check src/browser-seat-bridge.cjs && node --check src/composio-manager.cjs && node --check src/official-computer-client.cjs && node --check src/official-computer-helper.cjs && node --check src/browser-seats/browser-seat-manager.cjs && node --check src/browser-seats/public-web-proxy.cjs && node --check src/browser-seats/browser-action-approval.cjs && node --check src/browser-seats/browser-control-lease.cjs && node --check src/browser-seats/browser-page-hardening.cjs",
-    "build:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1"
+    "build:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1",
+    "desktop:prepare": "node desktop/prepare.cjs",
+    "desktop:start": "npm --prefix desktop start",
+    "desktop:build": "npm --prefix desktop run build",
+    "desktop:test": "npm --prefix desktop test",
+    "desktop:smoke": "node desktop/test/smoke.cjs",
+    "desktop:check": "node desktop/check.cjs && prettier --check \"desktop/**/*.{cjs,mjs,js,html,css}\"",
+    "desktop:install": "node desktop/install.cjs",
+    "desktop:build:vendor": "node desktop/build.cjs --from-vendor",
+    "desktop:behavior": "node desktop/test/behavior.cjs",
+    "desktop:check:vendor": "node desktop/compatibility.cjs",
+    "desktop:release:mac": "node desktop/build.cjs --release --dmg",
+    "desktop:smoke:setup": "node desktop/test/setup.cjs",
+    "desktop:smoke:pdf": "npm --prefix desktop run test:pdf",
+    "desktop:release:win": "node desktop/windows.cjs",
+    "release:verify": "node desktop/verify-release.cjs"
   },
   "dependencies": {
     "@composio/core": "0.14.0",
-    "@electron/asar": "4.2.1",
+    "@electron/asar": "4.3.4",
     "@novnc/novnc": "1.7.0",
+    "pe-library": "2.0.3",
     "playwright-core": "1.62.1",
     "prettier": "3.9.6",
     "rcedit": "5.0.2",
-    "ws": "8.21.3"
+    "resedit": "3.1.1",
+    "saxes": "6.0.0",
+    "ws": "8.23.4",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
   }
 }

@@ -1,0 +1,144 @@
+"use strict";
+const fs = require("node:fs"),
+  os = require("node:os"),
+  path = require("node:path");
+const assert = require("node:assert/strict");
+const { _electron } = require("playwright-core");
+const { targetFor } = require("../compatibility.cjs");
+const target = targetFor();
+const windows = process.platform === "win32";
+const executablePath =
+  process.env.OPENBOT_TEST_EXECUTABLE ||
+  path.resolve(
+    __dirname,
+    "../../build/desktop/public/Open Bot.app/Contents/MacOS/Open Bot",
+  );
+const local = process.env.OPENBOT_TEST_SOURCE;
+const download = process.env.OPENBOT_TEST_DOWNLOAD === "1";
+async function testSetup() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-install-"));
+  const profile = path.join(
+    root,
+    windows ? "" : "Library/Application Support",
+    "Open Bot Desktop",
+  );
+  const env = {
+    ...process.env,
+    HOME: root,
+    CFFIXED_USER_HOME: root,
+    ...(windows
+      ? { APPDATA: root, LOCALAPPDATA: root, USERPROFILE: root }
+      : {}),
+  };
+  const args = windows ? ["--user-data-dir=" + profile] : [];
+  let app, p;
+  async function start() {
+    app = await _electron.launch({
+      executablePath,
+      args,
+      env,
+      timeout: 120000,
+    });
+    p = await app.firstWindow({ timeout: 90000 });
+    assert.equal(await app.evaluate(({ app }) => app.isPackaged), true);
+    assert.equal(
+      fs.realpathSync(await app.evaluate(({ app }) => app.getPath("userData"))),
+      fs.realpathSync(profile),
+    );
+    p.setDefaultTimeout(30000);
+  }
+  async function localFile(file) {
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () =>
+        file
+          ? { canceled: false, filePaths: [file] }
+          : { canceled: true, filePaths: [] };
+    }, file);
+    await p.locator("#local").click();
+  }
+  async function complete() {
+    const [chat] = await Promise.all([
+      app.waitForEvent("window", { timeout: 340000 }),
+      download
+        ? p.locator("#download").click()
+        : localFile(path.resolve(local)),
+    ]);
+    p = chat;
+    await p
+      .getByLabel("Prompt", { exact: true })
+      .first()
+      .waitFor({ timeout: 90000 });
+  }
+  try {
+    await start();
+    await p.locator("#download").filter({ hasText: target.version }).waitFor();
+    if (process.env.OPENBOT_SETUP_PREVIEW)
+      await p.screenshot({ path: process.env.OPENBOT_SETUP_PREVIEW });
+    await localFile(null);
+    await p.locator("#local").waitFor();
+    await localFile(__filename);
+    await p.locator("#message").filter({ hasText: "size" }).waitFor();
+    assert.ok(!fs.existsSync(path.join(profile, "workspace.sqlite")));
+    console.log("✓ Fresh package, canceled picker and invalid local copy");
+    if (!local && !download) return;
+    await complete();
+    const prompt = p.getByLabel("Prompt", { exact: true }).first();
+    await prompt.fill("Remember that I prefer short answers");
+    await prompt.press("Enter");
+    await p.getByText("I’ll remember that for this bot.").first().waitFor();
+    console.log("✓ Genuine interface imported and local workspace created");
+    await app.close();
+    app = null;
+    await start();
+    await p
+      .getByLabel("Prompt", { exact: true })
+      .first()
+      .waitFor({ timeout: 90000 });
+    await p.getByText("I’ll remember that for this bot.").first().waitFor();
+    console.log(
+      "✓ Next launch verified the local cache and reopened chat without setup",
+    );
+    await app.close();
+    app = null;
+    const cache = path.join(
+      profile,
+      "Interfaces",
+      target.platform + "-" + target.version,
+    );
+    fs.appendFileSync(
+      path.join(cache, "index.html"),
+      "\n<!-- test damaged copy -->",
+    );
+    await start();
+    await p.locator("#message").filter({ hasText: "verified" }).waitFor();
+    console.log("✓ Unexpected interface change rejected before loading");
+    if (!download) {
+      await complete();
+      await p.getByText("I’ll remember that for this bot.").first().waitFor();
+      console.log("✓ Reimport preserved the original conversation");
+    }
+  } catch (error) {
+    if (p && !p.isClosed())
+      console.error(
+        (
+          await p
+            .locator("body")
+            .innerText({ timeout: 3000 })
+            .catch(() => "")
+        ).slice(-400),
+      );
+    throw error;
+  } finally {
+    await app?.close();
+    fs.rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 4,
+      retryDelay: 200,
+    });
+  }
+}
+testSetup().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

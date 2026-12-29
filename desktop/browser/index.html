@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Private browser</title>
+    <link href="style.css" rel="stylesheet" />
+    <script src="toolbar.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <button id="back" aria-label="Back" title="Back" disabled>
+        <svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7" /></svg>
+      </button>
+      <button id="forward" aria-label="Forward" title="Forward" disabled>
+        <svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7" /></svg>
+      </button>
+      <button id="reload" aria-label="Reload" title="Reload" disabled>
+        <svg viewBox="0 0 24 24">
+          <path d="M19 11a7.5 7.5 0 1 0-1.2 5M19 5v6h-6" />
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
+      <form id="navigation">
+        <input
+          type="text"
+          id="address"
+          maxlength="8192"
+          placeholder="Enter a public website address"
+          aria-label="Website address"
+          autocomplete="off"
+          spellcheck="false"
+          autofocus
+        />
+        <button id="go" aria-label="Go" title="Go">
+          <svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+        </button>
+      </form>
+      <button id="ask" class="primary" disabled>Ask bot</button>
+    </header>
+    <section id="proposal" hidden>
+      <div class="step" id="counter"></div>
+      <h1 id="title"></h1>
+      <p id="question"></p>
+      <div id="url"></div>
+      <p>
+        The site will see your network address. You can browse or take over
+        before choosing exactly what to share with the model.
+      </p>
+      <div class="actions">
+        <button id="decline">Cancel</button
+        ><button id="approve" class="primary">Open page</button>
+      </div>
+    </section>
+    <div id="taskbar" hidden>
+      <strong id="activity"></strong><span></span
+      ><button id="takeover">Take over</button
+      ><button id="end">End task</button>
+    </div>
+    <section id="home">
+      <svg class="globe" viewBox="0 0 44 44">
+        <circle cx="22" cy="22" r="18" />
+        <ellipse cx="22" cy="22" rx="8" ry="18" />
+        <path d="M4 22h36M8 11q14 8 28 0M8 33q14-8 28 0" />
+      </svg>
+      <h1>Private browser</h1>
+      <p id="hint"></p>
+      <p>
+        Browse a public site, select an excerpt, then choose
+        <strong>Ask bot</strong>. You can review and edit the text before
+        sharing it.
+      </p>
+      <p class="sub">
+        Closing this browser clears its session. Websites still see your network
+        address.
+      </p>
+    </section>
+    <form id="review" hidden>
+      <h1>Review before sending</h1>
+      <p id="destination"></p>
+      <label for="excerpt" id="origin">Page excerpt</label>
+      <textarea
+        id="excerpt"
+        rows="10"
+        maxlength="16000"
+        required
+        spellcheck="false"
+      ></textarea>
+      <label for="prompt">Your question</label>
+      <textarea id="prompt" rows="2" maxlength="3000" required>
+Summarize this page and highlight the key points.</textarea>
+      <div class="actions">
+        <button type="button" id="browse" hidden>Keep browsing</button>
+        <button type="button" id="cancel">Cancel</button
+        ><button class="primary" id="send">Send to chat</button>
+      </div>
+    </form>
+    <p role="alert" id="error"></p>
+  </body>
+</html>

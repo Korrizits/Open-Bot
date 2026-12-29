@@ -75,3 +75,27 @@ Desktop.ini
 *.suo
 *.tmp
 *.bak
+
+# Private Mac application builds
+*.app/
+*.dmg
+.DS_Store
+
+# Apple development, provisioning and device packages
+ios/.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.ipa
+*.xcarchive/
+*.dSYM/
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.entitlements.local
+
+# The iPhone build pins and verifies these large local dependencies.
+*.gguf
+*.xcframework/

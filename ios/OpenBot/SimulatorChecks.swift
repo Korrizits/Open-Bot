@@ -1,0 +1,145 @@
+#if DEBUG && targetEnvironment(simulator)
+    import ActivityKit
+    import Foundation
+    // Simulator-only launch fixtures use a disposable, isolated storage path.
+    // No testing flags or synthetic generations are compiled into an IPA.
+    @MainActor enum SimulatorChecks {
+        static func workspace() throws -> Workshop? {
+            guard CommandLine.arguments.contains("--ui-test") else { return nil }
+            let root = URL.temporaryDirectory.appendingPathComponent("ui-" + UUID().uuidString)
+            let disk = WorkspaceDisk(directory: root)
+            if CommandLine.arguments.contains("--offline-check") {
+                let app = try Workshop(disk: disk)
+                if CommandLine.arguments.contains("--apple-check"), let id = app.state.primaryID {
+                    try app.selectModel(.local(.apple), for: id)
+                }
+                return app
+            }
+            let app = try Workshop(disk: disk, engine: TestModel())
+            if CommandLine.arguments.contains("--chat-preview") {
+                try app.change { state in
+                    state.welcomed = true
+                    guard let id = state.primaryID else { return }
+                    state.edit(id) { room in
+                        room.name = "Scout"
+                        room.avatar = Avatar(tone: .ink, shape: .orbit)
+                        room.posts = [
+                            Post(role: .user, text: "What should I pack for the trail tomorrow?"),
+                            Post(
+                                role: .bot,
+                                text:
+                                    "Here’s a quick list for a day hike.\n\n1. **Water** and a snack\n2. A **rain shell** and dry socks\n3. An offline map and a charged phone",
+                                author: id, authorName: room.name),
+                            Post(role: .user, text: "Keep the list handy, please."),
+                            Post(
+                                role: .bot,
+                                text: "You can save it as a note or add it to Reminders from the + menu.",
+                                author: id, authorName: room.name),
+                        ]
+                        if CommandLine.arguments.contains("--reply-cards") {
+                            room.posts = [
+                                Post(role: .user, text: "Could you make a packing list I can save?"),
+                                Post(
+                                    role: .bot,
+                                    text: """
+                                        **Day hike**
+
+                                        • Refillable water bottle
+                                        • Trail mix
+                                        • Spare socks
+                                        • Rain shell
+                                        • Charged phone
+
+                                        Review the [trail map](https://example.org/trail-map) before you go.
+                                        """, author: id, authorName: room.name),
+                            ]
+                        }
+                    }
+                }
+            }
+            return app
+        }
+
+        static func launch(_ app: Workshop) async {
+            guard CommandLine.arguments.contains("--ui-test") else { return }
+            if CommandLine.arguments.contains("--chat-preview") {
+                LaunchCenter.shared.request = Launch(room: app.state.primaryID, action: .open)
+            }
+            if CommandLine.arguments.contains("--test-handoff"), let id = app.state.primaryID {
+                do {
+                    let inbox = URL.documentsDirectory.appending(path: "Inbox", directoryHint: .isDirectory)
+                    try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+                    let file = inbox.appending(path: "Open Bot test brief.txt")
+                    try Data("Review the trail map.".utf8).write(to: file, options: .atomic)
+                    app.editDraft(id) { $0.text = "Keep this draft." }
+                    LaunchCenter.shared.receive(file)
+                } catch {
+                    app.error = "The fixture file could not be created."
+                }
+            }
+            if CommandLine.arguments.contains("--test-island") {
+                try? await Task.sleep(for: .seconds(1))
+                do {
+                    try await verifyActivity(app)
+                    app.error = "Live Activity started"
+                } catch {
+                    app.error = error.localizedDescription
+                }
+            }
+        }
+
+        // Exercise real ActivityKit requests and both intent handlers without
+        // opening a microphone, using personal data or relying on access to
+        // SpringBoard's private accessibility hierarchy.
+        private static func verifyActivity(_ app: Workshop) async throws {
+            let hub = ActivityHub.shared
+            guard let room = app.state.primaryID else { throw BotError("Missing primary bot") }
+            var received: [Bool] = []
+            guard
+                let first = hub.begin(
+                    .dictation, room: room, phase: .listening, action: { received.append($0) }),
+                let route = URL(string: "openbot-live://session/" + first),
+                hub.destination(route) == room, hub.destination(route.appendingPathComponent("send")) == nil
+            else { throw BotError("Failed to start or route a Live Activity") }
+            _ = try await SendBotDictation(first).perform()
+            _ = try await EndBotActivity(first).perform()
+            guard received == [false], hub.destination(route) == nil else {
+                throw BotError("Unexpected empty dictation or stale route")
+            }
+            guard
+                let second = hub.begin(
+                    .dictation, room: room, phase: .listening, action: { received.append($0) })
+            else { throw BotError("Failed to start dictation") }
+            hub.update(second, phase: .ready, canSend: true)
+            _ = try await EndBotActivity(first).perform()
+            _ = try await SendBotDictation(second).perform()
+            guard received == [false, true] else { throw BotError("Incorrect activity action") }
+
+            guard let display = hub.begin(.dictation, room: room, phase: .listening, action: { _ in })
+            else { throw BotError("Failed to start the display fixture") }
+            hub.update(display, phase: .listening, canSend: true)
+            for _ in 0..<40 {
+                if let activity = Activity<BotActivity>.activities.first(where: {
+                    $0.attributes.token == display
+                }),
+                    activity.activityState == .active, activity.content.state.canSend
+                {
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            throw BotError("The system did not publish the activity update")
+        }
+    }
+
+    private struct TestModel: Inference {
+        func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws
+            -> String
+        {
+            await update("Preparing")
+            try await Task.sleep(
+                for: generation.messages.last?.text == "Hold" ? .seconds(180) : .milliseconds(250))
+            return "Ready on device"
+        }
+    }
+#endif

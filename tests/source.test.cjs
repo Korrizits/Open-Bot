@@ -262,15 +262,15 @@ test("release inputs are explicit, third-party bits are pinned, and uninstall of
   assert.equal(packageMetadata.name, "open-bot");
   assert.equal(
     packageMetadata.homepage,
-    "https://github.com/LimonLimez/Open-Bot",
+    "https://github.com/Korrizits/Open-Bot",
   );
   assert.equal(
     packageMetadata.repository.url,
-    "https://github.com/LimonLimez/Open-Bot.git",
+    "https://github.com/Korrizits/Open-Bot.git",
   );
   assert.match(
     manifest,
-    /#define AppURL "https:\/\/github\.com\/LimonLimez\/Open-Bot"/,
+    /#define AppURL "https:\/\/github\.com\/Korrizits\/Open-Bot"/,
   );
   assert.doesNotMatch(manifest, /LimonLimez\/Codex-Bot/);
   assert.doesNotMatch(manifest, /Source: "\.\.\\(?:src|scripts|assets)\\\*"/i);
@@ -681,12 +681,12 @@ test("official cloud-computer release disclosures and packaging remain explicit"
 
   assert.match(notice, /noVNC 1\.7\.0/);
   assert.match(notice, /Mozilla Public License 2\.0 \(MPL-2\.0\)/);
-  assert.match(notice, /ws 8\.21\.3/);
+  assert.match(notice, /ws 8\.23\.4/);
   assert.match(notice, /MIT License/);
   assert.doesNotMatch(notice, /[^\x00-\x7f]/);
 
   assert.equal(packageManifest.dependencies["@novnc/novnc"], "1.7.0");
-  assert.equal(packageManifest.dependencies.ws, "8.21.3");
+  assert.equal(packageManifest.dependencies.ws, "8.23.4");
   for (const relative of [
     "src/official-computer-client.cjs",
     "src/official-computer-helper.cjs",

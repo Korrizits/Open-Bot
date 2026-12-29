@@ -2,13 +2,26 @@
 
 ## Supported release
 
-Security fixes are provided for the latest tagged Open Bot release and the exact Grok Bot version and archive hash listed in the README.
+Report the affected version, platform and setup path. The latest release uses the exact desktop pins recorded in [compatibility.cjs](desktop/compatibility.cjs). The older Windows workflow has separate runtime and installer manifests.
 
 ## Reporting a vulnerability
 
 Please use GitHub's private vulnerability reporting for this repository. Do not open a public issue containing credentials, browser data, private conversations, or a working exploit.
 
 ## Security boundaries
+
+### Desktop and iPhone · 0.3.0
+
+The public desktop shells include an isolated first-run window. Download size and digest, archive digest, renderer digest and version are pinned per platform in [compatibility.cjs](desktop/compatibility.cjs). Mac imports require the reviewed application signature. Windows imports read a specific, verified installer payload or a matching archive. Setup does not execute the installer. The cache is checked on launch. Keep the local cache, private builds, user data, device profiles and signing material out of public packages.
+
+The desktop renderer, model settings, voice and browser controls run in separate sandboxed contexts. Browser pages have no app preload or model IPC. The public web proxy restricts destinations. Model calls originate in the main process and reject redirects. A saved key is bound to the provider endpoint and format. External content can contain misleading instructions. Review the excerpt and destination before sending it. Desktop routines can contact providers without a fresh confirmation while Open Bot is running.
+
+The phone ships with no configured destination. On-device tools, Apple Intelligence and Qwen require no API key. The phone loads only the model packaged in the app. The build verifies SHA-256 digests for the weights and native runtime. Optional model connections use HTTPS or loopback and reject redirects. Keychain records are device-only. A user-selected proxy can relay requests to other providers. The [phone guide](ios/README.md) covers file protection, system permissions and signing.
+
+Unsigned Windows and iPhone packages and ad hoc Mac builds lack verified publisher identity. Verify the source, compare release digests and follow platform signing requirements. A checksum alone cannot establish who built a package.
+
+### Earlier Windows edition · 0.1.11
+
 
 - Private browser seats remain the default. Model requests use exactly the provider selected by the Windows user through CLIProxyAPI, their optional direct OpenAI API key, or a configured loopback-only OpenAI-compatible server, and fail closed instead of falling back to a different provider.
 - CLIProxy connections are limited to the reviewed OpenAI Codex, Anthropic Claude, Google Antigravity, Moonshot Kimi, xAI, and Google Vertex flows exposed by the pinned CLIProxyAPI build. Authorization links are validated against exact HTTPS provider origins before the renderer can open them. Vertex imports require a service-account JSON shape, use a private bounded temporary file, and delete that upload after the local importer finishes.

@@ -1,0 +1,302 @@
+import SwiftUI
+
+struct ThreadView: View {
+    let room: Room
+    let startAt: UUID?
+    let show: (Document) -> Void
+    let reply: (Post) -> Void
+    let insert: (String) -> Void
+    let retry: (Post) -> Void
+    @State private var nearBottom = true
+    @State private var selection: Post?
+    @State private var player = SpeechPlayer()
+    @State private var link: SiteReference?
+    @State private var export: ReplyContents?
+    @State private var problem: String?
+    @Environment(Workshop.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(spacing: 15) {
+                    ForEach(room.posts) { post in
+                        VStack(spacing: 14) {
+                            if showsTime(post) {
+                                Text(stamp(post.date)).font(.caption).foregroundStyle(.secondary)
+                            }
+                            row(post)
+                        }
+                        .id(post.id)
+                    }
+                    Color.clear.frame(height: 1).id("latest")
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .onScrollGeometryChange(for: Bool.self) { layout in
+                layout.visibleRect.maxY + 90 >= layout.contentSize.height
+            } action: { _, next in
+                nearBottom = next
+            }
+            .onChange(of: room.posts.last?.id) { _, _ in
+                // An offline command inserts its user message and result
+                // together. The extra height can put both below the keyboard
+                // before the scroll geometry reports the new bottom.
+                guard let latest = room.posts.last else { return }
+                if nearBottom || latest.role == .user || latest.role == .local
+                    || (latest.status == .streaming && room.posts.dropLast().last?.role == .user)
+                {
+                    withAnimation(reduced ? nil : .snappy) { scroll.scrollTo("latest", anchor: .bottom) }
+                }
+            }
+            .onChange(of: room.posts.last?.text) { _, _ in
+                if nearBottom && room.posts.last?.role == .bot { scroll.scrollTo("latest", anchor: .bottom) }
+            }
+            .onChange(of: startAt, initial: true) { _, message in
+                if let message { scroll.scrollTo(message, anchor: .center) }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !nearBottom {
+                    Button {
+                        withAnimation(reduced ? nil : .snappy) { scroll.scrollTo("latest", anchor: .bottom) }
+                    } label: {
+                        Image(systemName: "arrow.down").frame(width: 42, height: 42).glassEffect(
+                            .regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain).padding(12).accessibilityLabel("Jump to latest")
+                }
+            }
+        }
+        .sheet(item: $selection) { message in
+            TextSelectionSheet(value: message.text, insert: insert)
+        }
+        .fileExporter(
+            isPresented: .hasValue($export),
+            document: export.map(ReplyTextFile.init),
+            contentType: .plainText, defaultFilename: export?.title ?? "Message"
+        ) { result in
+            if case .failure = result { problem = "Couldn’t save the text. Choose another location." }
+        }
+        .problem($problem)
+        .environment(
+            \.openURL,
+            OpenURLAction { url in
+                guard let destination = SiteReference(url) else { return .discarded }
+                link = destination
+                return .handled
+            }
+        )
+        .sheet(item: $link) { destination in
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        Image(systemName: "globe").font(.largeTitle)
+                        Text(verbatim: destination.host).font(.title3.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                        Text(verbatim: destination.url.absoluteString)
+                            .font(.footnote.monospaced()).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                            .background(.quaternary, in: .rect(cornerRadius: 16))
+                    }
+                    .padding()
+                }
+                .safeAreaInset(edge: .bottom) {
+                    VStack {
+                        Button {
+                            link = nil
+                            openURL(destination.url)
+                        } label: {
+                            Label("Open in browser", systemImage: "arrow.up.right").frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent)
+                        Button("Keep chatting", role: .cancel) { link = nil }
+                    }
+                    .controlSize(.large)
+                    .padding(.horizontal).padding(.bottom, 8)
+                    .background(.background)
+                }
+                .navigationTitle("Review link").navigationBarTitleDisplayMode(.inline)
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .onDisappear { player.stop() }
+    }
+
+    private func showsTime(_ post: Post) -> Bool {
+        guard let index = room.posts.firstIndex(where: { $0.id == post.id }), index > 0 else { return true }
+        return post.date.timeIntervalSince(room.posts[index - 1].date) > 900
+    }
+
+    private func stamp(_ date: Date) -> String {
+        let day =
+            Calendar.current.isDateInToday(date)
+            ? "Today"
+            : Calendar.current.isDateInYesterday(date)
+                ? "Yesterday" : date.formatted(date: .abbreviated, time: .omitted)
+        return day + " " + date.formatted(date: .omitted, time: .shortened)
+    }
+
+    private func row(_ post: Post) -> some View {
+        let outgoing = post.role == .user
+        return HStack(alignment: .bottom, spacing: 0) {
+            if outgoing { Spacer(minLength: 55) }
+            VStack(alignment: outgoing ? .trailing : .leading, spacing: 6) {
+                if room.isGroup, let name = post.authorName {
+                    HStack(spacing: 5) {
+                        if let author = app.room(post.author) { Portrait(room: author, size: 18) }
+                        Text(name).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    }.padding(.leading, 6)
+                }
+                if let quote = room.post(post.quote) {
+                    HStack {
+                        Capsule().fill(.tertiary).frame(width: 3)
+                        Text(quote.text).lineLimit(2).font(.footnote).foregroundStyle(.secondary)
+                    }.frame(maxHeight: 45).padding(.horizontal, 4)
+                }
+                ForEach(post.attachments.compactMap(room.document)) { file in
+                    Button {
+                        show(file)
+                    } label: {
+                        AttachmentChip(file: file)
+                            .padding(12)
+                            .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 17))
+                    }.buttonStyle(.plain)
+                        .contextMenu { menu(post) }
+                }
+                if !post.text.isEmpty || post.status == .streaming {
+                    bubble(post, outgoing: outgoing).contextMenu { menu(post) }
+                }
+                if !outgoing, post.status == .done, !post.text.isEmpty {
+                    ReplyCards(post: post, preview: { link = SiteReference($0) }, save: { export = $0 })
+                }
+                if post.status == .interrupted && post.text != "Stopped" {
+                    Text("Stopped").font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
+                }
+                if post.status == .failed {
+                    Button("Try again") { retry(post) }.font(.subheadline.weight(.medium)).padding(.leading, 8)
+                }
+                if let reaction = post.reaction {
+                    Button(reaction) { app.react(reaction, to: post.id, in: room.id) }
+                        .buttonStyle(.plain).padding(.horizontal, 9).padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                }
+                if player.speaking == post.id {
+                    Button {
+                        player.stop()
+                    } label: {
+                        Label("Stop reading", systemImage: "stop.circle.fill")
+                    }
+                    .font(.caption.weight(.medium))
+                }
+            }
+            if !outgoing { Spacer(minLength: 34) }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func bubble(_ post: Post, outgoing: Bool) -> some View {
+        let background = outgoing ? Color.primary : Color(uiColor: .secondarySystemBackground)
+        let foreground = outgoing ? Color(uiColor: .systemBackground) : .primary
+        Group {
+            if post.text.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Thinking").font(.subheadline)
+                }
+            } else if post.role == .bot && post.status == .done && post.text.utf8.count < 80_000,
+                let rich = try? AttributedString(
+                    markdown: post.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
+            {
+                Text(rich).textSelection(.enabled)
+            } else {
+                Text(verbatim: post.text).textSelection(.enabled)
+            }
+        }
+        .font(.body)
+        .foregroundStyle(foreground)
+        .tint(.blue)
+        .lineSpacing(2)
+        .padding(.horizontal, 15).padding(.vertical, 11)
+        .background(background, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: 21))
+        .accessibilityIdentifier("message." + post.role.rawValue)
+    }
+
+    @ViewBuilder private func menu(_ post: Post) -> some View {
+        ControlGroup {
+            ForEach(["👍", "❤️", "😂", "😮", "👎"], id: \.self) { symbol in
+                Button(symbol) { app.react(symbol, to: post.id, in: room.id) }
+            }
+        }
+        Button {
+            reply(post)
+        } label: {
+            Label("Reply", systemImage: "arrowshape.turn.up.left")
+        }
+        if !post.text.isEmpty {
+            Button {
+                selection = post
+            } label: {
+                Label("Select Text", systemImage: "selection.pin.in.out")
+            }
+            Button {
+                UIPasteboard.general.string = post.text
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+            ShareLink(item: post.text) { Label("Share", systemImage: "square.and.arrow.up") }
+            Button {
+                export = ReplyContents(post)
+            } label: {
+                Label("Save as Text", systemImage: "square.and.arrow.down")
+            }
+            Button {
+                player.speak(post)
+            } label: {
+                Label(player.speaking == post.id ? "Stop reading" : "Read aloud", systemImage: "speaker.wave.2")
+            }
+        }
+        if post.role == .bot && post.status != .streaming {
+            Button {
+                retry(post)
+            } label: {
+                Label("Try again", systemImage: "arrow.clockwise")
+            }
+        }
+    }
+}
+
+private struct TextSelectionSheet: View {
+    @State private var selection: TextSelection?
+    @Environment(\.dismiss) private var dismiss
+    let value: String
+    let insert: (String) -> Void
+
+    private var chosen: String {
+        if let selection, case .selection(let range) = selection.indices, !range.isEmpty {
+            return String(value[range])
+        }
+        return value
+    }
+
+    var body: some View {
+        NavigationStack {
+            TextEditor(text: .constant(value), selection: $selection).padding(12)
+                .navigationTitle("Select Text").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Close", role: .cancel) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Add to Chat") {
+                            insert(chosen)
+                            dismiss()
+                        }
+                    }
+                }
+        }
+    }
+}

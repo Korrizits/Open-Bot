@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Open Bot Voice</title>
+    <link href="style.css" rel="stylesheet" />
+    <script src="view.js" defer></script>
+  </head>
+  <body>
+    <header id="title">Voice</header>
+    <main>
+      <div class="signal" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <h1 id="name"></h1>
+      <div id="model"></div>
+      <div id="answer" hidden></div>
+      <textarea
+        aria-label="Transcript"
+        placeholder="Speak or type a message"
+        maxlength="12000"
+        rows="4"
+        spellcheck="true"
+      ></textarea>
+      <div id="status" role="status">
+        Audio stays on this device. Review the text before sending.
+      </div>
+      <div id="read" hidden>
+        <label><input type="checkbox" checked /> Read replies aloud</label>
+        <select id="voices" aria-label="System voice">
+          <option value="">System voice</option>
+        </select>
+      </div>
+      <footer>
+        <button id="listen">Start listening</button
+        ><button id="submit" disabled>Send</button>
+      </footer>
+    </main>
+  </body>
+</html>

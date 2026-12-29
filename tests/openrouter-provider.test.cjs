@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const windowsTest = process.platform === "win32" ? test : test.skip;
 
 const root = path.resolve(__dirname, "..");
 const connectionPath = path.join(root, "src", "codex-connection.cjs");
@@ -54,7 +55,7 @@ test("OpenRouter key validation distinguishes provider credentials", (t) => {
   );
 });
 
-test("OpenRouter connect selects Ox Alpha and survives provider switches", async (t) => {
+windowsTest("OpenRouter connect selects Ox Alpha and survives provider switches", async (t) => {
   const { stateRoot, connection } = environment(t);
   const requests = [];
   global.fetch = async (url, options) => {

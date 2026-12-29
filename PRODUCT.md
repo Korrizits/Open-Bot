@@ -4,48 +4,32 @@
 
 ## Platform
 
-web
+Apple Silicon Macs, Windows x64 and iPhones. The 0.3.0 desktop packages share an Electron shell and the phone uses SwiftUI. The 0.1.11 Windows bridge remains a separate source and distribution path.
 
 ## Users
 
-Inferred from the active brief: Windows users who want persistent AI employees that can chat, research the public web, use isolated computers, collaborate in groups, and run scheduled routines.
+People who want several assistants with different roles or models, a private workspace on each device and control over when information leaves it.
 
-## Product Purpose
+## Product purpose
 
-Open Bot turns a user-selected AI provider into a local-first desktop workforce. Success means employees complete useful work with transparent provider routing, verifiable evidence, durable preferences, and reliable background execution.
+Help someone finish a task in a chat. A useful first session is a local answer on Mac or iPhone, a successful model connection on Windows, or an offline phone tool completing a real task. Longer workflows can use a team of bots, reusable instructions and a saved routine.
 
-## Positioning
+## Operating context
 
-Open Bot combines provider choice with one private browser seat per employee, an optional separately authenticated vendor computer, and a locally supervised always-on worker.
+A user may have no credentials, internet connection or desktop. Local features should explain their own availability. When the user chooses a provider, the recipient should be evident before a request. A bot must report failures accurately and offer a way to recover.
 
-## Operating Context
+## Capabilities and constraints
 
-Users work in direct and group chats, choose models and response behavior per workspace or employee, inspect browser activity, approve consequential computer actions, and schedule recurring work while their Windows account remains signed in.
+- Verify the desktop interface against reviewed version and digest pins. Keep imported vendor files, local databases and user credentials out of public releases.
+- Preserve the selected model for a turn. Ask for review before sharing a handoff or browser excerpt. Make it possible to stop the work.
+- Keep the iPhone usable without a server. Leave external endpoints, extra permissions and background dictation optional. Keep message content out of Live Activities.
+- Desktop scheduling requires the app to be open. On iPhone, use notification reminders and a user-reviewed send.
+- Keep the older Windows bridge, integrations, local worker and experimental vendor-computer settings separate from the standalone app. The historical runtime pin is 0.24.0.
 
-## Capabilities and Constraints
+## Interaction and accessibility
 
-- Existing chat, provider, computer, group, and routine behavior must remain compatible with the patched Grok Bot 0.18 runtime.
-- Research mode must use browser evidence and disclose real sources; it must not invent citations.
-- GPT Image 2 uses the OpenAI Images API and therefore requires a direct OpenAI API key. Codex OAuth alone is not represented as Images API authorization.
-- Private computer traffic stays on the existing authenticated loopback boundary. Vendor computer use remains separately authenticated and explicitly disclosed.
-- Always On is a current-user Windows worker, not a machine-wide service, and cannot run while the Windows account is signed out.
+Use Open Bot branding. Keep the chat readable and the composer reachable. Preserve keyboard controls, visible focus, system appearance, clear labels, Dynamic Type and accessible actions. Show the person using the app what happened, which model received their data and what they can do next.
 
-## Brand Commitments
+## Evidence
 
-The product name is Open Bot. Preserve the incumbent dark desktop shell, concise plain-language copy, employee metaphor, and user-visible provider/computer boundaries.
-
-## Evidence on Hand
-
-The repository contains behavioral tests, a pinned vendor-runtime patch pipeline, Windows installer verification, and runtime audit tooling. No customer testimonials or external performance claims are available and none may be fabricated.
-
-## Product Principles
-
-1. Do useful work before narrating a plan.
-2. Make provider, permission, evidence, and billing boundaries visible.
-3. Prefer verified evidence over confident guesses.
-4. Fail closed around credentials, remote control, and unsupported capabilities.
-5. Keep background work durable, deduplicated, and inspectable.
-
-## Accessibility & Inclusion
-
-New controls must preserve keyboard operation, visible focus, accurate roles and labels, reduced-motion compatibility, and readable error recovery in the existing desktop shell.
+Use reproducible tests, verified packages and actual device or simulator observations. Distinguish test fixtures from live model responses and identify any capabilities that need physical-device or provider verification.

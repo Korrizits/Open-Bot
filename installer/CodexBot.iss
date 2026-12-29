@@ -1,6 +1,6 @@
 #define AppCanonicalVersion "0.1.11"
 #define AppPublisher "Open Bot contributors"
-#define AppURL "https://github.com/LimonLimez/Open-Bot"
+#define AppURL "https://github.com/Korrizits/Open-Bot"
 #define DevelopmentBuild GetEnv("CODEX_BOT_INSTALLER_DEVELOPMENT")
 #define VendorVersion "0.24.0"
 #define VendorInstallerName "Grok_Bot_0.24.0_Setup.exe"
@@ -28,8 +28,8 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
-AppSupportURL=https://github.com/LimonLimez/Open-Bot/issues
-AppUpdatesURL=https://github.com/LimonLimez/Open-Bot/releases
+AppSupportURL=https://github.com/Korrizits/Open-Bot/issues
+AppUpdatesURL=https://github.com/Korrizits/Open-Bot/releases
 DefaultDirName={localappdata}\Programs\Open Bot
 DefaultGroupName=Open Bot
 DisableProgramGroupPage=yes

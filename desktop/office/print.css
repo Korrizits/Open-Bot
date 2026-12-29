@@ -1,0 +1,45 @@
+@page {
+  size: A4;
+  margin: 22mm 19mm;
+}
+body {
+  margin: 0;
+  color: #1a1a1a;
+  font:
+    11.5pt/1.55 Arial,
+    Helvetica,
+    sans-serif;
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+main {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+p {
+  margin: 0;
+  orphans: 3;
+  widows: 3;
+}
+h1,
+h2,
+h3,
+h4 {
+  letter-spacing: -0.02em;
+  margin: 14pt 0 5pt;
+  break-after: avoid;
+  line-height: 1.23;
+}
+h1 {
+  font-size: 24pt;
+}
+h2 {
+  font-size: 17pt;
+}
+h3,
+h4 {
+  font-size: 14pt;
+}
+main > :first-child {
+  margin-top: 0;
+}
