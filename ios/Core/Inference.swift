@@ -68,33 +68,47 @@ private actor OnDeviceModel {
             throw BotError(unavailable + "\n\n" + OfflineTool.guide)
         }
         let prompt = try generation.localPrompt()
-        let session = LanguageModelSession(
-            model: SystemLanguageModel.default, instructions: generation.instructions)
         var answer = ""
-        do {
-            for try await snapshot in session.streamResponse(to: prompt) {
+        for attempt in 0...1 {
+            let session = LanguageModelSession(
+                model: SystemLanguageModel.default, instructions: generation.instructions)
+            do {
+                for try await snapshot in session.streamResponse(to: prompt) {
+                    try Task.checkCancellation()
+                    answer = snapshot.content
+                    if !answer.isEmpty { await update(answer) }
+                }
+                break
+            } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
+                throw BotError(
+                    "This message is too long for Apple Intelligence. Try a shorter excerpt or reset the conversation."
+                )
+            } catch LanguageModelSession.GenerationError.guardrailViolation, LanguageModelSession
+                .GenerationError
+                .refusal
+            {
+                throw BotError("Apple Intelligence declined this request.")
+            } catch LanguageModelSession.GenerationError.unsupportedLanguageOrLocale {
+                throw BotError("This language isn't supported by the on-device model.")
+            } catch LanguageModelSession.GenerationError.rateLimited, LanguageModelSession.GenerationError
+                .concurrentRequests
+            {
+                throw BotError("Apple Intelligence is busy. Give it a moment and try again.")
+            } catch {
                 try Task.checkCancellation()
-                answer = snapshot.content
-                if !answer.isEmpty { await update(answer) }
+                if OnDeviceStatus.missingAssets(error) {
+                    // An enabled system model can temporarily lose access to
+                    // its asset catalog. Never restart a partially emitted
+                    // reply or reroute a failed request to another provider.
+                    if attempt == 0 && answer.isEmpty {
+                        try await Task.sleep(for: .seconds(1))
+                        continue
+                    }
+                    throw BotError(OnDeviceStatus.assetMessage)
+                }
+                throw BotError(
+                    "The on-device model couldn’t finish. Check Apple Intelligence in Settings and try again.")
             }
-        } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
-            throw BotError(
-                "This message is too long for Apple Intelligence. Try a shorter excerpt or reset the conversation."
-            )
-        } catch LanguageModelSession.GenerationError.guardrailViolation, LanguageModelSession.GenerationError
-            .refusal
-        {
-            throw BotError("Apple Intelligence declined this request.")
-        } catch LanguageModelSession.GenerationError.unsupportedLanguageOrLocale {
-            throw BotError("This language isn't supported by the on-device model.")
-        } catch LanguageModelSession.GenerationError.rateLimited, LanguageModelSession.GenerationError
-            .concurrentRequests
-        {
-            throw BotError("Apple Intelligence is busy. Give it a moment and try again.")
-        } catch {
-            try Task.checkCancellation()
-            throw BotError(
-                "The on-device model couldn’t finish. Check Apple Intelligence in Settings and try again.")
         }
         try Task.checkCancellation()
         guard !answer.trimmed.isEmpty else {
@@ -105,6 +119,33 @@ private actor OnDeviceModel {
 }
 
 enum OnDeviceStatus {
+    static let assetMessage =
+        "Apple Intelligence couldn’t load its on-device model. Check Apple Intelligence & Siri in Settings, then try again. Notes, summaries and word counts still work from + → Offline tools."
+
+    // On iOS 26 a missing model catalog can be wrapped in an NSError even
+    // when the availability check has already returned .available.
+    static func missingAssets(_ error: Error, depth: Int = 0) -> Bool {
+        guard depth < 5 else { return false }
+        if let generation = error as? LanguageModelSession.GenerationError, case .assetsUnavailable = generation
+        {
+            return true
+        }
+        let cause = error as NSError
+        if cause.domain == "com.apple.UnifiedAssetFramework" && cause.code == 5000 { return true }
+        // iOS 26.0 Simulator wraps the catalog failure in this NSError
+        // and drops the asset-framework child before handing it to Swift.
+        if cause.domain == "ModelManagerServices.ModelManagerError" && cause.code == 1026 { return true }
+        if let inner = cause.userInfo[NSUnderlyingErrorKey] as? NSError,
+            missingAssets(inner, depth: depth + 1)
+        {
+            return true
+        }
+        if let group = cause.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError] {
+            return group.contains { missingAssets($0, depth: depth + 1) }
+        }
+        return false
+    }
+
     static var reason: String? {
         switch SystemLanguageModel.default.availability {
         case .available: nil

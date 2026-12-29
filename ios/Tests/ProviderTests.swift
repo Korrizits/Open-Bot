@@ -142,3 +142,19 @@ func liveAppleIntelligence() async throws {
     let model = Connection(name: "test", format: .chat, base: address, model: "demo")
     #expect(throws: BotError.self) { try model.checked() }
 }
+@Test func unavailableModelAssetsAreDistinguishedFromOtherErrors() {
+    let missing = NSError(domain: "com.apple.UnifiedAssetFramework", code: 5000)
+    let wrapped = NSError(domain: "Fixture", code: 1, userInfo: [NSUnderlyingErrorKey: missing])
+    let group = NSError(domain: "Fixture", code: 2, userInfo: [NSMultipleUnderlyingErrorsKey: [wrapped]])
+    #expect(OnDeviceStatus.missingAssets(missing))
+    #expect(OnDeviceStatus.missingAssets(group))
+    let catalog = NSError(domain: "ModelManagerServices.ModelManagerError", code: 1026)
+    let generation = NSError(
+        domain: "FoundationModels.LanguageModelSession.GenerationError", code: -1,
+        userInfo: [NSMultipleUnderlyingErrorsKey: [catalog]])
+    #expect(OnDeviceStatus.missingAssets(generation))
+    #expect(!OnDeviceStatus.missingAssets(NSError(domain: "Provider", code: 1026)))
+    #expect(!OnDeviceStatus.missingAssets(NSError(domain: "Provider", code: 5000)))
+    #expect(!OnDeviceStatus.missingAssets(CancellationError()))
+    #expect(!OnDeviceStatus.missingAssets(BotError("Arbitrary model error")))
+}
