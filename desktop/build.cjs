@@ -61,7 +61,9 @@ function rebrandHelpers(frameworks) {
   }
 }
 async function build() {
-  prepare(process.env.GROK_BOT_APP);
+  if (process.argv.includes("--from-vendor"))
+    await require("./vendor.cjs").prepareFromVendor();
+  else prepare(process.env.GROK_BOT_APP);
   const work = fs.mkdtempSync(join(target, "bundle-"));
   const bundle = join(work, name + ".app");
   const dist = join(__dirname, "node_modules/electron/dist");
