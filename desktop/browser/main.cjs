@@ -14,6 +14,7 @@ const { createPublicWebProxy, isPublicAddress } = require(
     ? "../public-web-proxy.cjs"
     : "../../src/browser-seats/public-web-proxy.cjs",
 );
+const { Research } = require("./tasks.cjs");
 const { publicUrl, makeQuestion } = require("./policy.cjs");
 const { isolate, protect, from } = require("../shell.cjs");
 const address = (value) => publicUrl(value, isPublicAddress);
@@ -94,8 +95,8 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
     }
     if (old) {
       old.panel.show();
-      if (initial && !old.preview) old.navigate(initial);
-      return;
+      if (initial && !old.preview && !old.task) old.navigate(initial);
+      return old;
     }
     const bot = store.bot(id);
     pending.add(id);
@@ -114,7 +115,8 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
         minWidth: 660,
         minHeight: 485,
         title: bot.name + " · Private browser",
-        titleBarStyle: "hiddenInset",
+        titleBarStyle: process.platform === "win32" ? "default" : "hiddenInset",
+        autoHideMenuBar: true,
         trafficLightPosition: { x: 16, y: 23 },
         backgroundColor: nativeTheme.shouldUseDarkColors
           ? "#181818"
@@ -144,7 +146,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       content.on("before-input-event", (e, input) => {
         if (
           input.type === "keyDown" &&
-          input.meta &&
+          (input.meta || input.control) &&
           input.key.toLowerCase() === "l"
         ) {
           e.preventDefault();
@@ -175,13 +177,14 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       content.setWindowOpenHandler(() => ({ action: "deny" }));
       content.setAudioMuted(true);
       panel.contentView.addChildView(view);
+      let taskbar = false;
       const layout = () => {
         const [width, height] = panel.getContentSize();
         view.setBounds({
           x: 0,
-          y: 62,
+          y: taskbar ? 106 : 62,
           width,
-          height: Math.max(1, height - 62),
+          height: Math.max(1, height - (taskbar ? 106 : 62)),
         });
       };
       layout();
@@ -201,10 +204,14 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       b.refresh = () => {
         if (panel.isDestroyed() || content.isDestroyed()) return;
         const { navigationHistory: h } = content;
-        const visible = !!b.url && !b.preview && !b.error;
+        const visible = !!b.url && !b.preview && !b.error && !b.task?.pending;
+        taskbar = !!b.task && !b.task.pending && !b.preview;
+        layout();
         view.setVisible(visible);
         const state = {
           name: bot.name,
+          task: b.task?.state || null,
+          auto: !!b.auto,
           url: b.url,
           loading: b.loading,
           error: b.error,
@@ -215,23 +222,44 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
         panel.webContents.send("browser:state", state);
         return state;
       };
-      b.navigate = (raw) => {
+      b.navigate = (raw, auto = false) => {
         const url = address(raw).href;
+        b.auto = auto ? randomUUID() : null;
+        const token = b.auto;
         b.error = "";
         b.loading = true;
         b.refresh();
-        content.loadURL(url).catch((e) => {
-          if (
-            e.code !== "ERR_ABORTED" &&
-            !panel.isDestroyed() &&
-            !content.isLoadingMainFrame()
-          ) {
-            b.error =
-              "Couldn’t open this site. Check the public address and your connection.";
-            b.loading = false;
-            b.refresh();
-          }
-        });
+        content
+          .loadURL(url)
+          .then(() => {
+            if (!token) return;
+            setTimeout(() => {
+              if (
+                b.auto !== token ||
+                !b.task ||
+                b.preview ||
+                panel.isDestroyed()
+              )
+                return;
+              b.auto = null;
+              b.refresh();
+              if (!b.error && !b.loading && b.url)
+                panel.webContents.send("browser:review", b.task.id);
+            }, 550);
+          })
+          .catch((e) => {
+            if (b.auto === token) b.auto = null;
+            if (
+              e.code !== "ERR_ABORTED" &&
+              !panel.isDestroyed() &&
+              !content.isLoadingMainFrame()
+            ) {
+              b.error =
+                "Couldn’t open this site. Check the public address and your connection.";
+              b.loading = false;
+              b.refresh();
+            }
+          });
       };
       function update() {
         b.loading = content.isLoadingMainFrame();
@@ -262,6 +290,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       });
       panel.on("closed", () => {
         windows.delete(id);
+        b.task?.cancel();
         if (!content.isDestroyed())
           content.close({ waitForBeforeUnload: false });
         proxy.close().catch(() => {});
@@ -272,6 +301,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       });
       panel.webContents.on("did-start-loading", () => {
         b.preview = null;
+        b.task?.cancel();
         view.setVisible(false);
       });
       panel.once("ready-to-show", () => {
@@ -280,6 +310,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       });
       await panel.loadFile(path.join(__dirname, "index.html"));
       if (initial && !panel.isDestroyed()) b.navigate(initial);
+      if (!panel.isDestroyed()) return b;
     } catch (e) {
       if (panel && !panel.isDestroyed()) panel.destroy();
       if (content && !content.isDestroyed())
@@ -290,13 +321,52 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       pending.delete(id);
     }
   }
+  async function research({ id, plan, route, signal }) {
+    if (signal.aborted) return null;
+    const b = await open(id);
+    if (signal.aborted || closed) return null;
+    if (!b || b.task || b.preview)
+      throw Error("Finish the current page review, then try again.");
+    const task = new Research(plan, isPublicAddress, route, signal, () => {
+      if (b.task !== task) return;
+      b.task = null;
+      b.preview = null;
+      if (b.auto && !b.content.isDestroyed()) b.content.stop();
+      b.auto = null;
+      b.refresh();
+    });
+    b.task = task;
+    b.panel.show();
+    b.panel.webContents.focus();
+    b.refresh();
+    return task.promise;
+  }
   ipcMain.handle("browser:request", async (event, action, data) => {
     const b = [...windows.values()].find((item) => from(item.panel, event));
     if (!b || closed) return { error: "This browser is closed." };
     const { content, id, panel } = b;
     try {
       if (action === "load") return { state: b.refresh() };
+      if (action === "approve") {
+        if (
+          !b.task ||
+          b.task.id !== data?.id ||
+          store.destinations(id).route !== b.task.route
+        )
+          throw Error("The request changed. Cancel and ask again.");
+        b.navigate(b.task.approve(), true);
+        return {};
+      }
+      if (action === "takeover") {
+        b.auto = null;
+        b.preview = null;
+        b.refresh();
+        return {};
+      }
+      if (b.task?.pending && action !== "cancel")
+        throw Error("Review the proposed website before continuing.");
       if (action === "cancel") {
+        b.task?.cancel();
         b.preview = null;
         b.refresh();
         return {};
@@ -305,8 +375,21 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
         if (!b.preview) throw Error("Preview this page first.");
         if (store.destinations(id).route !== b.preview.route)
           throw Error("Your model changed. Cancel and preview the page again.");
-        const prompt = makeQuestion(b.preview, data);
-        coordinator.send({ agentId: id, clientNonce: randomUUID(), prompt });
+        if (b.task) {
+          if (
+            b.preview.request !== b.task.id ||
+            b.preview.route !== b.task.route
+          )
+            throw Error("The recipient changed. Cancel and try again.");
+          if (!b.task.submit(b.preview, data)) {
+            b.preview = null;
+            b.refresh();
+            return { next: true };
+          }
+        } else {
+          const prompt = makeQuestion(b.preview, data);
+          coordinator.send({ agentId: id, clientNonce: randomUUID(), prompt });
+        }
         b.preview = null;
         b.refresh();
         focusAgent(id);
@@ -318,11 +401,15 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
         if (!b.url || b.loading || b.error)
           throw Error("Open a page and wait for it to finish loading.");
         const before = address(b.url);
+        const task = b.task;
+        b.auto = null;
         const text = await content.executeJavaScriptInIsolatedWorld(1001, [
           { code: "(" + excerpt.toString() + ")()" },
         ]);
         if (
           panel.isDestroyed() ||
+          b.task !== task ||
+          b.preview ||
           content.getURL() !== before.href ||
           b.loading
         )
@@ -332,18 +419,31 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
             "No text found. Select some text on the page and try again.",
           );
         const dest = store.destinations(id);
-        const length = dest.onDevice ? 4600 : 16000;
-        b.preview = { origin: before.origin, route: dest.route };
+        if (task && dest.route !== task.route)
+          throw Error(
+            "The model changed. End the browser request and ask again.",
+          );
+        const length = Math.floor(
+          (dest.onDevice ? 4600 : 16000) / (task?.total || 1),
+        );
+        b.preview = {
+          origin: before.origin,
+          route: dest.route,
+          request: task?.id,
+          limit: length,
+        };
         b.refresh();
         return {
           preview: {
             origin: before.origin,
             text: text.slice(0, length),
+            question: task?.question,
             model: dest.model,
             limit: length,
           },
         };
       }
+      b.auto = null;
       if (action === "navigate") b.navigate(data);
       else if (action === "back") content.navigationHistory.goBack();
       else if (action === "forward") content.navigationHistory.goForward();
@@ -369,6 +469,6 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
     closed = true;
     for (const b of windows.values()) b.panel.destroy();
   };
-  return { open, prune, close };
+  return { open, research, prune, close };
 }
 module.exports = { bindBrowser };

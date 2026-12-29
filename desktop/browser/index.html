@@ -41,6 +41,25 @@
       </form>
       <button id="ask" class="primary" disabled>Ask bot</button>
     </header>
+    <section id="proposal" hidden>
+      <div class="step" id="counter"></div>
+      <h1 id="title"></h1>
+      <p id="question"></p>
+      <div id="url"></div>
+      <p>
+        The site will see your network address. You can browse or take over
+        before choosing exactly what to share with the model.
+      </p>
+      <div class="actions">
+        <button id="decline">Cancel</button
+        ><button id="approve" class="primary">Open page</button>
+      </div>
+    </section>
+    <div id="taskbar" hidden>
+      <strong id="activity"></strong><span></span
+      ><button id="takeover">Take over</button
+      ><button id="end">End task</button>
+    </div>
     <section id="home">
       <svg class="globe" viewBox="0 0 44 44">
         <circle cx="22" cy="22" r="18" />
@@ -74,6 +93,7 @@
       <textarea id="prompt" rows="2" maxlength="3000" required>
 Summarize this page and highlight the key points.</textarea>
       <div class="actions">
+        <button type="button" id="browse" hidden>Keep browsing</button>
         <button type="button" id="cancel">Cancel</button
         ><button class="primary" id="send">Send to chat</button>
       </div>

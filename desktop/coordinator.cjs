@@ -1,5 +1,6 @@
 "use strict";
 const { randomUUID } = require("node:crypto");
+const { taskFor } = require("./browser/tasks.cjs");
 const { Library, command } = require("./library.cjs");
 const { speakers, isStop } = require("./chat.cjs");
 const { Routines } = require("./routines.cjs");
@@ -68,13 +69,14 @@ function history(entries, agent) {
 class Coordinator {
   constructor(
     store,
-    { helper, notify = () => {}, infer = generate, attachments } = {},
+    { helper, notify = () => {}, infer = generate, attachments, research } = {},
   ) {
     this.store = store;
     this.helper = helper;
     this.notify = notify;
     this.infer = infer;
     this.attachments = attachments;
+    this.research = research;
     this.active = new Map();
     this.ports = new Set();
     this.closed = false;
@@ -548,6 +550,11 @@ class Coordinator {
         return receipt;
       }
     }
+    const plan =
+      direct && this.research && !bot.isGroup && !files && !user.replyTo
+        ? taskFor(prompt)
+        : null;
+    if (plan) user.localOnly = true;
     const agents = bot.isGroup
       ? speakers(
           bot.memberIds.map((member) => s.bot(member)),
@@ -561,6 +568,7 @@ class Coordinator {
     const connections = new Map(agents.map((a) => [a.id, s.connection(a.id)]));
     const job = {
       agents,
+      review: plan ? { plan, user, route: s.destinations(id).route } : null,
       guidance: new Map(
         agents.map((agent) => [
           agent.id,
@@ -622,6 +630,50 @@ class Coordinator {
   }
   async run(id, job) {
     const s = this.store;
+    if (this.active.get(id) !== job) return;
+    if (job.review) {
+      const { plan, user, route } = job.review;
+      let approved, problem;
+      try {
+        if (s.destinations(id).route !== route)
+          throw Error(
+            "The model changed. Ask again to review the new destination.",
+          );
+        approved = await this.research({
+          id,
+          plan,
+          route,
+          signal: job.abort.signal,
+        });
+        if (this.active.get(id) !== job) return;
+        if (s.destinations(id).route !== route)
+          throw Error("The model changed. The page was not sent.");
+      } catch (e) {
+        problem = e.message;
+      }
+      if (this.active.get(id) !== job) return;
+      if (problem || !approved) {
+        job.failed = true;
+        this.active.delete(id);
+        job.connections.clear();
+        this.finishMessage(
+          id,
+          entry(
+            "assistant",
+            problem || "Browser request canceled. No page text was sent.",
+            { localOnly: true },
+          ),
+        );
+        this.publish();
+        this.notify("busy", id);
+        return;
+      }
+      // Never forward the original URL, search string or unedited page. Only
+      // the reviewed question and excerpt become part of model history.
+      const original = s.entry(id, user.id);
+      s.saveEntry(id, { ...original, localOnly: false, context: approved });
+      job.review = null;
+    }
     for (const agent of job.agents) {
       if (this.active.get(id) !== job) return;
       const messages = history(s.page({ id, limit: 120 }).entries, agent);
@@ -742,6 +794,13 @@ class Coordinator {
     this.active.delete(id);
     job.abort.abort();
     job.connections.clear();
+    if (!deleting && job.review && !job.current) {
+      job.failed = true;
+      this.finishMessage(
+        id,
+        entry("assistant", "Browser request stopped.", { localOnly: true }),
+      );
+    }
     if (!deleting && job.current) {
       const msg = job.current;
       job.failed = true;

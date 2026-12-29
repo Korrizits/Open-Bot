@@ -750,3 +750,83 @@ test("desktops without Apple Intelligence wait for an explicit provider, includi
   s.removeModel(proxy);
   assert.throws(() => s.connection(id), /Choose a model/);
 });
+test("research approval is bound to the selected connection and canceled instructions stay local", async (t) => {
+  const seen = [];
+  const {
+    c,
+    store: s,
+    id,
+    prompt,
+  } = setup(t, async (c, args) => {
+    seen.push(args.messages);
+    return "Ready";
+  });
+  const task = Promise.withResolvers(),
+    ready = Promise.withResolvers();
+  c.research = () => {
+    ready.resolve();
+    return task.promise;
+  };
+  const ask = {
+    ...prompt,
+    prompt: "Review https://example.org/private?test=abc",
+  };
+  c.call("sendPrompt", ask);
+  const job = c.active.get(id);
+  await ready.promise;
+  assert.equal(seen.length, 0);
+  s.choose(id, s.saveModel(config));
+  task.resolve("Approved text");
+  await job.done;
+  assert.equal(seen.length, 0);
+  assert.match(s.page({ id }).entries.at(-1).content, /model changed/);
+  c.research = async () => null;
+  c.call("sendPrompt", { ...ask, clientNonce: "canceled" });
+  await c.active.get(id).done;
+  c.research = async () =>
+    "Review this\n\nSource: https://example.org\n\nExcerpts";
+  c.call("sendPrompt", { ...ask, clientNonce: "approved" });
+  await c.active.get(id).done;
+  assert.equal(seen.length, 1);
+  assert.match(JSON.stringify(seen), /Excerpts/);
+  assert.doesNotMatch(
+    JSON.stringify(seen),
+    /private|Approved text|test=abc|canceled/,
+  );
+  assert.doesNotMatch(
+    JSON.stringify(c.call("getAgentTranscriptTail", { id })),
+    /Excerpts/,
+  );
+});
+test("stop and stale research approvals cannot deliver data, and background prompts never launch browsing", async (t) => {
+  const seen = [];
+  const { c, id, prompt } = setup(t, async (c, args) => {
+    seen.push(args.messages);
+    return "Done";
+  });
+  const ready = Promise.withResolvers(),
+    deferred = Promise.withResolvers();
+  let opens = 0;
+  c.research = ({ signal }) => {
+    opens++;
+    ready.resolve(signal);
+    return deferred.promise;
+  };
+  const ask = { ...prompt, prompt: "Read https://example.org/secret" };
+  c.call("sendPrompt", ask);
+  const job = c.active.get(id),
+    signal = await ready.promise;
+  c.stop(id);
+  assert.ok(signal.aborted);
+  deferred.resolve("stale response");
+  await job.done;
+  c.send({
+    ...ask,
+    clientNonce: "routine",
+    prompt: "Read https://example.org/normal",
+  });
+  await c.active.get(id).done;
+  assert.equal(opens, 1);
+  assert.equal(seen.length, 1);
+  assert.doesNotMatch(JSON.stringify(seen), /secret|stale/);
+});

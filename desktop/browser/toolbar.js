@@ -11,22 +11,44 @@ function message(text) {
 }
 function update(next) {
   const changed = next.url !== state.url;
+  const ended = !!state.task && !next.task;
   state = next;
+  if (ended && reviewing) done();
+  const task = next.task;
+  const pending = !!task?.pending;
+  $("proposal").hidden = !pending;
+  $("taskbar").hidden = !task || pending || reviewing;
+  if (task) {
+    $("counter").textContent = "Source " + task.index + " of " + task.total;
+    $("title").textContent = "Let " + next.name + " open this page?";
+    $("url").textContent = task.url;
+    $("question").textContent = task.question;
+    $("takeover").hidden = !next.auto;
+    $("activity").textContent = next.auto
+      ? "Opening source " + task.index + " for review…"
+      : "You’re in control. Choose Ask bot to review this page.";
+  }
+  $("browse").hidden = !task;
+  $("send").textContent =
+    task && task.index < task.total
+      ? "Keep excerpt and continue"
+      : "Send to chat";
+  const locked = reviewing || pending;
   if (changed || document.activeElement !== $("address"))
     $("address").value = next.url;
   $("hint").textContent =
     next.error ||
     (next.loading ? "Opening site…" : "Isolated session for " + next.name);
-  $("home").hidden = reviewing || next.visible;
-  $("back").disabled = reviewing || !next.back;
-  $("forward").disabled = reviewing || !next.forward;
-  $("ask").disabled = reviewing || !next.visible || next.loading;
-  $("reload").disabled = reviewing || (!next.url && !next.loading);
+  $("home").hidden = locked || next.visible;
+  $("back").disabled = locked || !next.back;
+  $("forward").disabled = locked || !next.forward;
+  $("ask").disabled = locked || !next.visible || next.loading;
+  $("reload").disabled = locked || (!next.url && !next.loading);
   $("reload").classList.toggle("loading", next.loading);
   $("reload").title = next.loading ? "Stop loading" : "Reload";
   $("reload").setAttribute("aria-label", $("reload").title);
-  $("go").disabled = reviewing;
-  $("address").disabled = reviewing;
+  $("go").disabled = locked;
+  $("address").disabled = locked;
 }
 async function request(action, data) {
   message("");
@@ -68,6 +90,7 @@ $("ask").onclick = async () => {
   $("excerpt").maxLength = preview.limit;
   $("review").hidden = false;
   update(state);
+  if (preview.question) $("prompt").value = preview.question;
   $("prompt").select();
 };
 function done() {
@@ -85,22 +108,32 @@ $("review").onsubmit = async (e) => {
   e.preventDefault();
   $("send").disabled = true;
   try {
-    const { sent } = await request("send", {
+    const { sent, next } = await request("send", {
       prompt: $("prompt").value,
       text: $("excerpt").value,
     });
-    if (sent) done();
+    if (sent || next) done();
   } finally {
     $("send").disabled = false;
   }
 };
 document.onkeydown = (e) => {
   if (e.key === "Escape" && reviewing) $("cancel").click();
-  if (e.key === "l" && e.metaKey) {
+  if (e.key === "l" && (e.metaKey || e.ctrlKey)) {
     e.preventDefault();
     $("address").select();
   }
 };
+$("approve").onclick = () => request("approve", { id: state.task?.id });
+$("end").onclick = $("decline").onclick = () => request("cancel");
+$("takeover").onclick = () => request("takeover");
+$("browse").onclick = async () => {
+  await request("takeover");
+  done();
+};
+window.site.onReview((id) => {
+  if (state.task?.id === id && !reviewing) $("ask").click();
+});
 window.site.onLocation(() => $("address").select());
 window.site.onState(update);
 request("load");

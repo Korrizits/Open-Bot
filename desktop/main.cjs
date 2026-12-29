@@ -178,6 +178,7 @@ async function launch({
   c = new Coordinator(store, {
     helper,
     attachments: files,
+    research: (request) => browser.research(request),
     infer,
     notify(event, value) {
       if (quitting) return;

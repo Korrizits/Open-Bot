@@ -208,10 +208,65 @@ async function behavior() {
       JSON.stringify(requests.at(-1)),
       /metric units|owner for every/,
     );
+    if (process.env.OPENBOT_TEST_WEB === "1") {
+      const [browser] = await Promise.all([
+        app.waitForEvent("window", { timeout: 55000 }),
+        chat("Search the web for a botanical garden"),
+      ]);
+      check(browser);
+      const website = browser.locator("#url");
+      await website
+        .filter({ hasText: /duckduckgo\.com/ })
+        .waitFor({ timeout: 40000 });
+      await browser.locator("#decline").click();
+      await visible("Browser request canceled.");
+      assert.equal(requests.length, 8);
+      await chat("Compare https://www.iana.org/ and https://example.com/");
+      await website.filter({ hasText: /www\.iana\.org/ }).waitFor();
+      for (const [i, source] of ["IANA", "Example Domain"].entries()) {
+        await browser.locator("#approve").click();
+        await browser.locator("#excerpt").waitFor({ timeout: 60000 });
+        const excerpt = await browser.locator("#excerpt").inputValue();
+        assert.ok(excerpt.length > 20, "Empty excerpt " + source);
+        assert.equal(requests.length, 8);
+        await browser
+          .locator("#excerpt")
+          .fill("Reviewed public source " + (i + 1));
+        await browser.locator("#prompt").fill("Compare in one sentence");
+        await browser.locator("#send").click();
+        if (!i) await website.filter({ hasText: /example\.com/ }).waitFor();
+      }
+      await visible("Completed request 9");
+      const approved = requests.at(-1).at(-1).content;
+      assert.match(
+        approved,
+        /Reviewed public source 1[\s\S]+Reviewed public source 2/,
+      );
+      assert.doesNotMatch(approved, /Internet Assigned Numbers|Example Domain/);
+      await chat("Read https://www.iana.org/");
+      await browser.locator("#approve").waitFor();
+      await browser.close();
+      await visible("Browser request canceled.");
+      assert.equal(requests.length, 9);
+      console.log(
+        "✓ Public sites from chat, search consent, multi-page review, safe close and one grounded request",
+      );
+    }
     assert.deepEqual(errors, []);
     console.log("✓ Restart, memory correction and durable skills");
   } catch (e) {
     if (p && !p.isClosed()) {
+      for (const w of app.windows().filter((w) => w !== p && !w.isClosed())) {
+        console.error(
+          "Panel view:",
+          (
+            await w
+              .locator("body")
+              .innerText({ timeout: 2000 })
+              .catch(() => "")
+          ).slice(-450),
+        );
+      }
       console.error(
         "Last view:",
         (

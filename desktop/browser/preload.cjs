@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld("site", {
   onState: (listener) => {
     ipcRenderer.on("browser:state", (_, next) => listener(next));
   },
+  onReview: (listener) =>
+    ipcRenderer.on("browser:review", (_, id) => listener(id)),
   onLocation: (listener) => {
     ipcRenderer.on("browser:location", () => listener());
   },

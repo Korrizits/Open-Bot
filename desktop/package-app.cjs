@@ -29,6 +29,7 @@ const common = [
   "voice/view.js",
   "browser/index.html",
   "browser/main.cjs",
+  "browser/tasks.cjs",
   "browser/policy.cjs",
   "browser/preload.cjs",
   "browser/style.css",

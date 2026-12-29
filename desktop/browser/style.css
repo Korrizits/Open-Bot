@@ -205,3 +205,59 @@ textarea {
   border: 1px solid var(--line);
   padding: 11px 17px;
 }
+#proposal {
+  margin: clamp(14px, 8vh, 96px) auto;
+  padding: 24px 34px;
+  width: min(94vw, 530px);
+  overflow-wrap: anywhere;
+}
+#proposal .step {
+  font-weight: 600;
+  color: var(--mute);
+  margin-bottom: 12px;
+}
+#proposal p {
+  font-size: 14px;
+  line-height: 1.6;
+}
+#proposal .actions {
+  margin-top: 22px;
+}
+#url {
+  background: var(--field);
+  padding: 13px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  max-height: 120px;
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.5;
+  user-select: text;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+#question {
+  max-height: 96px;
+  overflow: auto;
+}
+#taskbar {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+#taskbar strong {
+  font-weight: 500;
+  color: var(--mute);
+}
+#taskbar span {
+  flex: 1;
+}
+#taskbar button {
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 0 12px;
+}
