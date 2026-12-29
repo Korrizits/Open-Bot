@@ -10,7 +10,7 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 
 ## Security boundaries
 
-### Desktop 0.3.0 and iPhone 0.4.0
+### Desktop 0.3.0 and iPhone 0.5.0
 
 The public desktop shells include an isolated first-run window. Download size and digest, archive digest, renderer digest and version are pinned per platform in [compatibility.cjs](desktop/compatibility.cjs). Mac imports require the reviewed application signature. Windows imports read a specific, verified installer payload or a matching archive. Setup does not execute the installer. The cache is checked on launch. Keep the local cache, private builds, user data, device profiles and signing material out of public packages.
 
@@ -18,7 +18,9 @@ The desktop renderer, model settings, voice and browser controls run in separate
 
 The iPhone app starts with no external model selected. The build verifies SHA-256 digests for Qwen and llama.cpp. The CLIProxyAPI bridge is linked into the app and prepares provider requests on the phone. OpenAI and OpenRouter authorization use short-lived loopback callbacks and PKCE. The app keeps credentials in device-only Keychain records. Model connections use HTTPS or loopback and reject redirects. A chosen proxy can relay requests off the device.
 
-WebKit sessions are ephemeral by default. Opting into storage enables a per-chat store. Website text and model output are untrusted. Navigation uses observed links and website search controls with limits on page count and destinations. Take over for sign-in and check excerpts from signed-in sessions before sharing. Removing cookies does not remove messages. Bot handoffs use a fixed roster and bounded recursion. Review the destination list for online turns. See the [phone guide](ios/README.md) for permissions, data removal and signing.
+The optional model uses a pinned source, byte limit and SHA-256 digest. The phone verifies the download before replacing an installed model and again on first use in a new process. Attachments cannot supply model weights.
+
+WebKit sessions are ephemeral by default. Opting into storage enables a per-chat store. Website text and model output are untrusted. Navigation uses observed links and website search controls with limits on page count and destinations. Take over for sign-in and check excerpts from signed-in sessions before sharing. PDF reading checks the requested address, response type and size before using PDFKit. Removing cookies leaves saved reading copies and messages in place. Bot handoffs use a fixed roster and bounded recursion. Review the destination list for online turns. See the [phone guide](ios/README.md) for permissions, data removal and signing.
 
 Unsigned Windows and iPhone packages and ad hoc Mac builds lack verified publisher identity. Verify the source, compare release digests and follow platform signing requirements. A checksum alone cannot establish who built a package.
 

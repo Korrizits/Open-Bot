@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.5.0 · iPhone
+
+- Reply in a thread and return to it through chat, search or a linked bot answer. Keep separate drafts in each conversation.
+- Let an assignment wait for a busy bot. Cancel it from either chat while the earlier task continues.
+- Browse in four WebKit tabs, compare chosen URLs, follow another result after reaching a dead end, read PDFs and keep articles offline.
+- Choose an optional 1.5B Qwen model for offline replies. Watch download progress, cancel or remove it from Models.
+- Keep voice calls under the chat header. Play local voice memos, reveal the transcript, seek, change speed or export a WAV.
+
 ## 0.4.0 · iPhone
 
 - Let bots message one another directly. Follow the exchange from either conversation, stop the task from either side and return to the original answer. Use a specialist for research without replacing its unsent draft.

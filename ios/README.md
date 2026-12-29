@@ -9,6 +9,7 @@ Open Bot is a native SwiftUI app for iOS 26 and newer. It has its own workspace,
 | **On device** (default) | Uses Apple Intelligence when ready. If the model is disabled, unsupported, missing its assets or silent for the first 20 seconds, the built-in Qwen model can answer locally. A refusal or a partially generated response never triggers a switch. |
 | **Apple Intelligence** | Uses only Apple’s [on-device Foundation Models framework](https://developer.apple.com/documentation/foundationmodels) on a [supported iPhone](https://support.apple.com/en-us/121115) with the system model enabled and downloaded. |
 | **Qwen 2.5** | Uses only the included [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) Q4_K_M weights and [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13791) in the app. The weights take about 491 MB. No additional model download is required. |
+| **Qwen 2.5 1.5B** | Download the [larger Q4_K_M model](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) once under **Settings → Models**. The 1.12 GB download defaults to Wi-Fi. Keep the app open for the transfer and check, then choose the model in a bot’s profile. It needs more memory. Removing it switches those bots to the included Qwen model. |
 
 Qwen works best with short requests. It can make mistakes. This build reserves 512 of its 4,096 context tokens for the answer, drops older history when needed and asks for a shorter message if the current input cannot fit. It does not load arbitrary models from attachments. You can use the local tools, notes, files, search and routines without invoking either language model. See [model and runtime licenses](OpenBot/ModelLicenses.txt).
 
@@ -18,7 +19,7 @@ The GitHub release includes an **unsigned device IPA**. A stock iPhone requires 
 
 ### Install a release
 
-Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.4.0-iPhone-unsigned.ipa`.
+Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.5.0-iPhone-unsigned.ipa`.
 
 If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load the IPA and use Apple ID signing. Keep the embedded extension enabled so Live Activities and Dynamic Island work. Leave file sharing off to keep the workspace private. A paired phone with Wi-Fi sync enabled can install over the local network. Unlock it if prompted. With a free Apple account the signature lasts seven days, so refresh the same app with the same account before it expires.
 
@@ -57,6 +58,7 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - Tap the name at the top of a chat to edit a bot’s name, shape, color, role and model. Duplicate a role without copying chat, learned memory or files. Copied routines start paused.
 - Use **+** on the Bots screen to create bots or a group of two to six. Long-press a conversation to pin, hide, duplicate or mark it unread. Search covers messages, bots, groups, files and routines.
 - In groups, type `@` to choose one or more members. Replying to a bot addresses it. An ordinary message or `@everyone` includes all members in sequence. Earlier replies appear in later members’ context.
+- Touch and hold a completed message and choose **Reply in Thread**. The main chat and each thread keep separate drafts, quotes and attachments. Tap the reply count on a message or choose **Chat actions → Threads** to return. In a group, a thread under a bot’s message addresses that bot unless you mention a different member.
 - Send a follow-up to redirect a reply. Tap stop or send “Stop now” to end it. Long-press a message to react, select text, quote, copy, share, or hear it read aloud.
 - Use **Save as Text** on a message to export it to Files. Save an answer as a page to edit it, recover a previous revision or share a PDF or Markdown copy. Find pages, sources and files in **Chat actions → Library**.
 - In **Settings → Import memory**, choose a bot, paste text or open a text, Markdown or JSON file, then select which entries to keep. Review duplicates and available space before saving.
@@ -71,6 +73,8 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - Try “Draft an email to paul@example.org about Friday.” The card lets you correct the subject and text before opening Mail. The address comes from your request. Send or cancel in Mail.
 - Try “Every weekday at 8am, plan my morning”. Open **Set up a routine** to edit the time, time zone and prompt. Choose **Remind me** for a notification or **Run on iPhone** for a local bot. Automatic runs use the foreground app. If several times pass while it’s closed, only the most recent eligible run can catch up. Use **Run now** to test and open the history to see the reply. Your unsent draft is preserved.
 - Dictation requires a supported on-device speech language and microphone permission. Voice chat uses an individual bot with its on-device model. Dictation, voice and ongoing replies can show Live Activities on the Lock Screen and supported Dynamic Islands. They expose progress and elapsed time. Tap to open the current chat. Expand for Cancel, End, Stop or Send. Send requires authentication, local processing, a nonempty transcription and an empty draft.
+- Ask “Send me a voice memo about the route” or hold a bot reply and choose **Create voice memo**. Press play to hear it, drag along the waveform to seek, or tap the speed. Use the menu to prepare the audio silently or save a WAV file. Speech is created locally from the transcript. Each memo supports up to 3,000 characters and five minutes. Longer replies still support **Read aloud**.
+- Tap the voice chat control below the header to expand the call. Minimize it to read the chat. End the call there, press the Action Button shortcut again or leave the conversation.
 - Voice chat pauses when you leave the app. Dictation normally stops for review. With **Settings → Continue dictation in background** enabled and a Live Activity active, a dictation you start can continue for up to 56 seconds total. You can cancel from the Live Activity. iOS controls [background audio](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/playandrecord) and widget presentation.
 - Shortcuts include List Bots, Send Message, Start Dictation and Start Voice Chat. The primary bot is the default. Send Message opens a draft for review if a destination is external, work is ongoing or the chat already has a draft. Siri itself follows your Apple settings.
 
@@ -78,6 +82,7 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 
 Create at least two bots. Give a bot named Robin a role, such as research. In a private chat with the first bot, send “Ask Robin to compare these ideas” with the ideas, or use `@Robin` and a task. The first bot messages Robin, receives the reply and uses it to finish the task. A local handoff starts with the original send. A model can also choose to consult a teammate when its role fits. Smaller models may need an explicit name.
 
+- If the requested bot is busy, its new assignment can wait. Cancel the waiting assignment from either side without stopping the earlier task. Circular waits are refused. The app does not replay the queue after restarting.
 - Follow the arrow between bot names to see the other side. Both chats keep the question and reply. Stop from either chat. An unsent draft in the other chat stays put.
 - Each helper has its own role, skills and model. The exchange shares the task and any explicitly attached research excerpts. It doesn't copy a bot's whole history or personal memory store into the other chat. Consider the wording of a question before involving a model outside the phone.
 - A task can include up to four requests and three bots along any one path. The same bot cannot reappear on that path. A web assignment goes only to the named bot. To keep a task with the current speaker, include “Don’t message other bots”.
@@ -89,10 +94,14 @@ Clearing one chat leaves the other copy in place. To remove both copies, clear b
 ## Browse the web
 
 1. In a private chat, choose **+ → Browse the web**, paste an HTTPS address or ask a question such as “Search www.python.org for asyncio”. For a named assignment, try “Ask Robin to read https://example.org and summarize the page”.
-2. Check the destination or search engine. Choose a limit of one, two or four pages, then tap **Let [bot name] browse**. The phone uses WebKit to open pages. A local model chooses from links it can see. A site search uses your terms and a supported search field on that site.
+2. Check the destination or search engine. Choose a limit of one, two or four pages, then tap **Let [bot name] browse**. The phone uses WebKit to open pages. A local model can return to other results it saw during the same search. Taking over clears that list. A site search uses your terms and a supported search field on that site.
 3. Use **Take over** to navigate yourself, complete a sign-in or deal with a site prompt. Hand back control when the page is ready. You can also use **Find on page** or **Use page** to choose and edit an excerpt yourself.
 4. For an eligible private session the local bot answers in chat automatically. Saved sessions, manual captures and online models give you a draft to review. Tap a source to read the saved excerpt later, even offline.
 5. **Read in Open Bot** lets you revisit a citation with this chat’s browser. Reopening the site may show different information. Your existing draft stays unsent. Use the compass button to open the site in the system browser instead.
+
+**Compare sources.** Try “Compare https://example.org and https://example.com”. The bot reads up to four distinct public HTTPS pages in the order you give them. It skips unrelated links. An explicit link to a PDF with a known size up to 12 MB and 200 pages opens as selectable text. Password-protected PDFs and image-only scans need another format.
+
+**Tabs and offline reading.** Open **Tabs and offline pages** to switch between up to four tabs in this session. Closing the browser closes the tabs. Use **Browser settings → Save for offline** to keep up to 120,000 characters of readable page text in this chat. Reopen it from the tab list without loading the website. Sharing a passage adds a short excerpt to a draft. Removing website data leaves saved copies and chat excerpts in place.
 
 Private sessions are the default. Turn on **Keep website data for this chat** before opening a site to reuse its cookies and site storage on this phone. **Browser settings → Website data** lists saved sites and lets you remove one domain. **Clear website data** signs you out of the websites in that browser. Switching to private browsing leaves earlier saved data in place. Chat excerpts are separate. A bot researching for another bot always uses a private browser.
 
@@ -141,12 +150,15 @@ OPENBOT_IOS_APPLE=1 node ios/Scripts/test-proxy.cjs --all
 ios/Scripts/test-native-proxy.sh
 OPENBOT_IOS_PUBLIC_MODELS=1 ios/Scripts/test-native-proxy.sh
 ios/Scripts/test-offline-model.sh
+ios/Scripts/test-optional-model.sh
+OPENBOT_IOS_SPEECH=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --filter memoRecording
 ios/Scripts/package.sh
-ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.4.0-iPhone-unsigned.ipa
+ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.5.0-iPhone-unsigned.ipa
 ```
 
 - The Node harness provides a temporary loopback fixture for the five protocols, including stream decoding, model lists and rejected redirects. `--all` includes the Swift suite. `OPENBOT_IOS_APPLE=1` opts into a real request to the Mac’s on-device model. Node is only a test tool.
 - The native proxy check uses the Go library, Swift callers and synthetic sign-in callbacks. The public model option also contacts provider catalogs without keys. These checks do not validate paid inference or the entitlements of an actual account.
+- The optional-model check downloads 1.12 GB into a temporary directory. It checks cancellation, live progress, digest verification across launches, inference and deletion. The speech check renders a voice memo with an installed system voice and validates its audio without opening the microphone.
 - The offline check verifies real Qwen generation, streaming, cancellation, input limits, link selection and a two-bot task.
 - Run `ios/Scripts/test-simulator.sh` for an isolated iPhone 17 Pro. It creates a new simulator, runs the UI suite serially, writes an `.xcresult` under `build/ios-work/` and removes that simulator on exit. Add `--live-web --system-tools` to include public websites and system app actions. Add `--prepared` to reuse previously prepared dependencies.
 - For an Apple silicon simulator, install CMake 3.28 or newer, then run `ios/Scripts/prepare-model.sh --simulator` and `ios/Scripts/prepare-proxy.sh`. Run the OpenBot scheme tests with ⌘U on an iPhone 17 Pro simulator. Use a disposable simulator for integration tests.

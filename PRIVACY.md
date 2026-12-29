@@ -1,18 +1,22 @@
 # Privacy
 
-## iPhone · 0.4.0
+## iPhone · 0.5.0
 
 **Use on device** starts without an account or server. Apple Intelligence and the included Qwen model run on the phone. Local tools and memory commands work without a model. Chat records and file copies use iOS file protection and backup exclusion. API keys and sign-in tokens use non-synchronizing, device-only Keychain items. Open Bot has no analytics endpoint.
+
+**Optional model.** Downloading the larger model contacts Hugging Face and its download hosts. The request identifies the model and version. It contains no chat content or provider credentials. The app stores verified weights on this phone, outside backups. Removing the download keeps conversations.
 
 **Bots and routines.** Bots can exchange questions and answers inside the workspace. The two conversations keep their own copies. Named research assignments include the collected source excerpts. A helper uses its configured model. Check any online destinations at send time. In Settings, **Include other online models** can expand the set of eligible helpers. A local routine can run in the foreground, including one catch-up when you return.
 
 **Web browser.** WebKit sends network requests to sites you open and links followed by a bot. Searches send terms to the engine or website you choose. The phone chooses links locally. Private sessions discard their website data when closed. **Keep website data for this chat** enables a separate persistent WebKit store for that conversation. Anyone with access to the unlocked app may be able to use a signed-in site. Clear individual sites or the whole store in Browser settings. Clearing site data leaves chat excerpts intact. Saved citation URLs omit queries and fragments. Titles and excerpts can still contain personal information.
 
+**Threads and reading copies.** Thread drafts and replies are saved with their chat. All tabs in one browser share its selected website store. A PDF transfer uses WebKit and removes the temporary document after parsing. **Save for offline** creates a separate protected text copy. Clearing web storage leaves these copies and earlier chat excerpts in place.
+
 **Providers.** The app translates requests locally with the embedded CLIProxyAPI library. Hosted inference goes to the service selected for the bot. Connecting a model and choosing it for a bot are separate steps. Browser authorization visits the provider and briefly listens on the phone’s loopback interface for its callback. Fetching model IDs sends the credential, if present, without sending chat or file contents. On an approved send, a provider or proxy can receive instructions, memories, recent conversation and submitted excerpts. It can charge, retain data or forward the request. Account disconnection and API key revocation may require provider settings.
 
 **Files and system apps.** Opening a file prompts for a conversation and makes a local draft copy. A cloud file provider may download the original. Calendar, Reminders, Contacts, location and alarms depend on system permissions. Data added to a message can reach its chosen model. Calendar changes, reminders, Mail drafts and exports can sync through your accounts. Sending email requires a separate action in Mail.
 
-**Voice and Live Activities.** Dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time may appear on the Lock Screen and Dynamic Island. Others can hear spoken replies. Shortcuts, Siri and system apps follow your Apple settings. [Read the phone guide](ios/README.md).
+**Voice and Live Activities.** Voice memo playback uses a system voice to render the stored reply text in memory. Only **Save Audio** exports a WAV to the location you choose. Dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time may appear on the Lock Screen and Dynamic Island. Others can hear spoken replies. Shortcuts, Siri and system apps follow your Apple settings. [Read the phone guide](ios/README.md).
 
 ## Mac and Windows desktop · 0.3.0
 
