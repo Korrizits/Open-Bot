@@ -166,3 +166,92 @@ test("desktop archive contains only reviewed app, setup and document reader file
     ),
   );
 });
+
+test(
+  "the Windows importer reads a verified 7z member and keeps the prior cache on failure",
+  {
+    skip: !["win32", "darwin"].includes(process.platform),
+  },
+  async (t) => {
+    const asar = require("@electron/asar");
+    const { prepareCache } = require("../setup/import.cjs");
+    const { createHash } = require("node:crypto");
+    const { execFileSync } = require("node:child_process");
+    const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "open bot import-"));
+    t.after(() =>
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 4 }),
+    );
+    const archive = path.join(root, "resources", "app.asar");
+    const dist = path.join(root, "fixture", "dist");
+    const cache = path.join(root, "interface");
+    const files = new Map([
+      ["assets/app.js", Buffer.from("fixture")],
+      ["index.html", Buffer.from("sample")],
+      ["source.cjs", Buffer.from("bridge")],
+    ]);
+    fs.mkdirSync(path.dirname(archive));
+    fs.mkdirSync(path.join(dist, "electron-preload"), { recursive: true });
+    fs.mkdirSync(path.join(dist, "renderer", "assets"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dist, "renderer", "index.html"),
+      files.get("index.html"),
+    );
+    fs.writeFileSync(
+      path.join(dist, "renderer", "assets", "app.js"),
+      files.get("assets/app.js"),
+    );
+    fs.writeFileSync(
+      path.join(dist, "electron-preload", "preload.cjs"),
+      files.get("source.cjs"),
+    );
+    await asar.createPackage(path.dirname(dist), archive);
+    fs.writeFileSync(
+      path.join(root, "resources", "extra.txt"),
+      "never imported",
+    );
+    const tarPath =
+      process.platform === "darwin"
+        ? "/usr/bin/tar"
+        : path.join(process.env.SystemRoot, "System32", "tar.exe");
+    execFileSync(tarPath, ["-a", "-cf", "test.7z", "resources"], {
+      cwd: root,
+      windowsHide: true,
+    });
+    const payload = fs.readFileSync(path.join(root, "test.7z"));
+    assert.equal(payload.subarray(0, 6).toString("hex"), "377abcaf271c");
+    const bytes = Buffer.concat([
+      Buffer.from("test"),
+      payload,
+      Buffer.from("end"),
+    ]);
+    const source = path.join(root, "sample.exe");
+    fs.writeFileSync(source, bytes);
+    const target = {
+      digest: hash(bytes),
+      size: bytes.length,
+      archive: hash(fs.readFileSync(archive)),
+      payload: { offset: 4, size: payload.length, digest: hash(payload) },
+      renderer: digest(files),
+    };
+    const prepare = (overrides) =>
+      prepareCache({
+        target: { ...target, ...overrides },
+        cache,
+        source,
+        signal: AbortSignal.timeout(30000),
+        asar,
+        tarPath,
+      });
+    assert.equal((await prepare()).toString(), "bridge");
+    await assert.rejects(
+      prepare({ payload: { ...target.payload, digest: hash(bytes) } }),
+    );
+    await assert.rejects(prepare({ archive: hash(bytes) }));
+    await assert.rejects(prepare({ renderer: hash(bytes) }));
+    assert.equal(verifiedCache(cache, target).toString(), "bridge");
+    assert.ok(
+      !fs.readdirSync(root).some((name) => name.startsWith("prepare-")),
+    );
+  },
+);
