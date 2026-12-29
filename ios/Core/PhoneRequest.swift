@@ -6,6 +6,7 @@ enum PhoneRequest: Equatable {
     case today
     case clock(ClockRequest)
     case location
+    case home(HomeRequest)
     case reminders
     case contact
     case event
@@ -27,6 +28,7 @@ enum PhoneRequest: Equatable {
         else { return nil }
         if let item = Routine.parse(value) { return .routine(item) }
         guard !room.isGroup else { return nil }
+        if let home = HomeRequest.parse(value) { return .home(home) }
         if let clock = ClockRequest.parse(value) { return .clock(clock) }
         if let meeting = MeetingRequest.parse(value) { return .times(meeting) }
         let phrase = value.key.trimmingCharacters(in: CharacterSet(charactersIn: "?.!"))
@@ -78,6 +80,7 @@ enum PhoneRequest: Equatable {
         case .clock(.timer): "Review timer"
         case .clock(.alarm): "Review alarm"
         case .location: "Review my location"
+        case .home: "Open Apple Home controls"
         case .today: "Review today’s calendar"
         case .reminders: "Review open reminders"
         case .contact: "Choose a contact"
@@ -94,6 +97,8 @@ enum PhoneRequest: Equatable {
 
     var explanation: String {
         switch self {
+        case .home:
+            "Choose an accessory on your iPhone. Check its status and confirm each change. Your bot won’t receive your Home data."
         case .agenda(let request):
             request.instruction + " No changes are made until you confirm them on this iPhone."
         case .times(let request):
