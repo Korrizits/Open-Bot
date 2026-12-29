@@ -594,11 +594,23 @@ final class OpenBotUITests: XCTestCase {
             start.press(forDuration: 0.18)
             let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             let promptAlert = system.alerts.firstMatch
-            if promptAlert.waitForExistence(timeout: 6) {
-                XCTAssertTrue(
-                    promptAlert.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'alarm'"))
-                        .firstMatch.exists)
-                promptAlert.buttons["Allow"].tap()
+            if promptAlert.waitForExistence(timeout: 12) {
+                // On a busy simulator SpringBoard can expose the new alert
+                // before its first tap is effective. Only act on this app's
+                // timer question, and verify that it actually disappeared.
+                for _ in 0..<2 {
+                    let alarm = promptAlert.staticTexts.matching(
+                        NSPredicate(format: "label CONTAINS[c] 'alarm' AND label CONTAINS[c] 'Open Bot'"))
+                    guard alarm.firstMatch.exists else {
+                        XCTFail("Expected the Open Bot alarm permission prompt.")
+                        return
+                    }
+                    let allow = promptAlert.buttons["Allow"]
+                    XCTAssertTrue(allow.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                    allow.press(forDuration: 0.2)
+                    if promptAlert.waitForNonExistence(timeout: 5) { break }
+                }
+                XCTAssertTrue(promptAlert.waitForNonExistence(timeout: 5))
             }
             waitFor(element("clock.saved", in: app))
             waitFor(app.buttons["Pause"])
