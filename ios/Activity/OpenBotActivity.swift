@@ -62,6 +62,13 @@ private struct Controls: View {
 }
 
 @main
+struct OpenBotActivities: WidgetBundle {
+    var body: some Widget {
+        OpenBotActivity()
+        TimerActivity()
+    }
+}
+
 struct OpenBotActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BotActivity.self) { context in

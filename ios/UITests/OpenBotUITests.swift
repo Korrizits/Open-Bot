@@ -156,6 +156,67 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Ready on device"].exists)
     }
 
+    @MainActor func testLocationReviewDoesNotRequestPermissionOnOpen() {
+        let app = launch()
+        let prompt = element("chat.prompt", in: app)
+        open(app.buttons["welcome.start"], expecting: prompt)
+        type("Where am I?", into: prompt, in: app)
+        open(app.buttons["chat.send"], expecting: app.buttons["Review my location"])
+        open(app.buttons["Review my location"], expecting: app.buttons["location.read"])
+        XCTAssertFalse(app.buttons["location.add"].exists)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        capture("Location review")
+        open(app.buttons["Cancel"], expecting: app.buttons["Close"])
+        open(app.buttons["Close"], expecting: app.buttons["chat.send"])
+        XCTAssertEqual(prompt.value as? String, "Where am I?")
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+    }
+
+    @MainActor func testTimerRequiresReviewAndSurvivesCancellation() {
+        let app = launch()
+        let prompt = element("chat.prompt", in: app)
+        open(app.buttons["welcome.start"], expecting: prompt)
+        type("Set a timer for 90 seconds", into: prompt, in: app)
+        open(app.buttons["chat.send"], expecting: app.buttons["Review timer"])
+        open(app.buttons["Review timer"], expecting: app.buttons["clock.review"])
+        open(app.buttons["clock.review"], expecting: app.buttons["Start a timer for 1:30"])
+        capture("Confirm timer")
+        open(app.buttons["Cancel"], expecting: app.buttons["clock.review"])
+        XCTAssertFalse(element("clock.saved", in: app).exists)
+        open(app.buttons["Done"], expecting: app.buttons["Close"])
+        open(app.buttons["Close"], expecting: app.buttons["chat.send"])
+        XCTAssertEqual(prompt.value as? String, "Set a timer for 90 seconds")
+    }
+
+    #if targetEnvironment(simulator)
+        @MainActor func testSystemTimerCanPauseResumeAndCancel() throws {
+            try XCTSkipUnless(ProcessInfo.processInfo.environment["OPENBOT_ALARM"] == "1",
+                "Only run with TEST_RUNNER_OPENBOT_ALARM=1 on an isolated Simulator.")
+            let app = launch()
+            let prompt = element("chat.prompt", in: app)
+            open(app.buttons["welcome.start"], expecting: prompt)
+            type("/timer 45m", into: prompt, in: app)
+            open(app.buttons["chat.send"], expecting: app.buttons["Review timer"])
+            open(app.buttons["Review timer"], expecting: app.buttons["clock.review"])
+            open(app.buttons["clock.review"], expecting: app.buttons["Start a timer for 45:00"])
+            app.buttons["Start a timer for 45:00"].tap()
+            let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let promptAlert = system.alerts.firstMatch
+            if promptAlert.waitForExistence(timeout: 6) {
+                XCTAssertTrue(promptAlert.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'alarm'")).firstMatch.exists)
+                promptAlert.buttons["Allow"].tap()
+            }
+            waitFor(element("clock.saved", in: app))
+            waitFor(app.buttons["Pause"])
+            capture("Active timer")
+            open(app.buttons["Pause"], expecting: app.buttons["Resume"])
+            open(app.buttons["Resume"], expecting: app.buttons["Pause"])
+            open(app.buttons["clock.cancel"], expecting: app.buttons["Cancel alert"])
+            app.buttons["Cancel alert"].tap()
+            XCTAssertTrue(app.buttons["clock.cancel"].waitForNonExistence(timeout: 15))
+        }
+    #endif
+
     @MainActor func testCaptureRealWebsiteAndKeepSourceOffline() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
                           "Opt in with TEST_RUNNER_OPENBOT_LIVE_WEB=1 when a network is available.")

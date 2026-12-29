@@ -17,6 +17,9 @@ struct PhoneTools: View {
     @State private var event = false
     @State private var contact = false
     @State private var mail = false
+    @State private var showClock = false
+    @State private var showLocation = false
+    @State private var clockRequest = ClockRequest.defaultTimer
     @State private var title = ""
     @State private var due = Date().addingTimeInterval(3600)
     @State private var confirm = false
@@ -40,6 +43,9 @@ struct PhoneTools: View {
                     } label: {
                         Label("Choose contact", systemImage: "person.crop.circle")
                     }
+                    Button { showLocation = true } label: {
+                        Label("My location", systemImage: "location")
+                    }
                 } header: {
                     Text("Add to draft")
                 } footer: {
@@ -48,6 +54,12 @@ struct PhoneTools: View {
                     )
                 }
                 Section {
+                    Button {
+                        clockRequest = .defaultTimer
+                        showClock = true
+                    } label: {
+                        Label("Timers & alarms", systemImage: "timer")
+                    }
                     Button {
                         event = true
                     } label: {
@@ -77,6 +89,10 @@ struct PhoneTools: View {
             }
             .task {
                 switch requested {
+                case .clock(let request):
+                    clockRequest = request
+                    showClock = true
+                case .location: showLocation = true
                 case .event: event = true
                 case .today: await calendar()
                 case .reminders: await reminders()
@@ -89,6 +105,15 @@ struct PhoneTools: View {
                         problem = "Configure Mail on this iPhone first."
                     }
                 case .routine, nil: break
+                }
+            }
+            .sheet(isPresented: $showClock) {
+                ClockEditor(chat: room, initial: clockRequest, original: originalClockDraft)
+            }
+            .sheet(isPresented: $showLocation) {
+                LocationEditor { value in
+                    showLocation = false
+                    append(value)
                 }
             }
             .sheet(isPresented: $event) { EventEditor(store: store) }
@@ -110,6 +135,12 @@ struct PhoneTools: View {
             }
             .problem($problem)
         }
+    }
+
+    private var originalClockDraft: Draft? {
+        guard case .clock = requested, let current = app.room(room),
+            PhoneRequest.suggest(current) == requested else { return nil }
+        return current.draft
     }
 
     private func append(_ text: String) {
