@@ -23,6 +23,10 @@ struct CapturedPage: Identifiable {
     private(set) var canGoBack = false
     private(set) var canGoForward = false
     private(set) var readable = false
+    private(set) var pdf: WebPDF?
+    var currentURL: URL? { pdf?.url ?? page.url }
+    @ObservationIgnored private var requestedDocument: URL?
+    @ObservationIgnored private var pdfTransfer: WebPDFTransfer?
     var failure: String?
     @ObservationIgnored private var epoch = 0
 
@@ -72,11 +76,15 @@ struct CapturedPage: Identifiable {
         try Task.checkCancellation()
     }
 
-    func visit(_ url: URL) {
+    func visit(_ url: URL, userDestination: Bool = true) {
         guard WebDestination.allows(url) else {
             failure = WebDestination.invalid.message
             return
         }
+        pdfTransfer?.cancel()
+        pdfTransfer = nil
+        pdf = nil
+        requestedDocument = userDestination ? url : nil
         failure = nil
         address = url
         readable = false
@@ -86,11 +94,26 @@ struct CapturedPage: Identifiable {
     }
 
     func stop() {
+        pdfTransfer?.cancel()
+        pdfTransfer = nil
+        requestedDocument = nil
         epoch += 1
         page.stopLoading()
         loading = false
         canGoBack = page.canGoBack
         canGoForward = page.canGoForward
+    }
+
+    func goBack() {
+        if pdf != nil, let previous = page.url {
+            pdf = nil
+            address = previous
+            canGoBack = page.canGoBack
+            canGoForward = page.canGoForward
+            readable = true
+        } else {
+            page.goBack()
+        }
     }
 
     // Read structure only from an isolated content world. Neither hidden
@@ -135,6 +158,9 @@ struct CapturedPage: Identifiable {
     }
 
     func capture(forTask: Bool = false) async throws -> CapturedPage {
+        if let pdf, !loading, readable {
+            return CapturedPage(url: pdf.url, title: pdf.title, content: pdf.text)
+        }
         let stamp = epoch
         guard readable, !loading, let url = page.url, WebDestination.allows(url) else {
             throw BotError("Finish loading a web page before capturing it.")
@@ -234,7 +260,8 @@ struct CapturedPage: Identifiable {
         guard let url = action.request.url, WebDestination.allows(url),
             action.request.httpMethod == "GET" || (human && action.request.httpMethod == "POST"),
             !action.shouldPerformDownload,
-            !controlled || action.targetFrame?.isMainFrame != true || PageAnchor.safeLink(url)
+            !controlled || action.targetFrame?.isMainFrame != true
+                || PageAnchor.safeLink(url, allowPDF: url == requestedDocument)
         else {
             if action.targetFrame?.isMainFrame == true {
                 failure =
@@ -244,8 +271,13 @@ struct CapturedPage: Identifiable {
             return .cancel
         }
         if action.targetFrame == nil {
-            if action.navigationType == .linkActivated { visit(url) }
+            if !controlled, action.navigationType == .linkActivated { visit(url) }
             return .cancel
+        }
+        if !controlled, action.targetFrame?.isMainFrame == true,
+            action.navigationType == .linkActivated, action.request.httpMethod == "GET"
+        {
+            requestedDocument = url
         }
         return .allow
     }
@@ -253,6 +285,38 @@ struct CapturedPage: Identifiable {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async
         -> WKNavigationResponsePolicy
     {
+        if response.isForMainFrame, response.response.mimeType == "application/pdf" {
+            guard let url = response.response.url,
+                WebPDF.accepts(response.response, requested: requestedDocument)
+            else {
+                failure = "Open a direct PDF link with a known size of up to 12 MB."
+                loading = false
+                readable = false
+                return .cancel
+            }
+            let stamp = epoch
+            pdfTransfer?.cancel()
+            pdfTransfer = WebPDFTransfer(url: url, bytes: response.response.expectedContentLength) {
+                [weak self] result in
+                guard let self, self.epoch == stamp else { return }
+                self.pdfTransfer = nil
+                self.requestedDocument = nil
+                self.loading = false
+                switch result {
+                case .success(let document):
+                    self.pdf = document
+                    self.address = document.url
+                    self.readable = true
+                    self.failure = nil
+                    self.canGoBack = self.page.url != nil && self.page.url != document.url
+                    self.canGoForward = false
+                case .failure(let error):
+                    self.failure = (error as? BotError)?.message ?? "Couldn’t display the document."
+                    self.readable = false
+                }
+            }
+            return .download
+        }
         guard let url = response.response.url, WebDestination.allows(url), response.canShowMIMEType,
             ["text/html", "text/plain", "application/xhtml+xml"].contains(response.response.mimeType ?? "")
         else {
@@ -263,6 +327,15 @@ struct CapturedPage: Identifiable {
             return .cancel
         }
         return .allow
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload)
+    {
+        guard let pdfTransfer, WebPDF.accepts(navigationResponse.response, requested: requestedDocument) else {
+            download.cancel(nil)
+            return
+        }
+        pdfTransfer.receive(download)
     }
 
     func webView(
@@ -303,6 +376,8 @@ struct CapturedPage: Identifiable {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard pdfTransfer == nil, pdf == nil else { return }
+        requestedDocument = nil
         loading = false
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
@@ -323,6 +398,7 @@ struct CapturedPage: Identifiable {
     }
 
     private func failed(_ error: Error) {
+        if pdfTransfer != nil || pdf != nil { return }
         let issue = error as NSError
         if issue.domain == NSURLErrorDomain && issue.code == NSURLErrorCancelled { return }
         loading = false

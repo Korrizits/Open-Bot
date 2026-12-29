@@ -75,8 +75,11 @@ struct BrowserTabsSheet: View {
                                     Image(systemName: tab === tabs.selected ? "checkmark.circle.fill" : "globe")
                                         .foregroundStyle(tab === tabs.selected ? Color.accentColor : .secondary)
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(verbatim: tab.page.title ?? tab.address?.host ?? "New tab")
-                                            .font(.body.weight(.medium)).lineLimit(2)
+                                        Text(
+                                            verbatim: tab.pdf?.title ?? tab.page.title ?? tab.address?.host
+                                                ?? "New tab"
+                                        )
+                                        .font(.body.weight(.medium)).lineLimit(2)
                                         if let host = tab.address?.host {
                                             Text(verbatim: host).font(.footnote).foregroundStyle(.secondary)
                                         }

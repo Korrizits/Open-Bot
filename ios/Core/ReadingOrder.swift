@@ -29,7 +29,7 @@ struct ReadingOrder: Sendable, Equatable {
             guard let range = Range(match.range, in: singleLine) else { throw WebDestination.invalid }
             let raw = String(singleLine[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,!?;)]"))
             guard let url = URL(string: raw, encodingInvalidCharacters: false),
-                PageAnchor.safeLink(url)
+                PageAnchor.safeLink(url, allowPDF: true)
             else {
                 throw BotError("One of these links can’t be opened automatically. Choose public HTTPS pages.")
             }

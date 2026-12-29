@@ -17,11 +17,12 @@ struct PageAnchor: Equatable, Sendable {
         Set(value.key.split { !$0.isLetter && !$0.isNumber }.map(String.init))
     }
 
-    static func safeLink(_ url: URL) -> Bool {
+    static func safeLink(_ url: URL, allowPDF: Bool = false) -> Bool {
         guard WebDestination.allows(url), url.absoluteString.count <= 2_048,
+            allowPDF || url.pathExtension.lowercased() != "pdf",
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
             ![
-                "zip", "mp4", "dmg", "ipa", "jpg", "heic", "doc", "docx", "pdf", "mp3", "png", "mov", "exe",
+                "zip", "mp4", "dmg", "ipa", "jpg", "heic", "doc", "docx", "mp3", "png", "mov", "exe",
                 "msi",
             ]
             .contains(url.pathExtension.lowercased())

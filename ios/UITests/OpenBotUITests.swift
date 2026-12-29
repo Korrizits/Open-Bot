@@ -498,6 +498,22 @@ final class OpenBotUITests: XCTestCase {
         capture("Cleared site data")
     }
 
+    @MainActor func testReadExplicitSmallPDFInWebKitAndAttachTextWithCitation() throws {
+        let app = try browserTask(
+            "Summarize https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf")
+        let first = element("web.pdf.0", in: app)
+        open(app.buttons["web.open"], expecting: first)
+        XCTAssertTrue(first.label.localizedCaseInsensitiveContains("Dummy PDF"))
+        capture("Document from the browser")
+        open(app.buttons["web.capture"], expecting: app.buttons["web.attach"])
+        let text = element("web.excerpt", in: app).value as? String ?? ""
+        XCTAssertTrue(text.localizedCaseInsensitiveContains("Dummy PDF"))
+        open(app.buttons["web.attach"], expecting: app.buttons["web.draft.0"])
+        open(app.buttons["chat.send"], expecting: app.buttons["web.saved.0"])
+        open(app.buttons["web.saved.0"], expecting: app.navigationBars["Saved source"])
+        XCTAssertTrue(element("web.saved.url", in: app).label.hasSuffix("/dummy.pdf"))
+    }
+
     @MainActor func testCompareTwoReviewedWebsitesWithoutFollowingUnrelatedLinks() throws {
         let app = try browserTask("Compare https://example.org and https://example.net")
         waitFor(element("web.requested.0", in: app))

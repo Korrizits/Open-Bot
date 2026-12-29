@@ -60,7 +60,11 @@ struct WebResearchView: View {
                         Text(issue).font(.footnote).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding()
                     }
-                    ResearchPage(browser: browser).id(browser.tabID)
+                    if let pdf = browser.pdf {
+                        WebPDFReader(document: pdf)
+                    } else {
+                        ResearchPage(browser: browser).id(browser.tabID)
+                    }
                     Divider()
                     if let bot = reader, navigator.trail != nil || navigator.paused {
                         BrowserProgress(
@@ -105,10 +109,12 @@ struct WebResearchView: View {
                                 )
                                 .accessibilityIdentifier("web.saveOffline")
                             }
-                            Button("Find on page", systemImage: "magnifyingglass") {
-                                typing = false
-                                browser.page.findInteraction?.presentFindNavigator(showingReplace: false)
-                            }.accessibilityIdentifier("web.find")
+                            if browser.pdf == nil {
+                                Button("Find on page", systemImage: "magnifyingglass") {
+                                    typing = false
+                                    browser.page.findInteraction?.presentFindNavigator(showingReplace: false)
+                                }.accessibilityIdentifier("web.find")
+                            }
                         }
                         if browser.address != nil && !navigator.running && !browser.manualInteraction {
                             Button("Take over", systemImage: "hand.tap") {
@@ -382,7 +388,7 @@ struct WebResearchView: View {
     private var actions: some View {
         HStack(spacing: 8) {
             Button {
-                browser.page.goBack()
+                browser.goBack()
             } label: {
                 Label("Back", systemImage: "chevron.left").labelStyle(.iconOnly).frame(width: 40, height: 44)
             }.disabled(!browser.canGoBack)

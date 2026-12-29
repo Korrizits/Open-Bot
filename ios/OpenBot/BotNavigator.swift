@@ -88,13 +88,13 @@ import WebKit
                     let prompt = try observation.navigationPrompt(goal: question, localModel: localModel)
                     let choice = try await app.engine.complete(prompt, with: nil) { _ in }
                     try self.validate(token, app: app, room: room, thread: thread)
-                    guard !browser.loading, browser.page.url == page.url else {
+                    guard !browser.loading, browser.currentURL == page.url else {
                         throw BotError(
                             "The site changed while the bot was reading. Take over and check the page.")
                     }
                     guard let link = observation.choose(choice) else { break }
                     self.status = "Following “" + String(link.name.prefix(60)) + "”"
-                    browser.visit(link.url)
+                    browser.visit(link.url, userDestination: false)
                 }
                 try self.validate(token, app: app, room: room, thread: thread)
                 if let trail = self.trail, !trail.sources.isEmpty {
