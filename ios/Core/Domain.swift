@@ -223,6 +223,7 @@ struct Workspace: Equatable, Codable {
     var alertLabels: [String: String]?
     var includeRemoteBots: Bool?
     var botRegion: BotRegion?
+    var sharedBrowser: SharedBrowser?
 
     init() {
         let first = Room(name: "Open Bot", avatar: Avatar(tone: .blue, shape: .drop))
@@ -247,6 +248,7 @@ struct Workspace: Equatable, Codable {
     mutating func edit(_ id: UUID, _ transform: (inout Room) throws -> Void) rethrows {
         guard let i = rooms.firstIndex(where: { $0.id == id }) else { return }
         try transform(&rooms[i])
+        if rooms[i].hidden { sharedBrowser?.members.remove(id) }
     }
 
     // The editor works on a snapshot. Merge profile fields into the latest
@@ -323,6 +325,7 @@ struct Workspace: Equatable, Codable {
 
     mutating func remove(_ id: UUID) {
         rooms.removeAll { $0.id == id }
+        sharedBrowser?.members.remove(id)
         for index in rooms.indices { rooms[index].members.removeAll { $0 == id } }
         if primaryID == id { primaryID = bots.first?.id }
     }
@@ -338,6 +341,14 @@ struct Workspace: Equatable, Codable {
         guard schema == 1 else { throw BotError("Open this workspace with a newer version of Open Bot.") }
         guard Set(rooms.map(\.id)).count == rooms.count, Set(models.map(\.id)).count == models.count else {
             throw BotError("This workspace contains conflicting IDs.")
+        }
+        if let profile = sharedBrowser {
+            if room(profile.id) != nil {
+                sharedBrowser = nil
+            } else {
+                let available = Set(bots.filter { !$0.hidden }.map(\.id))
+                sharedBrowser?.members.formIntersection(available)
+            }
         }
         for index in rooms.indices {
             rooms[index].recover()
