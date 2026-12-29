@@ -75,6 +75,10 @@ private struct AppScene: View {
         Group {
             if let workshop {
                 WorkspaceHome().environment(workshop)
+                    .task(id: phase) {
+                        guard phase == .active else { return }
+                        await watchRoutines(workshop)
+                    }
             } else if let issue {
                 ContentUnavailableView {
                     Label("Workspace unavailable", systemImage: "lock")
@@ -94,6 +98,22 @@ private struct AppScene: View {
         .onChange(of: phase) { _, next in
             if next == .active && workshop == nil { load() }
             if next == .background { workshop?.flush() }
+        }
+    }
+
+    // No background service. Re-evaluate promptly after the user returns
+    // to the app. Cadence is tied to the foreground scene, not the chat.
+    private func watchRoutines(_ app: Workshop) async {
+        while !Task.isCancelled && phase == .active {
+            do {
+                if let id = try app.runDueRoutine() {
+                    ActivityHub.shared.followReply(app, room: id)
+                }
+            } catch {
+                app.report(error)
+                return
+            }
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
         }
     }
 

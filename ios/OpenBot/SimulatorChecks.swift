@@ -39,6 +39,16 @@
                     state.edit(id) { room in
                         room.name = "Scout"
                         room.avatar = Avatar(tone: .ink, shape: .orbit)
+                        if CommandLine.arguments.contains("--routine-check") {
+                            room.routines = [
+                                Routine(
+                                    name: "Quick count", prompt: "/stats Pack the blue raincoat",
+                                    schedule: .weekdays, hour: 9, minute: 15, runLocally: true,
+                                    timeZoneID: "America/New_York")
+                            ]
+                            room.draft = Draft(text: "Keep this unsent")
+                            return
+                        }
                         room.posts = [
                             Post(role: .user, text: "What should I pack for the trail tomorrow?"),
                             Post(

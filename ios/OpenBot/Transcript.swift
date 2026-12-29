@@ -15,6 +15,7 @@ struct ThreadView: View {
     @State private var movingByHand = false
     @State private var selection: Post?
     @State private var page: PageRoute?
+    @State private var scheduled: RoutineRoute?
     @State private var player = SpeechPlayer()
     @State private var link: SiteReference?
     @State private var source: WebSource?
@@ -112,6 +113,7 @@ struct ThreadView: View {
             }
         }
         .sheet(item: $page) { PageViewer(chat: room.id, route: $0) }
+        .sheet(item: $scheduled) { RoutineSheet(route: $0) }
         .sheet(item: $selection) { message in
             TextSelectionSheet(value: message.text, insert: insert)
         }
@@ -201,6 +203,15 @@ struct ThreadView: View {
         return HStack(alignment: .bottom, spacing: 0) {
             if outgoing { Spacer(minLength: 55) }
             VStack(alignment: outgoing ? .trailing : .leading, spacing: 6) {
+                if outgoing, let run = post.routine {
+                    Button {
+                        scheduled = RoutineRoute(id: run.routineID, room: room.id)
+                    } label: {
+                        Label(run.name, systemImage: "clock.arrow.circlepath").lineLimit(1)
+                            .font(.footnote.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(.quaternary, in: .capsule)
+                    }.buttonStyle(.plain).accessibilityIdentifier("routine.receipt")
+                }
                 if let stamp = post.delegation {
                     BotMessageLink(chat: room.id, post: post, stamp: stamp, navigate: navigate)
                 } else if room.isGroup, let name = post.authorName {

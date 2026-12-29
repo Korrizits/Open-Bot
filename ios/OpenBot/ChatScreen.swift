@@ -186,7 +186,7 @@ struct ChatScreen: View {
                     showRoutines = true
                 } label: {
                     Label("Routines", systemImage: "clock")
-                }
+                }.accessibilityIdentifier("chat.routines")
                 Button {
                     do { try app.change { $0.edit(id) { $0.pinned.toggle() } } } catch {
                         problem = error.localizedDescription

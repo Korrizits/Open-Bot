@@ -436,6 +436,35 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Ready on device"].exists)
     }
 
+    @MainActor func testRoutineRunsWithHistoryWithoutReplacingChatDraft() {
+        let app = launch(["--chat-preview", "--routine-check"])
+        open(app.buttons["chat.actions"], expecting: app.buttons["chat.routines"])
+        open(app.buttons["chat.routines"], expecting: app.buttons["routine.item"])
+        open(app.buttons["routine.item"], expecting: app.buttons["routine.run"])
+        let active = app.switches["routine.active"].firstMatch
+        waitFor(active)
+        XCTAssertEqual(active.value as? String, "0")
+        active.tap()
+        let enabled = NSPredicate(format: "value == '1'")
+        let change = expectation(for: enabled, evaluatedWith: active)
+        wait(for: [change], timeout: 25)
+        waitFor(element("routine.next", in: app))
+        let history = app.buttons["routine.history"].firstMatch
+        open(app.buttons["routine.run"], expecting: history)
+        XCTAssertTrue(history.label.contains("Completed"))
+        capture("Routine overview")
+        open(history, expecting: app.navigationBars["Run details"])
+        capture("Routine result")
+        open(app.buttons["Done"], expecting: app.buttons["routine.receipt"])
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Keep this unsent")
+        open(app.buttons["routine.receipt"], expecting: app.buttons["routine.run"])
+        waitFor(history)
+        let resumed = app.switches["routine.active"].firstMatch
+        resumed.tap()
+        let pause = expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: resumed)
+        wait(for: [pause], timeout: 25)
+    }
+
     @MainActor func testPreviewConversation() {
         let app = launch(["--chat-preview"])
         waitFor(app.staticTexts["Keep the list handy, please."])

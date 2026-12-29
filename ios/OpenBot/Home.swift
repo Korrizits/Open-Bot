@@ -22,6 +22,7 @@ struct WorkspaceHome: View {
     @FocusState private var search: Bool
     @State private var problem: String?
     @State private var voice: VoiceRequest?
+    @State private var scheduled: RoutineRoute?
     @State private var launcher = LaunchCenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -67,6 +68,7 @@ struct WorkspaceHome: View {
         .sheet(item: $voice) { request in
             VoicePanel(request: request).interactiveDismissDisabled()
         }
+        .sheet(item: $scheduled) { RoutineSheet(route: $0) }
         .onChange(of: path.last?.id, initial: true) { _, id in app.focus(id) }
         .onChange(of: launcher.request, initial: true) { _, request in
             guard let request else { return }
@@ -224,8 +226,8 @@ struct WorkspaceHome: View {
                     problem = "Review the message in this draft before sending."
                 }
             case .routine(let id):
-                guard let item = room.routines.first(where: { $0.id == id }) else { return }
-                app.editDraft(room.id) { $0.text += ($0.text.isEmpty ? "" : "\n") + item.prompt }
+                guard let item = room.routines.first(where: { $0.id == id }), item.enabled else { return }
+                scheduled = RoutineRoute(id: item.id, room: room.id)
             case .dictate, .talk:
                 if voice != nil {
                     ActivityHub.shared.cancelCurrentVoice()
