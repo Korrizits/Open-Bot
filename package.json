@@ -22,7 +22,8 @@
     "desktop:build": "npm --prefix desktop run build",
     "desktop:test": "npm --prefix desktop test",
     "desktop:smoke": "node desktop/test/smoke.cjs",
-    "desktop:check": "node desktop/check.cjs && prettier --check \"desktop/**/*.{cjs,js,html,css}\""
+    "desktop:check": "node desktop/check.cjs && prettier --check \"desktop/**/*.{cjs,js,html,css}\"",
+    "desktop:install": "node desktop/install.cjs"
   },
   "dependencies": {
     "@composio/core": "0.14.0",
