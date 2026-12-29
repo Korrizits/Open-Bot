@@ -171,6 +171,42 @@ final class OpenBotUITests: XCTestCase {
         open(app.buttons["Close"], expecting: app.buttons["models.gpt"])
     }
 
+    @MainActor func testDevicePermissionsAreListedWithoutRequestingAccess() {
+        let app = launch()
+        open(app.buttons["welcome.start"], expecting: app.buttons["chat.details"])
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
+        open(app.buttons["home.settings"], expecting: app.buttons["settings.connected"])
+        open(app.buttons["settings.connected"], expecting: app.buttons["device.Calendar"])
+        waitFor(app.buttons["device.Contacts"])
+        waitFor(app.buttons["device.Reminders"])
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        capture("Connected apps")
+    }
+
+    #if targetEnvironment(simulator)
+        @MainActor func testSimulatorStoreRoundTripAndSelectedPhoneDetails() throws {
+            try XCTSkipUnless(
+                ProcessInfo.processInfo.environment["OPENBOT_CALENDAR"] == "1",
+                "Requires an isolated simulator with Calendar and Reminders test access.")
+            let app = launch(["--chat-preview", "--test-phone-store"])
+            let data = app.buttons["phone.draftData"]
+            XCTAssertTrue(
+                data.waitForExistence(timeout: 90),
+                "The local event and reminder lifecycle must finish before a preview appears.")
+            open(data, expecting: element("phone.details", in: app))
+            let value = element("phone.details", in: app).value as? String ?? ""
+            XCTAssertTrue(value.contains("Trail planning"))
+            XCTAssertTrue(value.contains("Pack trail shoes"))
+            XCTAssertTrue(value.contains("Robin"))
+            XCTAssertFalse(value.contains("robin@example.org"), "Unselected contact fields must not be copied.")
+            capture("iPhone selection")
+            open(app.buttons["Cancel"], expecting: data)
+            open(app.buttons["chat.send"], expecting: app.buttons["phone.savedData"])
+            message("Ready on device", in: app)
+            XCTAssertFalse(data.exists)
+        }
+    #endif
+
     @MainActor func testWebRequestCanBeCancelledWithoutAnAutomaticSend() {
         let app = launch()
         let prompt = element("chat.prompt", in: app)

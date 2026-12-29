@@ -68,6 +68,9 @@
             if CommandLine.arguments.contains("--chat-preview") {
                 LaunchCenter.shared.request = Launch(room: app.state.primaryID, action: .open)
             }
+            if CommandLine.arguments.contains("--test-phone-store") {
+                do { try await PhoneStoreChecks.exercise(app) } catch { app.error = error.localizedDescription }
+            }
             if CommandLine.arguments.contains("--test-handoff"), let id = app.state.primaryID {
                 do {
                     let inbox = URL.documentsDirectory.appending(path: "Inbox", directoryHint: .isDirectory)
