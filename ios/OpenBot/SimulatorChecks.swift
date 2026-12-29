@@ -146,6 +146,11 @@
             if CommandLine.arguments.contains("--test-phone-store") {
                 do { try await PhoneStoreChecks.exercise(app) } catch { app.error = error.localizedDescription }
             }
+            if CommandLine.arguments.contains("--test-shared-browser") {
+                do { try await WebsiteStoreChecks.seedShared(app) } catch {
+                    app.error = error.localizedDescription
+                }
+            }
             if CommandLine.arguments.contains("--test-web-stores") {
                 do { try await WebsiteStoreChecks.seed(app) } catch { app.error = error.localizedDescription }
             }

@@ -69,6 +69,44 @@
             else { throw BotError("Selected text must exclude hidden and editable content.") }
         }
 
+        static func seedShared(_ app: Workshop) async throws {
+            guard CommandLine.arguments.contains("--ui-test"), let id = app.state.primaryID,
+                app.disk.directory.path.contains("/ui-")
+            else { throw BotError("Use a disposable chat.") }
+            let reader = Room(name: "Robin")
+            try app.change { state in
+                state.rooms.append(reader)
+                try state.setSharedBrowserAccess(true, for: id)
+                try state.setSharedBrowserAccess(true, for: reader.id)
+                state.edit(id) { $0.saveWebsiteData = true }
+            }
+            guard let profile = app.state.sharedWebsiteProfile(for: id, researcher: reader.id),
+                let other = app.state.sharedWebsiteProfile(for: reader.id, researcher: nil),
+                profile == other
+            else { throw BotError("The two test bots didn’t get the same browser.") }
+            // Keep the website stores alive across the asynchronous cookie
+            // writes. Retaining only the cookie store loses both fixtures.
+            let personalStore = WKWebsiteDataStore(forIdentifier: id)
+            let sharedStore = WKWebsiteDataStore(forIdentifier: profile)
+            for (store, host) in [(personalStore, "example.net"), (sharedStore, "example.org")] {
+                guard
+                    let cookie = HTTPCookie(properties: [
+                        .domain: host, .path: "/", .name: "openbot-ui-check", .value: "disposable",
+                        .secure: "TRUE", .expires: Date().addingTimeInterval(1800),
+                    ])
+                else { throw BotError("Missing test cookie.") }
+                await store.httpCookieStore.setCookie(cookie)
+            }
+            let shared = await StoredWebsite.list(in: WKWebsiteDataStore(forIdentifier: other))
+            let separate = await StoredWebsite.list(in: WKWebsiteDataStore(forIdentifier: reader.id))
+            let personal = await StoredWebsite.list(in: WKWebsiteDataStore(forIdentifier: id))
+            withExtendedLifetime((personalStore, sharedStore)) {}
+            guard !shared.isEmpty && !personal.isEmpty else { throw BotError("A test cookie was missing.") }
+            guard shared.map(\.id) == ["example.org"], separate.isEmpty, personal.map(\.id) == ["example.net"]
+            else { throw BotError("A website appeared in the wrong browser profile.") }
+            app.editDraft(id) { $0.text = "/web" }
+        }
+
         static func seed(_ app: Workshop) async throws {
             guard CommandLine.arguments.contains("--ui-test"), let id = app.state.primaryID,
                 app.disk.directory.path.contains("/ui-")

@@ -645,6 +645,34 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["web.capture"].exists)
     }
 
+    @MainActor func testSharedBrowserHasAnIndependentSessionAndReturnsToPersonalData() {
+        let app = launch(["--chat-preview", "--test-shared-browser"])
+        let selected = app.switches["web.useShared"].firstMatch
+        let prefs = app.buttons["web.settings"]
+        let manage = app.buttons["web.siteData"]
+        let personal = app.buttons["Remove example.net"]
+        let shared = app.buttons["Remove example.org"]
+        open(app.buttons["chat.send"], expecting: selected)
+        XCTAssertEqual(selected.value as? String, "0")
+        open(prefs, expecting: manage)
+        open(manage, expecting: personal)
+        XCTAssertFalse(shared.exists)
+        dismissSheet(app.buttons["web.data.done"], returningTo: prefs)
+        setSwitch(selected, to: "1")
+        capture("Shared browser enabled")
+        open(prefs, expecting: manage)
+        open(manage, expecting: shared)
+        XCTAssertFalse(personal.exists)
+        capture("Shared website data")
+        open(shared, expecting: app.buttons["Remove website data"])
+        open(app.buttons["Remove website data"], expecting: element("web.noData", in: app))
+        dismissSheet(app.buttons["web.data.done"], returningTo: prefs)
+        setSwitch(selected, to: "0")
+        open(prefs, expecting: manage)
+        open(manage, expecting: personal)
+        XCTAssertFalse(shared.exists)
+    }
+
     @MainActor func testSavedWebsiteDataSeparatedClearedAndReopened() {
         let app = launch(["--chat-preview", "--test-web-stores"])
         let send = app.buttons["chat.send"]

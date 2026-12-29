@@ -136,6 +136,7 @@ struct WebResearchView: View {
                         }
                         if browser.profile != nil {
                             Button("Website data", systemImage: "externaldrive") {
+                                typing = false
                                 showWebsites = true
                             }.accessibilityIdentifier("web.siteData")
                             Button("Clear website data", systemImage: "trash", role: .destructive) {
@@ -277,6 +278,9 @@ struct WebResearchView: View {
     private var introduction: some View {
         ScrollView {
             VStack(spacing: 16) {
+                if sharedProfile != nil {
+                    sharedBrowserToggle.padding(.top, 12)
+                }
                 if let bot = reader {
                     Portrait(room: bot, size: 62).padding(.top, 22)
                     Text("Browse with \(bot.name)").font(.title2.bold())
@@ -355,9 +359,6 @@ struct WebResearchView: View {
                 .accessibilityIdentifier("web.open")
                 .disabled(input.trimmed.isEmpty)
                 .buttonStyle(.bordered).controlSize(.large)
-                if sharedProfile != nil {
-                    sharedBrowserToggle
-                }
                 if let researcher = intent.researcher {
                     Label(
                         "\(researcher.name) will send the answer back to \(app.conversation(roomID, at: thread)?.name ?? "this chat"). Both chats will keep the excerpts. \(usingShared ? "Review any signed-in content before sending." : "This task uses a private browser.")",
