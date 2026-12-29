@@ -2,11 +2,11 @@
 
 Open Bot is an independent community project. It is not affiliated with, endorsed by, or supported by xAI, OpenAI, Anthropic, Google, or Moonshot AI.
 
-## Desktop and iPhone - 0.3.0
+## Desktop 0.3.0 and iPhone 0.5.0
 
 Open Bot's public desktop packages contain the independent shell and setup code. With the user's approval, setup reads a verified local copy of the Grok Bot 1.16.0 interface or retrieves the reviewed distribution directly from the vendor. Keep any extracted assets, cached interfaces and private builds on your computer. The source license grants no right to redistribute the vendor application or interface. Refer to the vendor's [terms](https://cursor.com/terms-of-service) and [privacy policy](https://cursor.com/privacy). The SwiftUI phone application uses its own layout, source and resources. Apple, iPhone, macOS, Apple Intelligence and Dynamic Island are marks of Apple Inc.
 
-The iPhone package includes unmodified [Qwen2.5-0.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) weights (Apache 2.0) and [llama.cpp b13791](https://github.com/ggml-org/llama.cpp/releases/tag/b13791) (MIT). Read the [model and runtime licenses](ios/OpenBot/ModelLicenses.txt) in the app under Settings or in this repository. Neither the model nor the runtime is committed to Git.
+The iPhone package includes unmodified [Qwen2.5-0.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) weights (Apache 2.0) and [llama.cpp b13791](https://github.com/ggml-org/llama.cpp/releases/tag/b13791) (MIT). The optional [Qwen2.5-1.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9) weights (Apache 2.0) are downloaded separately. Read the [model and runtime licenses](ios/OpenBot/ModelLicenses.txt) in the app under Settings or in this repository. Neither the model nor the runtime is committed to Git.
 
 Open Bot for iPhone statically links the translation SDK from [CLIProxyAPI v8.1.40](https://github.com/router-for-me/CLIProxyAPI/tree/v8.1.40) and a native sign-in helper. The [Go module](ios/Proxy/go.mod) pins its dependencies. The [build script](ios/Scripts/prepare-proxy.sh) collects the Go license and the notices of the linked modules in `ProxyLicenses.txt`. Open the CLIProxyAPI and Go entry in Settings to read them on the phone.
 

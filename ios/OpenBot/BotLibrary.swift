@@ -8,6 +8,7 @@ struct PageRoute: Identifiable {
 
 struct BotLibrary: View {
     let id: UUID
+    var thread: UUID?
     @Environment(Workshop.self) private var app
     @State private var category = LibraryScope.all
     @State private var query = ""
@@ -89,10 +90,10 @@ struct BotLibrary: View {
             let grouped = Dictionary(grouping: items) { Calendar.current.startOfDay(for: $0.date) }
             sections = grouped.keys.sorted(by: >).map { DaySection(id: $0, rows: grouped[$0] ?? []) }
         }
-        .sheet(item: $page) { PageViewer(chat: id, route: $0) }
-        .sheet(item: $file) { FilePreview(room: id, file: $0) }
-        .sheet(item: $source) { SavedSource(item: $0, roomID: id) }
-        .sheet(item: $site) { destination in LibraryLink(chat: id, item: destination) }
+        .sheet(item: $page) { PageViewer(chat: id, route: $0, thread: thread) }
+        .sheet(item: $file) { FilePreview(room: id, file: $0, thread: thread) }
+        .sheet(item: $source) { SavedSource(item: $0, roomID: id, thread: thread) }
+        .sheet(item: $site) { destination in LibraryLink(chat: id, item: destination, thread: thread) }
         .confirmationDialog(
             "Delete this page and its saved versions?", isPresented: .hasValue($removing),
             titleVisibility: .visible, presenting: removing
@@ -160,6 +161,7 @@ struct BotLibrary: View {
 private struct LibraryLink: View {
     let chat: UUID
     let item: SiteReference
+    var thread: UUID?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var open
     @State private var browse: WebIntent?
@@ -181,7 +183,7 @@ private struct LibraryLink: View {
             }
             .navigationTitle("Review link").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .sheet(item: $browse) { WebResearchView(roomID: chat, intent: $0) }
+            .sheet(item: $browse) { WebResearchView(roomID: chat, intent: $0, thread: thread) }
         }
     }
 }

@@ -68,6 +68,7 @@ private struct ClockReview: Identifiable {
 struct ClockEditor: View {
     let chat: UUID
     let original: Draft?
+    let thread: UUID?
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var open
@@ -86,8 +87,9 @@ struct ClockEditor: View {
     @State private var denied = false
     private let manager = AlarmManager.shared
 
-    init(chat: UUID, initial: ClockRequest, original: Draft?) {
+    init(chat: UUID, initial: ClockRequest, original: Draft?, thread: UUID? = nil) {
         self.chat = chat
+        self.thread = thread
         self.original = original
         switch initial {
         case .timer(let count):
@@ -243,7 +245,9 @@ struct ClockEditor: View {
 
     private func prepare() {
         do {
-            guard app.room(chat)?.isGroup == false else { throw BotError("Return to a private chat.") }
+            guard app.conversation(chat, at: thread)?.isGroup == false else {
+                throw BotError("Return to a private chat.")
+            }
             let title =
                 name.trimmed.isEmpty
                 ? (timer ? "Open Bot timer" : "Open Bot alarm")
@@ -253,7 +257,7 @@ struct ClockEditor: View {
     }
 
     private func schedule(_ item: ClockReview) {
-        guard !working, app.room(chat)?.isGroup == false else { return }
+        guard !working, app.conversation(chat, at: thread)?.isGroup == false else { return }
         working = true
         confirmation = nil
         Task {
@@ -275,8 +279,12 @@ struct ClockEditor: View {
                         labels[item.id.uuidString] = label
                         state.alertLabels = labels
                         state.edit(chat) { room in
-                            if let original, original == room.draft { room.draft = Draft() }
-                            room.posts.append(Post(role: .local, text: receipt, privateCommand: true))
+                            guard room.conversation(at: thread) != nil else { return }
+                            if let original, original == room[draftFor: thread] {
+                                room[draftFor: thread] = Draft()
+                            }
+                            room.posts.append(
+                                Post(role: .local, text: receipt, privateCommand: true, threadID: thread))
                             room.updated = Date()
                         }
                     }

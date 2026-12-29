@@ -6,6 +6,11 @@ Qwen Team, Alibaba Cloud
 Unmodified model weights distributed under the Apache License 2.0 below.
 https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/9217f5db79a29953eb74d5343926648285ec7e67
 
+Optional Qwen2.5-1.5B-Instruct Q4_K_M
+Qwen Team, Alibaba Cloud
+Unmodified model weights downloaded separately under the Apache License 2.0 below.
+https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9
+
 llama.cpp b13791
 https://github.com/ggml-org/llama.cpp/releases/tag/b13791
 

@@ -78,6 +78,7 @@ struct Document: Codable, Identifiable, Equatable {
     var byteCount: Int
     var text: String
     var date = Date()
+    var webAddress: URL?
     var storageName: String {
         switch kind {
         case .image: return id.uuidString + ".jpg"
@@ -123,6 +124,10 @@ struct Post: Identifiable, Codable, Equatable {
     var routine: RoutineReceipt?
     var meeting: MeetingOptions?
     var mail: MailDraft?
+    // A nil parent means a message belongs to the main transcript. A
+    // quoted message is independent of which conversation it appears in.
+    var threadID: UUID?
+    var voiceMemo: Bool?
 
     var partOfHistory: Bool {
         delegation == nil && !privateCommand && role != .local && status == .done
@@ -150,6 +155,7 @@ struct Room: Identifiable, Codable, Equatable {
     var skills: [Skill] = []
     var routines: [Routine] = []
     var draft = Draft()
+    var threadDrafts: [String: Draft]?
     var posts: [Post] = []
     var documents: [Document] = []
     var pages: [BotPage]?
@@ -175,16 +181,23 @@ struct Room: Identifiable, Codable, Equatable {
     func document(_ id: UUID) -> Document? { documents.first { $0.id == id } }
     func post(_ id: UUID?) -> Post? { posts.first { $0.id == id } }
 
-    mutating func attach(_ file: Document) throws {
-        guard draft.attachments.count < 4 else { throw BotError("Choose up to four files per message.") }
+    mutating func attach(_ file: Document, thread: UUID? = nil) throws {
+        guard conversation(at: thread) != nil else { throw BotError("This thread has been removed.") }
+        guard self[draftFor: thread].attachments.count < 4 else {
+            throw BotError("Choose up to four files per message.")
+        }
         guard !documents.contains(where: { $0.id == file.id }) else { throw BotError("Already attached.") }
         documents.append(file)
-        draft.attachments.append(file.id)
+        self[draftFor: thread].attachments.append(file.id)
     }
 
     mutating func forgetFile(_ id: UUID) {
         documents.removeAll { $0.id == id }
         draft.attachments.removeAll { $0 == id }
+        for key in threadDrafts?.keys.map({ $0 }) ?? [] {
+            guard let parent = UUID(uuidString: key) else { continue }
+            self[draftFor: parent].attachments.removeAll { $0 == id }
+        }
         for i in posts.indices where posts[i].attachments.contains(id) {
             posts[i].attachments.removeAll { $0 == id }
         }

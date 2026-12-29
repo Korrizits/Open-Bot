@@ -89,6 +89,119 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(send.waitForNonExistence(timeout: 10), "Sending must clear the draft")
     }
 
+    @MainActor func testPhotoReviewSupportsTextOnlyAndExplicitImageWithoutNetwork() {
+        for photos in [false, true] {
+            let app = launch(["--chat-preview", "--photo-review"])
+            let choice = element(photos ? "chat.sendPhotos" : "chat.sendText", in: app)
+            open(app.buttons["chat.send"], expecting: choice)
+            waitFor(element(photos ? "chat.sendText" : "chat.sendPhotos", in: app))
+            XCTAssertEqual(choice.label, photos ? "Send with 1 photo" : "Send text only")
+            if photos { capture("Review one photo") }
+            choice.press(forDuration: 0.18)
+            message(photos ? "One resized photo." : "Recognized text only.", in: app)
+            XCTAssertFalse(app.staticTexts[photos ? "Recognized text only." : "One resized photo."].exists)
+        }
+    }
+
+    @MainActor func testVoiceChatStaysUnderTheHeaderWhileExpandedAndMinimized() {
+        let app = launch(["--chat-preview"])
+        waitFor(app.staticTexts["Keep the list handy, please."])
+        let toggle = app.buttons["voice.expand"]
+        let microphone = app.buttons["Start voice chat"]
+        open(microphone, expecting: toggle)
+        let end = app.buttons["voice.end"]
+        waitFor(end)
+        XCTAssertFalse(element("chat.prompt", in: app).exists)
+        XCTAssertTrue(app.staticTexts["Keep the list handy, please."].exists)
+        capture("Voice chat in conversation")
+        let minimize = app.buttons["voice.minimize"]
+        open(toggle, expecting: minimize)
+        waitFor(app.buttons["Try again"])
+        capture("Expanded voice chat")
+        dismissSheet(minimize, returningTo: toggle)
+        waitFor(end)
+        open(end, expecting: microphone)
+        XCTAssertTrue(toggle.waitForNonExistence(timeout: 10))
+        open(app.buttons["Start dictation"], expecting: app.buttons["Cancel"])
+        dismissSheet(app.buttons["Cancel"], returningTo: microphone)
+        XCTAssertFalse(end.exists)
+    }
+
+    @MainActor func testLocalVoiceMemoRendersAndSeeksWithoutPlayingOnTheHost() {
+        let app = launch(["--chat-preview"])
+        waitFor(app.staticTexts["Keep the list handy, please."])
+        send("Send me a voice memo about the trail", in: app)
+        let play = app.buttons["memo.play"]
+        waitFor(play)
+        XCTAssertEqual(play.label, "Play voice memo")
+        open(app.buttons["memo.transcript"], expecting: app.staticTexts["Ready on device"])
+        open(app.buttons["memo.actions"], expecting: app.buttons["memo.prepare"])
+        let duration = element("memo.duration", in: app)
+        open(app.buttons["memo.prepare"], expecting: duration)
+        XCTAssertTrue(duration.label.contains("/"))
+        let rate = app.buttons["memo.speed"]
+        waitFor(rate)
+        rate.tap()
+        XCTAssertEqual(rate.value as? String, "1.5")
+        let waveform = element("memo.waveform", in: app)
+        waitFor(waveform)
+        waveform.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
+        XCTAssertEqual(play.label, "Play voice memo")
+        capture("Voice memo")
+        open(app.buttons["memo.actions"], expecting: app.buttons["memo.save"])
+        XCTAssertTrue(app.buttons["memo.save"].isEnabled)
+        XCTAssertFalse(app.buttons["memo.prepare"].exists)
+    }
+
+    @MainActor func testReplyThreadKeepsBothDraftsAndReopensFromTheIndex() {
+        let app = launch(["--chat-preview"])
+        let root = app.staticTexts["Keep the list handy, please."]
+        waitFor(root)
+        let prompt = element("chat.prompt", in: app)
+        type("Unsent main message", into: prompt, in: app)
+        root.press(forDuration: 1.1)
+        open(app.buttons["Reply in Thread"], expecting: element("thread.divider", in: app))
+        let mainHeader = app.buttons["Details for Scout"]
+        XCTAssertNotEqual(prompt.value as? String, "Unsent main message")
+        send("Add a map", in: app)
+        message("Ready on device", in: app)
+        type("Unsent follow-up", into: prompt, in: app)
+        capture("Conversation thread")
+        open(app.navigationBars.buttons.element(boundBy: 0), expecting: mainHeader)
+        let link = app.buttons["thread.open"]
+        waitFor(link)
+        XCTAssertEqual(prompt.value as? String, "Unsent main message")
+        XCTAssertFalse(app.staticTexts["Add a map"].exists)
+        capture("Thread in conversation")
+        open(app.buttons["chat.actions"], expecting: app.buttons["chat.threads"])
+        open(app.buttons["chat.threads"], expecting: app.buttons["thread.item"])
+        capture("Threads")
+        open(app.buttons["thread.item"], expecting: element("thread.divider", in: app))
+        message("Add a map", in: app)
+        XCTAssertEqual(prompt.value as? String, "Unsent follow-up")
+        open(app.navigationBars.buttons.element(boundBy: 0), expecting: mainHeader)
+        open(link, expecting: element("thread.divider", in: app))
+        XCTAssertEqual(prompt.value as? String, "Unsent follow-up")
+    }
+
+    @MainActor func testLargerOfflineModelRequiresExplicitDownloadAndDefaultsToWiFi() {
+        let app = launch()
+        open(app.buttons["welcome.models"], expecting: app.buttons["models.offline"])
+        let download = app.buttons["models.offline.start"]
+        open(app.buttons["models.offline"], expecting: download)
+        let cellular = app.switches["Allow cellular data"].firstMatch
+        waitFor(cellular)
+        XCTAssertEqual(cellular.value as? String, "0")
+        capture("Optional offline model")
+        open(download, expecting: app.buttons["Download over Wi-Fi"])
+        let cancel = app.alerts.buttons["Cancel"]
+        waitFor(cancel)
+        cancel.press(forDuration: 0.18)
+        XCTAssertTrue(app.buttons["Download over Wi-Fi"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(download.isEnabled)
+        XCTAssertFalse(app.buttons["Cancel download"].exists)
+    }
+
     @MainActor func testPrivateConversation() {
         let app = launch()
         let first = app.buttons["welcome.start"]
@@ -327,6 +440,71 @@ final class OpenBotUITests: XCTestCase {
         }
     #endif
 
+    @MainActor func testChooseOneLiveTableRowAndAttachOnlyThatRow() throws {
+        let app = try browserTask("Read www.w3.org/WAI/tutorials/tables/one-header/")
+        let capturePage = app.buttons["web.capture"]
+        open(app.buttons["web.open"], expecting: capturePage)
+        XCTAssertTrue(capturePage.wait(for: \.isEnabled, toEqual: true, timeout: 60))
+        let table = element("web.table.0", in: app)
+        open(capturePage, expecting: table)
+        let row = element("web.table.row.1", in: app)
+        open(table, expecting: row)
+        let use = app.buttons.matching(identifier: "web.table.use").firstMatch
+        let csv = app.buttons.matching(identifier: "web.table.csv").firstMatch
+        waitFor(use)
+        waitFor(csv)
+        XCTAssertTrue(
+            use.wait(for: \.isEnabled, toEqual: false, timeout: 5), app.navigationBars.debugDescription)
+        XCTAssertTrue(csv.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        XCTAssertTrue(row.label.contains("West Wing"))
+        row.tap()
+        XCTAssertTrue(use.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertTrue(csv.isEnabled)
+        capture("Browser table rows")
+        open(use, expecting: app.buttons["web.attach"])
+        let field = element("web.excerpt", in: app)
+        waitFor(field)
+        let text = field.value as? String ?? ""
+        XCTAssertTrue(text.contains("Venue = West Wing"))
+        XCTAssertFalse(text.contains("Main Hall"))
+        capture("Selected website row")
+        open(app.buttons["web.attach"], expecting: app.buttons["web.draft.0"])
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+    }
+
+    @MainActor func testBrowserTabsAndOfflinePageReturnToDraftWithoutSending() throws {
+        let app = try browserTask("Summarize https://example.org")
+        let use = app.buttons["web.capture"]
+        open(app.buttons["web.open"], expecting: use)
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: use)
+        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 60), .completed)
+        let settings = app.buttons["web.settings"]
+        let save = app.buttons["web.saveOffline"]
+        open(settings, expecting: save)
+        open(save, expecting: app.buttons["OK"])
+        open(app.buttons["OK"], expecting: settings)
+        let tabs = app.buttons["web.tabs"]
+        let add = app.buttons["web.tab.add"]
+        open(tabs, expecting: add)
+        waitFor(app.buttons["web.offline"])
+        open(add, expecting: app.buttons["web.open"])
+        XCTAssertFalse(use.exists)
+        open(tabs, expecting: add)
+        XCTAssertEqual(app.buttons.matching(identifier: "web.tab").count, 2)
+        XCTAssertTrue(app.buttons.matching(identifier: "web.tab").firstMatch.label.contains("New tab"))
+        capture("Browser tabs and saved text")
+        open(app.buttons.matching(identifier: "web.tab").element(boundBy: 1), expecting: use)
+        XCTAssertTrue(use.isEnabled)
+        open(tabs, expecting: add)
+        open(app.buttons["Close example.org"], expecting: add)
+        XCTAssertEqual(app.buttons.matching(identifier: "web.tab").count, 1)
+        open(app.buttons["web.offline"], expecting: app.buttons["web.attach"])
+        let text = element("web.excerpt", in: app).value as? String ?? ""
+        XCTAssertTrue(text.localizedCaseInsensitiveContains("documentation"))
+        open(app.buttons["web.attach"], expecting: app.buttons["web.draft.0"])
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+    }
+
     @MainActor func testCaptureRealWebsiteAndKeepSourceOffline() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
@@ -417,6 +595,39 @@ final class OpenBotUITests: XCTestCase {
         open(other, expecting: app.buttons["Remove website data"])
         open(app.buttons["Remove website data"], expecting: element("web.noData", in: app))
         capture("Cleared site data")
+    }
+
+    @MainActor func testReadExplicitSmallPDFInWebKitAndAttachTextWithCitation() throws {
+        let app = try browserTask(
+            "Summarize https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf")
+        let first = element("web.pdf.0", in: app)
+        open(app.buttons["web.open"], expecting: first)
+        XCTAssertTrue(first.label.localizedCaseInsensitiveContains("Dummy PDF"))
+        capture("Document from the browser")
+        open(app.buttons["web.capture"], expecting: app.buttons["web.attach"])
+        let text = element("web.excerpt", in: app).value as? String ?? ""
+        XCTAssertTrue(text.localizedCaseInsensitiveContains("Dummy PDF"))
+        open(app.buttons["web.attach"], expecting: app.buttons["web.draft.0"])
+        open(app.buttons["chat.send"], expecting: app.buttons["web.saved.0"])
+        open(app.buttons["web.saved.0"], expecting: app.navigationBars["Saved source"])
+        XCTAssertTrue(element("web.saved.url", in: app).label.hasSuffix("/dummy.pdf"))
+    }
+
+    @MainActor func testCompareTwoReviewedWebsitesWithoutFollowingUnrelatedLinks() throws {
+        let app = try browserTask("Compare https://example.org and https://example.net")
+        waitFor(element("web.requested.0", in: app))
+        waitFor(element("web.requested.1", in: app))
+        XCTAssertFalse(element("web.pageLimit", in: app).exists)
+        capture("Compare websites")
+        startBrowserTask(in: app)
+        let second = app.buttons["web.saved.1"]
+        XCTAssertTrue(second.waitForExistence(timeout: 100))
+        waitFor(app.buttons["web.saved.0"])
+        message("Ready on device", in: app)
+        XCTAssertFalse(app.buttons["web.saved.2"].exists)
+        capture("Two sites compared")
+        open(second, expecting: app.navigationBars["Saved source"])
+        XCTAssertEqual(URL(string: element("web.saved.url", in: app).label)?.host, "example.net")
     }
 
     @MainActor func testBotReadsRealLinksAndCitesBothPages() throws {

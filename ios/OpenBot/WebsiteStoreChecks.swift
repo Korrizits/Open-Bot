@@ -24,7 +24,27 @@
                 <form method="get" action="https://example.net/">
                   <input name="q"><article><a href="/offsite">Omit offsite</a></article>
                 </form>
-                <form><input name="q"><input type="email"><h2>Omit contact</h2></form></main>
+                <form><input name="q"><input type="email"><h2>Omit contact</h2></form>
+                <p>Before table</p>
+                <table>
+                  <caption>Trip times</caption>
+                  <thead>
+                    <tr><th rowspan="2">City</th><th colspan="2">Time</th></tr>
+                    <tr><th>Start</th><th>End</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td rowspan="2">Paris</td><td>2<span hidden>Omit old</span> pm</td>
+                    <td>4 pm<input value="Omit account"></td></tr>
+                    <tr><td><span aria-hidden="true">Omit price</span>5 pm</td>
+                    <td>7 pm<span style="opacity:0">Omit private</span></td></tr>
+                    <tr hidden><td>Omit city</td><td>Omit time</td><td>Omit address</td></tr>
+                    <tr><td>Osaka</td><td contenteditable>Omit note</td><td>9 pm</td></tr>
+                  </tbody>
+                </table>
+                <p>After table</p>
+                <form method="post"><table><tr><th>Omit</th><th>Omit</th></tr>
+                  <tr><td>Omit</td><td>Omit</td></tr></table></form>
+                <div inert>Omit stale state</div></main>
                 """
             let page = URL(string: "https://example.org/search/")!
             browser.page.loadHTMLString(sample, baseURL: page)
@@ -34,6 +54,19 @@
                 captured.content.contains("another shell"), !captured.content.contains("Omit"),
                 captured.links.map(\.url.path) == ["/first", "/second"]
             else { throw BotError("The browser did not separate search results from form controls.") }
+            guard captured.tables.count == 1, let table = captured.tables.first,
+                table.title == "Trip times", table.columns == ["City", "Time / Start", "Time / End"],
+                table.rows == [["Paris", "2 pm", "4 pm"], ["Paris", "5 pm", "7 pm"], ["Osaka", "", "9 pm"]],
+                captured.content.contains("Before table\nTrip times\nCity = Paris · Time / Start = 2 pm"),
+                captured.content.contains("City = Osaka · Time / End = 9 pm\nAfter table")
+            else { throw BotError("Visible data did not stay with its table headings.") }
+            _ = try await browser.page.callAsyncJavaScript(
+                "const r = document.createRange(); r.selectNodeContents(document.querySelector('main')); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); return true;",
+                arguments: [:], in: nil, contentWorld: .defaultClient)
+            let selected = try await browser.capture()
+            guard selected.tables.isEmpty, selected.content.contains("After table"),
+                !selected.content.contains("Omit")
+            else { throw BotError("Selected text must exclude hidden and editable content.") }
         }
 
         static func seed(_ app: Workshop) async throws {

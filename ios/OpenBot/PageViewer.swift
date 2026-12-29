@@ -73,6 +73,7 @@ private struct PageFile: FileDocument, Identifiable {
 
 struct PageViewer: View {
     let chat: UUID
+    let thread: UUID?
     let route: PageRoute
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -89,7 +90,8 @@ struct PageViewer: View {
     @State private var export: PageFile?
     @State private var exporting = false
 
-    init(chat: UUID, route: PageRoute) {
+    init(chat: UUID, route: PageRoute, thread: UUID? = nil) {
+        self.thread = thread
         self.chat = chat
         self.route = route
         _page = State(initialValue: route.page)
@@ -230,7 +232,7 @@ struct PageViewer: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Attach") {
                         do {
-                            try app.attachPage(page, excerpt: excerpt, to: chat)
+                            try app.attachPage(page, excerpt: excerpt, to: chat, thread: thread)
                             attached = true
                             attaching = false
                         } catch {

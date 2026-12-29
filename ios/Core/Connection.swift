@@ -173,6 +173,17 @@ struct Connection: Identifiable, Equatable, Codable {
     }
 
     func request(key raw: String, generation: Generation) throws -> URLRequest {
+        var request = try textRequest(key: raw, generation: generation)
+        if !generation.photos.isEmpty {
+            guard generation.messages.last?.role == .user, generation.choiceLimit == nil else {
+                throw BotError("Attach photos to your current message.")
+            }
+            request.httpBody = try PhotoPayload.adding(generation.photos, to: request.httpBody, format: format)
+        }
+        return request
+    }
+
+    private func textRequest(key raw: String, generation: Generation) throws -> URLRequest {
         let item = try checked()
         let endpoint: String
         if format == .gemini {

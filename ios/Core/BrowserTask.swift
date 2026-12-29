@@ -1,6 +1,6 @@
 import Foundation
 
-// The navigator can choose a numbered anchor from this document. It cannot
+// The navigator can choose a numbered anchor seen during this task. It cannot
 // provide a URL, executable script, form fields or a request body.
 struct PageAnchor: Equatable, Sendable {
     let url: URL
@@ -17,11 +17,33 @@ struct PageAnchor: Equatable, Sendable {
         Set(value.key.split { !$0.isLetter && !$0.isNumber }.map(String.init))
     }
 
-    static func safeLink(_ url: URL) -> Bool {
+    // Apply the same vocabulary to ranking and to the small model's choice.
+    // Only labels and paths contribute. Queries can carry private state.
+    fileprivate static func topics(_ text: String) -> Set<String> {
+        let skip: Set<String> = [
+            "the", "and", "for", "open", "web", "find", "about", "read", "with", "what", "from",
+            "can", "that", "this", "your", "you", "page", "use", "website", "does", "please", "summarize",
+            "search", "follow", "following", "link", "attached", "site", "which", "where", "check", "look",
+            "when", "there", "these", "source", "tell", "visit", "how", "are", "main", "point", "related",
+        ]
+        return Set(
+            words(text).compactMap { token -> String? in
+                guard token.count > 2 else { return nil }
+                let word =
+                    token.count > 4 && token.hasSuffix("s") && !token.hasSuffix("ss")
+                    ? String(token.dropLast()) : token
+                return skip.contains(word) ? nil : word
+            })
+    }
+
+    fileprivate var topics: Set<String> { Self.topics(name + " " + url.path) }
+
+    static func safeLink(_ url: URL, allowPDF: Bool = false) -> Bool {
         guard WebDestination.allows(url), url.absoluteString.count <= 2_048,
+            allowPDF || url.pathExtension.lowercased() != "pdf",
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
             ![
-                "zip", "mp4", "dmg", "ipa", "jpg", "heic", "doc", "docx", "pdf", "mp3", "png", "mov", "exe",
+                "zip", "mp4", "dmg", "ipa", "jpg", "heic", "doc", "docx", "mp3", "png", "mov", "exe",
                 "msi",
             ]
             .contains(url.pathExtension.lowercased())
@@ -60,11 +82,7 @@ struct PageAnchor: Equatable, Sendable {
         -> [PageAnchor]
     {
         var seen = Set((visited + [page]).compactMap { try? WebDestination.citation($0) })
-        let skip: Set<String> = [
-            "the", "and", "for", "open", "web", "find", "about", "read", "with", "what", "from",
-            "can", "that", "this", "your", "you", "page", "use", "website", "does", "please", "summarize",
-        ]
-        let terms = words(String(question.prefix(1000))).subtracting(skip).filter { $0.count > 2 }
+        let terms = topics(String(question.prefix(1000)))
         var ranked: [(PageAnchor, Int, Int)] = []
         for (index, anchor) in anchors.prefix(100).enumerated() {
             guard WebDestination.allows(anchor.url) else { continue }
@@ -77,7 +95,7 @@ struct PageAnchor: Equatable, Sendable {
                 let citation = try? WebDestination.citation(dest), seen.insert(citation).inserted
             else { continue }
             let score =
-                terms.intersection(words(title + " " + dest.path)).count * 4
+                terms.intersection(topics(title + " " + dest.path)).count * 4
                 + (page.host == dest.host ? 1 : 0)
             ranked.append((PageAnchor(url: dest, name: title), score, index))
         }
@@ -88,6 +106,54 @@ struct PageAnchor: Equatable, Sendable {
 struct BrowserObservation: Equatable, Sendable {
     let source: WebSource
     let options: [PageAnchor]
+
+    /// Like a URL explicitly supplied by the owner, an unambiguous named
+    /// link doesn't require the small model to guess the destination.
+    /// Match only an actual link label from the already-filtered menu.
+    func requestedLink(in goal: String) -> String? {
+        let words = goal.key.split { !$0.isLetter && !$0.isNumber }
+        guard words.count <= 180, words.contains("link"),
+            !words.contains(where: { ["avoid", "don", "dont", "no", "never", "not", "without"].contains($0) })
+        else { return nil }
+        var phrases = [[Substring]]()
+        for index in words.indices where words[index] == "link" {
+            let lead = words[..<index]
+            guard let verb = lead.lastIndex(where: { ["open", "follow", "following", "visit"].contains($0) }),
+                verb == words.startIndex || ["by", "then", "and", "please"].contains(words[verb - 1])
+            else { continue }
+            var name = lead[(verb + 1)...]
+            if name.first == "the" { name = name.dropFirst() }
+            if !name.isEmpty { phrases.append(Array(name)) }
+        }
+        guard phrases.count == 1, let name = phrases.first else { return nil }
+        let matches = options.indices.filter { i in
+            let tokens = options[i].name.key.split { !$0.isLetter && !$0.isNumber }
+            return tokens == name || tokens == name + ["link"]
+        }
+        guard matches.count == 1, let match = matches.first else { return nil }
+        return String(match + 1)
+    }
+
+    /// A stop decision and any malformed responses always stop. For an
+    /// unrelated numbered choice, use a uniquely stronger topical result
+    /// or stay on the current page. An explicit request to explore still
+    /// allows a link with a generic title such as “More information”.
+    func checkedChoice(_ result: String, for goal: String) -> String {
+        guard let selected = choose(result) else { return "0" }
+        let topics = PageAnchor.topics(String(goal.prefix(1000)))
+        guard !topics.isEmpty, topics.isDisjoint(with: selected.topics) else { return result.trimmed }
+        let scores = options.map { topics.intersection($0.topics).count }
+        if let best = scores.max(), best >= 2, let first = scores.firstIndex(of: best),
+            first == scores.lastIndex(of: best)
+        {
+            return String(first + 1)
+        }
+        let commands = goal.key.split { !$0.isLetter && !$0.isNumber }
+        if commands.contains(where: { ["follow", "following", "links", "related", "explore"].contains($0) }) {
+            return result.trimmed
+        }
+        return "0"
+    }
 
     func navigationPrompt(goal: String, localModel: LocalModel) throws -> Generation {
         let menu = options.enumerated().map { offset, link in
@@ -117,7 +183,9 @@ struct BrowserObservation: Equatable, Sendable {
     }
 
     func choose(_ result: String) -> PageAnchor? {
-        guard let index = Int(result.trimmed), index >= 1, index <= options.count else { return nil }
+        guard let index = Int(result.trimmed), index >= 1, index <= options.count,
+            String(index) == result.trimmed
+        else { return nil }
         return options[index - 1]
     }
 }
@@ -126,6 +194,8 @@ struct BrowserTrail: Equatable, Sendable {
     let question: String
     let limit: Int
     private(set) var observations: [BrowserObservation] = []
+    private var alternatives: [PageAnchor] = []
+    private var attempted: [URL] = []
     var full: Bool { observations.count >= limit }
     var sources: [WebSource] { observations.map(\.source) }
 
@@ -145,7 +215,15 @@ struct BrowserTrail: Equatable, Sendable {
         guard !full || existing != nil else { throw BotError("This task has reached its page limit.") }
         let quote = WebSource.excerpt(from: text, question: question, limit: 1_200)
         let source = try WebSource(title: title, url: page, excerpt: quote)
-        let options = PageAnchor.options(anchors, from: page, question: question, excluding: sources.map(\.url))
+        // Keep a small shortlist of earlier results. A leaf article rarely
+        // links to other results of the same search. Discard the shortlist
+        // on manual takeover, since the owner may have changed accounts.
+        if resuming { alternatives = [] }
+        let visited = sources.map(\.url) + attempted
+        let options = PageAnchor.options(
+            Array(anchors.prefix(100 - alternatives.count)) + alternatives, from: page,
+            question: question, excluding: visited)
+        alternatives = options
         let observation = BrowserObservation(source: source, options: options)
         if let existing {
             observations[existing] = observation
@@ -153,6 +231,18 @@ struct BrowserTrail: Equatable, Sendable {
             observations.append(observation)
         }
         return observation
+    }
+
+    mutating func follow(_ response: String, from page: BrowserObservation) -> PageAnchor? {
+        guard !full, alternatives == page.options, observations.contains(page),
+            let link = page.choose(response), let url = try? WebDestination.citation(link.url),
+            !attempted.contains(url), !sources.contains(where: { $0.url == url })
+        else { return nil }
+        // A public result can redirect to a different article. Retain both
+        // addresses so the bot never chooses that same redirect again.
+        attempted.append(url)
+        alternatives.removeAll { $0 == link }
+        return link
     }
 
     func draft(updating original: Draft, preserveText: Bool = false) throws -> Draft {

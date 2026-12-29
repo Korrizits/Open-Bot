@@ -43,7 +43,8 @@ enum RoutineScheduler {
     }
 
     @MainActor static func commit(
-        _ input: Routine, in id: UUID, app: Workshop, previous: Routine?, source: String? = nil
+        _ input: Routine, in id: UUID, app: Workshop, previous: Routine?, source: String? = nil,
+        thread: UUID? = nil
     ) async throws {
         guard let room = app.room(id), room.routines.first(where: { $0.id == input.id }) == previous else {
             throw BotError("This routine changed. Reopen it and try again.")
@@ -69,7 +70,9 @@ enum RoutineScheduler {
                     } else {
                         chat.routines.append(item)
                     }
-                    if let source, chat.draft == Draft(text: source) { chat.draft = Draft() }
+                    if let source, chat[draftFor: thread] == Draft(text: source) {
+                        chat[draftFor: thread] = Draft()
+                    }
                 }
             }
         } catch {
@@ -84,6 +87,7 @@ enum RoutineScheduler {
 
 struct Routines: View {
     let id: UUID
+    var thread: UUID?
     @Environment(Workshop.self) private var app
     @State private var editing: Routine?
     @State private var problem: String?
@@ -93,7 +97,7 @@ struct Routines: View {
             Section {
                 ForEach(app.room(id)?.routines ?? []) { item in
                     NavigationLink {
-                        RoutineDetail(route: RoutineRoute(id: item.id, room: id))
+                        RoutineDetail(route: RoutineRoute(id: item.id, room: id), thread: thread)
                     } label: {
                         HStack(spacing: 12) {
                             Image(
@@ -131,7 +135,7 @@ struct Routines: View {
             }
         }
         .navigationTitle("Routines")
-        .sheet(item: $editing) { item in RoutineEditor(room: id, routine: item) }
+        .sheet(item: $editing) { item in RoutineEditor(room: id, routine: item, thread: thread) }
         .problem($problem)
     }
 
@@ -144,6 +148,7 @@ struct RoutineEditor: View {
     let room: UUID
     @State var routine: Routine
     var source: String? = nil
+    var thread: UUID?
     @Environment(\.dismiss) private var dismiss
     @Environment(Workshop.self) private var app
     @State private var saving = false
@@ -209,7 +214,9 @@ struct RoutineEditor: View {
                     }
                 }
                 Button("Add prompt to chat") {
-                    app.editDraft(room) { $0.text += ($0.text.isEmpty ? "" : "\n") + routine.prompt }
+                    app.editDraft(room, thread: thread) {
+                        $0.text += ($0.text.isEmpty ? "" : "\n") + routine.prompt
+                    }
                     dismiss()
                 }
                 .disabled(routine.prompt.trimmed.isEmpty)
@@ -236,7 +243,8 @@ struct RoutineEditor: View {
         saving = true
         defer { saving = false }
         do {
-            try await RoutineScheduler.commit(routine, in: room, app: app, previous: previous, source: source)
+            try await RoutineScheduler.commit(
+                routine, in: room, app: app, previous: previous, source: source, thread: thread)
             dismiss()
         } catch {
             problem = error.localizedDescription

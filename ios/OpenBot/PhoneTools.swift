@@ -25,6 +25,7 @@ private struct PhoneSheet: Identifiable {
 struct PhoneTools: View {
     let room: UUID
     var requested: PhoneRequest?
+    var thread: UUID?
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var store = EKEventStore()
@@ -90,7 +91,7 @@ struct PhoneTools: View {
             .task {
                 guard !began else { return }
                 began = true
-                guard let current = app.room(room), !current.isGroup, !current.hidden else {
+                guard let current = app.conversation(room, at: thread), !current.isGroup, !current.hidden else {
                     problem = "Choose a private chat first."
                     return
                 }
@@ -103,7 +104,7 @@ struct PhoneTools: View {
                     do {
                         let options = try await AgendaStore.openings(request, store: store)
                         try Task.checkCancellation()
-                        try app.showOpenings(options, in: room, original: original)
+                        try app.showOpenings(options, in: room, original: original, thread: thread)
                         dismiss()
                     } catch {
                         if !Task.isCancelled { problem = error.localizedDescription }
@@ -114,7 +115,8 @@ struct PhoneTools: View {
             }
             .sheet(item: $sheet, onDismiss: finished) { item in
                 switch item.action {
-                case .clock(let value, let draft): ClockEditor(chat: room, initial: value, original: draft)
+                case .clock(let value, let draft):
+                    ClockEditor(chat: room, initial: value, original: draft, thread: thread)
                 case .location:
                     LocationEditor { value in
                         do { try attach(value) } catch { problem = error.localizedDescription }
@@ -146,7 +148,7 @@ struct PhoneTools: View {
     private func show(_ value: PhoneSheet.Action) { sheet = PhoneSheet(action: value) }
 
     private var composeText: String {
-        guard let chat = app.room(room) else { return "" }
+        guard let chat = app.conversation(room, at: thread) else { return "" }
         if !chat.draft.text.trimmed.isEmpty { return chat.draft.text }
         guard let item = chat.posts.last, item.role == .bot, item.partOfHistory else { return "" }
         return item.text
@@ -192,12 +194,13 @@ struct PhoneTools: View {
     }
 
     private func attach(_ value: String) throws {
-        guard let current = app.room(room), !current.isGroup, !current.hidden, !current.draft.hasWebSources
+        guard let current = app.conversation(room, at: thread), !current.isGroup, !current.hidden,
+            !current.draft.hasWebSources
         else {
             throw BotError("Use a private chat without web sources to add iPhone details.")
         }
         let updated = try SelectedDetails.adding([value], to: current.draft.phoneData ?? "")
-        try app.change { state in state.edit(room) { $0.draft.phoneData = updated } }
+        try app.change { state in state.edit(room) { $0[draftFor: thread].phoneData = updated } }
         attached = true
     }
 
@@ -207,11 +210,13 @@ struct PhoneTools: View {
             try app.change { state in
                 state.edit(room) { chat in
                     guard !chat.isGroup else { return }
-                    if let original, chat.draft == original {
-                        chat.posts.append(Post(role: .user, text: original.text, privateCommand: true))
-                        chat.draft = Draft()
+                    guard chat.conversation(at: thread) != nil else { return }
+                    if let original, chat[draftFor: thread] == original {
+                        chat.posts.append(
+                            Post(role: .user, text: original.text, privateCommand: true, threadID: thread))
+                        chat[draftFor: thread] = Draft()
                     }
-                    chat.posts.append(Post(role: .local, text: text, privateCommand: true))
+                    chat.posts.append(Post(role: .local, text: text, privateCommand: true, threadID: thread))
                     chat.updated = Date()
                 }
             }

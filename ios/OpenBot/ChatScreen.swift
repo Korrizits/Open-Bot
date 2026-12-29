@@ -5,6 +5,11 @@ struct ChatScreen: View {
     let route: ChatRoute
     @Binding var voice: VoiceRequest?
     let navigate: (UUID?, UUID?) -> Void
+    let openThread: (UUID) -> Void
+    private var thread: UUID? { route.thread }
+    private var conversation: Room? { app.conversation(id, at: thread) }
+    @State private var showThreads = false
+    @State private var selectedThread: UUID?
     @Environment(Workshop.self) private var app
     @State private var showProfile = false
     @State private var showModels = false
@@ -30,24 +35,46 @@ struct ChatScreen: View {
 
     private var id: UUID { route.id }
     private var draft: Binding<String> {
-        Binding(get: { app.room(id)?.draft.text ?? "" }, set: { next in app.editDraft(id) { $0.text = next } })
+        Binding(
+            get: { conversation?.draft.text ?? "" },
+            set: { next in app.editDraft(id, thread: thread) { $0.text = next } })
     }
 
     var body: some View {
-        if let room = app.room(id) {
+        if let room = conversation {
             transcript(room)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { header(room) }
-                .sheet(isPresented: $showProfile) { Profile(room, navigate: { navigate($0, nil) }) }
+                .sheet(
+                    isPresented: $showThreads,
+                    onDismiss: {
+                        if let selectedThread {
+                            self.selectedThread = nil
+                            openThread(selectedThread)
+                        }
+                    }
+                ) {
+                    ThreadIndex(room: room) { selected in
+                        selectedThread = selected
+                        showThreads = false
+                    }
+                }
+                .sheet(isPresented: $showProfile) {
+                    Profile(room, thread: thread, navigate: { navigate($0, nil) })
+                }
                 .sheet(isPresented: $showModels) { closable($showModels) { ModelList() } }
-                .sheet(isPresented: $showLibrary) { closable($showLibrary) { BotLibrary(id: id) } }
-                .sheet(isPresented: $showFiles) { closable($showFiles) { FileList(id: id) } }
-                .sheet(isPresented: $showRoutines) { closable($showRoutines) { Routines(id: id) } }
+                .sheet(isPresented: $showLibrary) {
+                    closable($showLibrary) { BotLibrary(id: id, thread: thread) }
+                }
+                .sheet(isPresented: $showFiles) { closable($showFiles) { FileList(id: id, thread: thread) } }
+                .sheet(isPresented: $showRoutines) {
+                    closable($showRoutines) { Routines(id: id, thread: thread) }
+                }
                 .sheet(isPresented: $showTools, onDismiss: { phoneAction = nil }) {
-                    PhoneTools(room: id, requested: phoneAction)
+                    PhoneTools(room: id, requested: phoneAction, thread: thread)
                 }
                 .sheet(item: $routineDraft) { item in
-                    RoutineEditor(room: id, routine: item, source: room.draft.text)
+                    RoutineEditor(room: id, routine: item, source: room.draft.text, thread: thread)
                 }
                 .confirmationDialog(
                     "Use this iPhone?", isPresented: .hasValue($suggestion),
@@ -66,9 +93,9 @@ struct ChatScreen: View {
                 } message: { request in
                     Text(request.explanation)
                 }
-                .sheet(item: $preview) { FilePreview(room: id, file: $0) }
-                .sheet(item: $web) { WebResearchView(roomID: id, intent: $0) }
-                .sheet(item: $savedSource) { SavedSource(item: $0, roomID: id) }
+                .sheet(item: $preview) { FilePreview(room: id, file: $0, thread: thread) }
+                .sheet(item: $web) { WebResearchView(roomID: id, intent: $0, thread: thread) }
+                .sheet(item: $savedSource) { SavedSource(item: $0, roomID: id, thread: thread) }
                 .sheet(item: $botRequest) { BotRequest($0, in: id) }
                 .fileImporter(
                     isPresented: $importFile, allowedContentTypes: LocalFile.types,
@@ -99,7 +126,20 @@ struct ChatScreen: View {
                     "Send to another model?", isPresented: .hasValue($reviewing),
                     titleVisibility: .visible, presenting: reviewing
                 ) { turn in
-                    Button(turn.team == nil ? "Send once" : "Send this task") { accept(turn, approved: true) }
+                    if turn.canIncludePhotos {
+                        Button("Send text only") { accept(turn, approved: true) }
+                            .accessibilityIdentifier("chat.sendText")
+                        Button(
+                            turn.photos.count == 1
+                                ? "Send with 1 photo" : "Send with \(turn.photos.count) photos"
+                        ) {
+                            accept(turn, approved: true, includingPhotos: true)
+                        }.accessibilityIdentifier("chat.sendPhotos")
+                    } else {
+                        Button(turn.team == nil ? "Send once" : "Send this task") {
+                            accept(turn, approved: true)
+                        }
+                    }
                     Button("Keep editing", role: .cancel) {}
                 } message: { turn in
                     let names = turn.remote.map { "\($0.name) · \($0.base)" }.joined(separator: "\n")
@@ -109,6 +149,9 @@ struct ChatScreen: View {
                         : "\n\nThis task may also share bot names, roles, questions and answers with these connections. Bots can make up to \(BotTeam.limit) exchanges without asking again. Each reply may count toward usage."
                     Text(
                         names
+                            + (turn.canIncludePhotos
+                                ? "\n\nText includes recognized words and labels. Choose photos to include resized copies for this message only. The model must support images."
+                                : "")
                             + (turn.draft.phoneData == nil
                                 ? "" : "\n\nYour selected iPhone details will be included.")
                             + "\n\nThese connections may receive the message, recent conversation, instructions, relevant memories, file excerpts and attached web sources. A proxy may forward them. Providers may charge for use."
@@ -117,7 +160,8 @@ struct ChatScreen: View {
                 }
                 .problem($problem)
         } else {
-            ContentUnavailableView("Conversation removed", systemImage: "bubble.left")
+            ContentUnavailableView(
+                thread == nil ? "Conversation removed" : "Thread removed", systemImage: "bubble.left")
         }
     }
 
@@ -134,24 +178,36 @@ struct ChatScreen: View {
     }
 
     @ToolbarContentBuilder private func header(_ room: Room) -> some ToolbarContent {
-        ToolbarItem(placement: .principal) {
+        ToolbarItem(placement: .topBarLeading) {
             Button {
                 showProfile = true
             } label: {
                 HStack(spacing: 8) {
                     Portrait(room: room, size: 26)
-                    Text(room.name).font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: 142)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if thread != nil { Text("Thread").font(.subheadline.weight(.semibold)) }
+                        Text(room.name).font(thread == nil ? .subheadline.weight(.semibold) : .caption)
+                            .foregroundStyle(thread == nil ? Color.primary : Color.secondary).lineLimit(1)
+                    }
+                    .frame(minWidth: 52, maxWidth: 142, alignment: .leading)
+                    .layoutPriority(1)
                 }
-                .frame(minHeight: 42).padding(.horizontal, 13)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minHeight: 42).padding(.horizontal, 5).contentShape(.capsule)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Details for \(room.name)").accessibilityIdentifier("chat.details")
+            .buttonStyle(.plain).labelStyle(.titleAndIcon)
+            .accessibilityLabel(thread == nil ? "Details for \(room.name)" : "Thread in \(room.name)")
+            .accessibilityIdentifier("chat.details")
         }
+        .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 if app.running(id) {
                     Button("Stop reply", systemImage: "stop.circle", role: .destructive) { app.stop(id) }
+                }
+                if thread == nil {
+                    Button("Threads", systemImage: "bubble.left.and.bubble.right") { showThreads = true }
+                        .accessibilityIdentifier("chat.threads")
                 }
                 Button {
                     showProfile = true
@@ -202,7 +258,7 @@ struct ChatScreen: View {
 
     private var modelBinding: Binding<ModelSelection> {
         Binding(
-            get: { app.room(id)?.selection ?? .local(.automatic) },
+            get: { conversation?.selection ?? .local(.automatic) },
             set: { next in
                 do { try app.selectModel(next, for: id) } catch { problem = error.localizedDescription }
             })
@@ -212,20 +268,29 @@ struct ChatScreen: View {
         // Keep the composer outside the scroll view so the interactive
         // keyboard-dismiss gesture cannot consume touches on Send.
         VStack(spacing: 0) {
+            if let request = voice, request.conversation, request.id == id, request.thread == thread {
+                VoiceControls(request: request) {
+                    if voice?.session == request.session { voice = nil }
+                }.id(request.session)
+            }
             ThreadView(
-                room: room, startAt: route.message, show: { preview = $0 },
+                room: thread == nil ? room.mainTranscript : room, startAt: route.message, thread: thread,
+                voiceActive: voice != nil,
+                summaries: thread == nil ? room.threads : [:], openThread: openThread, show: { preview = $0 },
                 consult: { openRequest($0) }, navigate: navigate,
                 read: { source in
                     keyboard = false
                     web = .revisiting(source)
                 },
                 reply: { message in
-                    app.editDraft(id) { $0.quote = message.id }
+                    app.editDraft(id, thread: thread) { $0.quote = message.id }
                     keyboard = true
                 },
                 insert: { snippet in
                     let quote = "> " + snippet.replacingOccurrences(of: "\n", with: "\n> ")
-                    app.editDraft(id) { $0.text += ($0.text.isEmpty ? "" : "\n\n") + quote + "\n" }
+                    app.editDraft(id, thread: thread) {
+                        $0.text += ($0.text.isEmpty ? "" : "\n\n") + quote + "\n"
+                    }
                     keyboard = true
                 },
                 retry: { post in
@@ -235,7 +300,7 @@ struct ChatScreen: View {
                     }
                     guard
                         let source = room.posts.prefix(while: { $0.id != post.id }).last(where: {
-                            $0.role == .user && $0.delegation == nil
+                            $0.threadID == thread && $0.role == .user && $0.delegation == nil
                         }
                         )
                     else { return }
@@ -243,7 +308,7 @@ struct ChatScreen: View {
                         problem = "Send or clear your draft before retrying."
                         return
                     }
-                    app.editDraft(id) {
+                    app.editDraft(id, thread: thread) {
                         $0 = Draft(
                             text: source.text, attachments: source.attachments, quote: source.quote,
                             webSources: source.webSources, phoneData: source.phoneData)
@@ -256,7 +321,8 @@ struct ChatScreen: View {
                     EmptyChat(room: room) { value in insertTool(value) }
                 }
             }
-            composer(room)
+            PendingRequests(chat: id, thread: thread)
+            if voice?.conversation != true { composer(room) }
         }
         .background(Color(uiColor: .systemBackground))
     }
@@ -284,7 +350,7 @@ struct ChatScreen: View {
                     Text(quote.text.isEmpty ? "Attachment" : quote.text).lineLimit(2).font(.subheadline)
                     Spacer()
                     Button {
-                        app.editDraft(id) { $0.quote = nil }
+                        app.editDraft(id, thread: thread) { $0.quote = nil }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                     }
@@ -296,7 +362,7 @@ struct ChatScreen: View {
             if let sources = room.draft.webSources, !sources.isEmpty { webChips(sources) }
             if let details = room.draft.phoneData {
                 PhoneDataCard(text: details) { updated in
-                    app.editDraft(id) { $0.phoneData = updated }
+                    app.editDraft(id, thread: thread) { $0.phoneData = updated }
                 }
             }
             if !room.draft.attachments.isEmpty || loading { draftFiles(room) }
@@ -311,13 +377,15 @@ struct ChatScreen: View {
             HStack(alignment: .bottom, spacing: 8) {
                 attachMenu(room)
                 HStack(alignment: .bottom, spacing: 3) {
-                    TextField("Ask \(room.name)", text: draft, axis: .vertical)
-                        .lineLimit(1...7)
-                        .focused($keyboard)
-                        .padding(.leading, 16).padding(.vertical, 11)
-                        .contentShape(Rectangle())
-                        .simultaneousGesture(TapGesture().onEnded { keyboard = true })
-                        .accessibilityIdentifier("chat.prompt")
+                    TextField(
+                        thread == nil ? "Ask \(room.name)" : "Reply in thread", text: draft, axis: .vertical
+                    )
+                    .lineLimit(1...7)
+                    .focused($keyboard)
+                    .padding(.leading, 16).padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { keyboard = true })
+                    .accessibilityIdentifier("chat.prompt")
                     if room.draft.ready {
                         Button {
                             submit()
@@ -336,14 +404,14 @@ struct ChatScreen: View {
                         roundButton("stop.fill", title: "Stop reply") { app.stop(id) }
                     } else {
                         Button {
-                            voice = VoiceRequest(id: id, conversation: false)
+                            voice = VoiceRequest(id: id, conversation: false, thread: thread)
                         } label: {
                             Image(systemName: "mic.fill").font(.body).foregroundStyle(.secondary)
                                 .frame(width: 38, height: 44).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel("Start dictation")
                         if !room.isGroup {
                             roundButton("waveform", title: "Start voice chat") {
-                                voice = VoiceRequest(id: id, conversation: true)
+                                voice = VoiceRequest(id: id, conversation: true, thread: thread)
                             }
                         }
                     }
@@ -382,7 +450,7 @@ struct ChatScreen: View {
                             SourceCard(source: source, index: index + 1).frame(width: 202)
                         }.buttonStyle(.plain).accessibilityIdentifier("web.draft.\(index)")
                         Button {
-                            app.editDraft(id) {
+                            app.editDraft(id, thread: thread) {
                                 $0.webSources?.removeAll { $0.id == source.id }
                                 if $0.webSources?.isEmpty == true { $0.webSources = nil }
                             }
@@ -475,7 +543,7 @@ struct ChatScreen: View {
     }
 
     private func insertTool(_ tool: OfflineTool) {
-        app.editDraft(id) { $0.text = "/" + tool.rawValue + " " + $0.text }
+        app.editDraft(id, thread: thread) { $0.text = "/" + tool.rawValue + " " + $0.text }
         keyboard = true
     }
 
@@ -490,7 +558,7 @@ struct ChatScreen: View {
                             AttachmentChip(file: file).frame(maxWidth: 180)
                         }
                         Button {
-                            app.editDraft(id) { $0.attachments.removeAll { $0 == file.id } }
+                            app.editDraft(id, thread: thread) { $0.attachments.removeAll { $0 == file.id } }
                         } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                         }
@@ -536,13 +604,13 @@ struct ChatScreen: View {
             defer { loading = false }
             do {
                 let local = try await work()
-                try app.attach(local.document, bytes: local.bytes, to: id)
+                try app.attach(local.document, bytes: local.bytes, to: id, thread: thread)
             } catch { problem = (error as? BotError)?.message ?? "Can’t read this file. Try another." }
         }
     }
 
     private func submit() {
-        if let room = app.room(id), let request = PhoneRequest.suggest(room) {
+        if let room = conversation, let request = PhoneRequest.suggest(room) {
             keyboard = false
             suggestion = request
         } else {
@@ -554,7 +622,7 @@ struct ChatScreen: View {
         // A normal chat can route a text request itself. Explicit selection,
         // quoted material and intentionally empty @mentions still open the
         // optional editor to choose the exact excerpt or write a question.
-        if let room = app.room(id) {
+        if let room = conversation {
             do {
                 if let request = try BotMention.resolve(room.draft, from: room, in: app.state) {
                     if request.question.isEmpty || room.draft.quote != nil || !room.draft.attachments.isEmpty {
@@ -562,6 +630,10 @@ struct ChatScreen: View {
                         return
                     }
                     if let assigned = try WebIntent.assigned(request, from: room, in: app.state) {
+                        if let issue = assigned.invalidLinks {
+                            problem = issue
+                            return
+                        }
                         keyboard = false
                         web = assigned
                         return
@@ -572,13 +644,17 @@ struct ChatScreen: View {
                 return
             }
         }
-        if let room = app.room(id), let intent = WebIntent.suggest(room.draft) {
+        if let room = conversation, let intent = WebIntent.suggest(room.draft) {
+            if let issue = intent.invalidLinks {
+                problem = issue
+                return
+            }
             keyboard = false
             web = intent
             return
         }
         do {
-            let turn = try app.prepare(id, interactive: true)
+            let turn = try app.prepare(id, interactive: true, thread: thread)
             if !turn.remote.isEmpty { reviewing = turn } else { accept(turn, approved: false) }
         } catch { problem = error.localizedDescription }
     }
@@ -587,16 +663,16 @@ struct ChatScreen: View {
     // accidentally submit an intended bot message to this chat's provider.
     @discardableResult private func openRequest(_ start: DelegationStart) -> Bool {
         do {
-            guard let request = try app.state.delegation(start, in: id) else { return false }
+            guard let request = try app.state.delegation(start, in: id, thread: thread) else { return false }
             keyboard = false
             botRequest = request
         } catch { problem = error.localizedDescription }
         return true
     }
 
-    private func accept(_ turn: Turn, approved: Bool) {
+    private func accept(_ turn: Turn, approved: Bool, includingPhotos: Bool = false) {
         do {
-            try app.send(turn, approved: approved)
+            try app.send(turn, approved: approved, includingPhotos: includingPhotos)
             if turn.team != nil { keyboard = false }
             ActivityHub.shared.followReply(app, room: id)
         } catch { problem = error.localizedDescription }

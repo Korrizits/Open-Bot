@@ -4,10 +4,15 @@ import WebKit
 struct WebResearchView: View {
     let roomID: UUID
     let intent: WebIntent
+    var thread: UUID?
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @AppStorage("webSearchEngine") private var engine = SearchEngine.duckDuckGo
-    @State private var browser = ResearchBrowser()
+    @State private var tabs = BrowserTabs()
+    private var browser: ResearchBrowser { tabs.selected }
+    @State private var showTabs = false
+    @State private var pendingArticle: Document?
+    @State private var savedPage: String?
     @State private var navigator = BotNavigator()
     @State private var clearing = false
     @State private var showWebsites = false
@@ -24,26 +29,28 @@ struct WebResearchView: View {
 
     private var target: URL? { try? WebDestination.destination(input, engine: engine) }
     private var reader: Room? {
-        guard let identity = intent.researcher else { return app.room(roomID) }
+        guard let identity = intent.researcher else { return app.conversation(roomID, at: thread) }
         guard let bot = app.room(identity.id), BotIdentity(bot) == identity, !bot.isGroup, !bot.hidden else {
             return nil
         }
         return bot
     }
     private var needsDraft: Bool {
-        original.map(intent.requiresDraft) != false || app.room(roomID)?.isGroup != false
-            || app.room(roomID)?.modelID != nil || reader?.modelID != nil
+        original.map(intent.requiresDraft) != false || app.conversation(roomID, at: thread)?.isGroup != false
+            || app.conversation(roomID, at: thread)?.modelID != nil || reader?.modelID != nil
             || browser.profile != nil
     }
     private var mayRead: Bool {
-        guard let room = app.room(roomID), let reader else { return false }
+        guard let room = app.conversation(roomID, at: thread), let reader else { return false }
         return !app.running(roomID) && !app.running(reader.id) && !room.draft.hasWebSources && !busy
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                addressBar.disabled(navigator.running)
+                if browser.address != nil || intent.readingOrder == nil {
+                    addressBar.disabled(navigator.running)
+                }
                 Divider()
                 if browser.address == nil {
                     introduction
@@ -53,7 +60,11 @@ struct WebResearchView: View {
                         Text(issue).font(.footnote).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding()
                     }
-                    ResearchPage(browser: browser)
+                    if let pdf = browser.pdf {
+                        WebPDFReader(document: pdf)
+                    } else {
+                        ResearchPage(browser: browser).id(browser.tabID)
+                    }
                     Divider()
                     if let bot = reader, navigator.trail != nil || navigator.paused {
                         BrowserProgress(
@@ -73,15 +84,37 @@ struct WebResearchView: View {
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
+                    if intent.researcher == nil && intent.readingOrder == nil && navigator.trail == nil {
+                        Button {
+                            typing = false
+                            showTabs = true
+                        } label: {
+                            Image(systemName: "square.on.square")
+                        }
+                        .accessibilityLabel("Tabs and offline pages")
+                        .accessibilityValue("\(tabs.all.count)")
+                        .accessibilityIdentifier("web.tabs")
+                        .disabled(navigator.running || busy)
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Picker("Search engine", selection: $engine) {
                             ForEach(SearchEngine.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
                         if browser.readable && !browser.loading {
-                            Button("Find on page", systemImage: "magnifyingglass") {
-                                typing = false
-                                browser.page.findInteraction?.presentFindNavigator(showingReplace: false)
-                            }.accessibilityIdentifier("web.find")
+                            if intent.researcher == nil {
+                                Button(
+                                    "Save for offline", systemImage: "arrow.down.circle", action: saveArticle
+                                )
+                                .accessibilityIdentifier("web.saveOffline")
+                            }
+                            if browser.pdf == nil {
+                                Button("Find on page", systemImage: "magnifyingglass") {
+                                    typing = false
+                                    browser.page.findInteraction?.presentFindNavigator(showingReplace: false)
+                                }.accessibilityIdentifier("web.find")
+                            }
                         }
                         if browser.address != nil && !navigator.running && !browser.manualInteraction {
                             Button("Take over", systemImage: "hand.tap") {
@@ -107,14 +140,42 @@ struct WebResearchView: View {
                 if original == nil {
                     input = intent.address
                     limit = intent.pageLimit
-                    original = app.room(roomID)?.draft
-                    if intent.researcher == nil && app.room(roomID)?.saveWebsiteData == true {
-                        browser = ResearchBrowser(profile: roomID)
+                    original = app.conversation(roomID, at: thread)?.draft
+                    if intent.researcher == nil && app.conversation(roomID, at: thread)?.saveWebsiteData == true
+                    {
+                        tabs.reset(profile: roomID)
                     }
                     typing = input.isEmpty
                 }
             }
             .onDisappear { navigator.cancel(browser) }
+            .sheet(isPresented: $showTabs, onDismiss: openPendingArticle) {
+                BrowserTabsSheet(
+                    tabs: tabs, saved: app.room(roomID)?.readingList ?? [],
+                    select: { tab in
+                        tabs.select(tab)
+                        input = browser.address?.absoluteString ?? ""
+                        showTabs = false
+                    },
+                    add: {
+                        tabs.add()
+                        input = ""
+                        showTabs = false
+                    },
+                    close: { tab in
+                        tabs.close(tab)
+                        input = browser.address?.absoluteString ?? ""
+                    },
+                    read: { file in
+                        pendingArticle = file
+                        showTabs = false
+                    })
+            }
+            .alert("Saved for offline", isPresented: .hasValue($savedPage)) {
+                Button("OK") { savedPage = nil }
+            } message: {
+                Text("Open the text in Tabs or this chat’s Files. Nothing was sent to a model.")
+            }
             .sheet(isPresented: $showWebsites) {
                 WebsiteData(presented: $showWebsites, store: WKWebsiteDataStore(forIdentifier: roomID)) {
                     website in
@@ -131,7 +192,9 @@ struct WebResearchView: View {
                     Task { await clearData() }
                 }
             } message: {
-                Text("This signs you out of websites in this browser. Saved chat excerpts stay in the Library.")
+                Text(
+                    "This closes open tabs and signs you out of websites in this browser. Saved files and chat excerpts stay in the Library."
+                )
             }
             .onChange(of: browser.address) { _, value in
                 if !typing, let value { input = value.absoluteString }
@@ -201,12 +264,37 @@ struct WebResearchView: View {
                         )
                         .font(.subheadline.weight(.medium)).accessibilityIdentifier("web.siteQuery")
                     }
-                    Picker("Maximum pages", selection: $limit) {
-                        Text("1 page").tag(1)
-                        Text("2 pages").tag(2)
-                        Text("4 pages").tag(WebSource.maximum)
+                    if let order = intent.readingOrder {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Read these pages in order").font(.headline)
+                            ForEach(Array(order.pages.enumerated()), id: \.offset) { number, page in
+                                HStack(alignment: .top, spacing: 10) {
+                                    Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary)
+                                    Text(verbatim: page.absoluteString).font(.subheadline)
+                                        .multilineTextAlignment(.leading).textSelection(.enabled)
+                                }.accessibilityIdentifier("web.requested.\(number)")
+                            }
+                            Text(
+                                "Only the links you supplied will be requested. Sites may redirect to another page."
+                            )
+                            .font(.footnote).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        if let warning = intent.invalidLinks {
+                            Text(warning).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if WebPhrasing.stayOnPage(intent.question) {
+                            Label("Read this page without following links", systemImage: "doc.text")
+                                .font(.subheadline).accessibilityIdentifier("web.onePage")
+                        } else {
+                            Picker("Maximum pages", selection: $limit) {
+                                Text("1 page").tag(1)
+                                Text("2 pages").tag(2)
+                                Text("4 pages").tag(WebSource.maximum)
+                            }
+                            .pickerStyle(.segmented).accessibilityIdentifier("web.pageLimit")
+                        }
                     }
-                    .pickerStyle(.segmented).accessibilityIdentifier("web.pageLimit")
                     Button {
                         beginTask(at: target)
                     } label: {
@@ -216,12 +304,13 @@ struct WebResearchView: View {
                     .disabled(
                         target == nil || !mayRead
                             || (intent.siteSearch != nil && target != intent.siteSearch?.site)
+                            || (intent.readingOrder != nil && target != intent.readingOrder?.pages.first)
                     )
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .accessibilityIdentifier("web.run")
                     Text(
                         needsDraft
-                            ? "The bot chooses links locally. Review the sources in your draft before sending."
+                            ? "Review the sources in your draft before sending."
                             : "The bot will answer in this chat on your iPhone and save cited excerpts."
                     )
                     .font(.footnote).foregroundStyle(.secondary)
@@ -241,7 +330,7 @@ struct WebResearchView: View {
                 .buttonStyle(.bordered).controlSize(.large)
                 if let researcher = intent.researcher {
                     Label(
-                        "\(researcher.name) will send the answer back to \(app.room(roomID)?.name ?? "this chat"). Both chats will keep the excerpts. This task uses a private browser.",
+                        "\(researcher.name) will send the answer back to \(app.conversation(roomID, at: thread)?.name ?? "this chat"). Both chats will keep the excerpts. This task uses a private browser.",
                         systemImage: "bubble.left.and.bubble.right"
                     )
                     .font(.footnote).foregroundStyle(.secondary)
@@ -255,11 +344,16 @@ struct WebResearchView: View {
                                     try app.change { state in
                                         state.edit(roomID) { $0.saveWebsiteData = enabled }
                                     }
-                                    browser = ResearchBrowser(profile: enabled ? roomID : nil)
+                                    tabs.reset(profile: enabled ? roomID : nil)
                                 } catch { problem = error.localizedDescription }
                             })
                     )
-                    .font(.subheadline).disabled(busy).accessibilityIdentifier("web.persist")
+                    .font(.subheadline).disabled(busy || !tabs.others.isEmpty).accessibilityIdentifier(
+                        "web.persist")
+                    if !tabs.others.isEmpty {
+                        Text("Close the other tabs to change website storage.").font(.caption).foregroundStyle(
+                            .secondary)
+                    }
                     Text(
                         browser.profile == nil
                             ? "Private browsing. Website data from this session is discarded when you close it."
@@ -268,7 +362,9 @@ struct WebResearchView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 }
                 if intent.researcher == nil,
-                    let sources = app.room(roomID)?.posts.reversed().compactMap(\.webSources).flatMap({ $0 }),
+                    let sources = app.conversation(roomID, at: thread)?.posts.reversed().compactMap(
+                        \.webSources
+                    ).flatMap({ $0 }),
                     !sources.isEmpty
                 {
                     Divider()
@@ -297,7 +393,7 @@ struct WebResearchView: View {
     private var actions: some View {
         HStack(spacing: 8) {
             Button {
-                browser.page.goBack()
+                browser.goBack()
             } label: {
                 Label("Back", systemImage: "chevron.left").labelStyle(.iconOnly).frame(width: 40, height: 44)
             }.disabled(!browser.canGoBack)
@@ -321,7 +417,9 @@ struct WebResearchView: View {
                 .labelStyle(.iconOnly).frame(width: 40, height: 44)
             }
             Spacer()
-            if navigator.trail == nil, let bot = reader, app.room(roomID)?.draft.hasWebSources == false {
+            if navigator.trail == nil, let bot = reader,
+                app.conversation(roomID, at: thread)?.draft.hasWebSources == false
+            {
                 Button {
                     beginTask(at: nil)
                 } label: {
@@ -374,7 +472,8 @@ struct WebResearchView: View {
         }
         navigator.start(
             browser: browser, app: app, room: bot, initial: url, question: goal, limit: limit,
-            search: intent.siteSearch
+            search: intent.siteSearch, thread: intent.researcher == nil ? thread : nil,
+            order: url == nil ? nil : intent.readingOrder
         ) {
             trail in
             finishTask(trail, answer: url != nil && browser.profile == nil)
@@ -382,7 +481,9 @@ struct WebResearchView: View {
     }
 
     private func finishTask(_ trail: BrowserTrail, answer: Bool) {
-        guard let original, let bot = app.room(roomID), bot.draft == original, !app.running(roomID) else {
+        guard let original, let bot = app.conversation(roomID, at: thread), bot.draft == original,
+            !app.running(roomID)
+        else {
             problem = "The chat changed. Check your draft before attaching these pages."
             return
         }
@@ -392,7 +493,7 @@ struct WebResearchView: View {
                 next.text = intent.addressQuestion(trail.question)
             }
             let turn = try preparedTask(next, in: bot)
-            try app.change { state in state.edit(roomID) { $0.draft = next } }
+            try app.change { state in state.edit(roomID) { $0[draftFor: thread] = next } }
             if answer && !needsDraft && turn.remote.isEmpty {
                 try app.send(turn)
                 ActivityHub.shared.followReply(app, room: roomID)
@@ -402,7 +503,7 @@ struct WebResearchView: View {
     }
 
     private func preparedTask(_ draft: Draft, in bot: Room) throws -> Turn {
-        let turn = try Turn(bot, in: app.state, draft: draft, interactive: true)
+        let turn = try Turn(bot, in: app.state, draft: draft, interactive: true, thread: thread)
         guard turn.team?.opening?.recipient == intent.researcher?.id else {
             throw BotError("The intended researcher changed. Return to chat and check the recipient.")
         }
@@ -415,19 +516,49 @@ struct WebResearchView: View {
         defer { busy = false }
         navigator.cancel(browser)
         let store = browser.page.configuration.websiteDataStore
-        browser = ResearchBrowser()
+        tabs.reset(profile: nil)
         if let website {
             await website.remove(from: store)
         } else {
             await store.removeData(
                 ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
         }
-        browser = ResearchBrowser(profile: profile)
+        tabs.reset(profile: profile)
         input = ""
     }
 
+    private func saveArticle() {
+        guard !busy, !navigator.running, browser.readable, !browser.loading else { return }
+        busy = true
+        let tab = browser
+        Task {
+            defer { busy = false }
+            do {
+                let page = try await tab.capture(forTask: true)
+                guard tab === browser, app.conversation(roomID, at: thread) != nil else { return }
+                let copy = try ReadingCopy(
+                    title: page.title, url: page.url, content: page.content, date: page.date)
+                try app.saveReadingCopy(copy, to: roomID)
+                savedPage = copy.document.name
+            } catch {
+                problem = (error as? BotError)?.message ?? "Couldn’t save this page. Check available storage."
+            }
+        }
+    }
+
+    private func openPendingArticle() {
+        guard let pendingArticle, let url = pendingArticle.webAddress else { return }
+        self.pendingArticle = nil
+        do {
+            let body = try app.readOffline(pendingArticle, in: roomID)
+            captured = CapturedPage(
+                url: url, title: String(pendingArticle.name.dropLast(4)),
+                content: body, date: pendingArticle.date)
+        } catch { problem = error.localizedDescription }
+    }
+
     private func attach(_ source: WebSource) throws {
-        guard let original, app.room(roomID)?.draft == original else {
+        guard let original, app.conversation(roomID, at: thread)?.draft == original else {
             throw BotError("Your draft changed. Open the page again to combine it with the new text.")
         }
         var draft = original
@@ -438,10 +569,10 @@ struct WebResearchView: View {
             draft.text = intent.addressQuestion(
                 intent.question.trimmed.isEmpty ? "Summarize the attached sources." : intent.question)
         }
-        if intent.researcher != nil, let bot = app.room(roomID) {
+        if intent.researcher != nil, let bot = app.conversation(roomID, at: thread) {
             _ = try preparedTask(draft, in: bot)
         }
-        try app.change { state in state.edit(roomID) { $0.draft = draft } }
+        try app.change { state in state.edit(roomID) { $0[draftFor: thread] = draft } }
         attached = true
         captured = nil
     }
@@ -468,6 +599,9 @@ private struct ReviewPage: View {
                         .disabled(query.trimmed.isEmpty)
                 } footer: {
                     Text("Passages are selected on this iPhone. Searching again replaces your edited excerpt.")
+                }
+                if !page.tables.isEmpty {
+                    WebTableLinks(tables: page.tables) { text = $0 }
                 }
                 Section {
                     TextEditor(text: $text).frame(minHeight: 195).accessibilityIdentifier("web.excerpt")
@@ -536,6 +670,7 @@ struct SourceCard: View {
 struct SavedSource: View {
     let item: WebSource
     let roomID: UUID
+    var thread: UUID?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var open
     @State private var confirm = false
@@ -585,7 +720,7 @@ struct SavedSource: View {
                 .background(.bar)
                 .disabled(!WebDestination.allows(item.url))
             }
-            .sheet(item: $browse) { WebResearchView(roomID: roomID, intent: $0) }
+            .sheet(item: $browse) { WebResearchView(roomID: roomID, intent: $0, thread: thread) }
         }
     }
 }

@@ -40,9 +40,14 @@ enum LocalCommand: Equatable {
         return nil
     }
 
-    func perform(in room: inout Room, running: Bool) throws -> String {
+    func perform(in room: inout Room, running: Bool, thread: UUID? = nil) throws -> String {
         switch self {
-        case .local(let tool, let input): return tool.run(input, room: room)
+        case .local(let tool, let input):
+            guard var local = room.conversation(at: thread) else {
+                throw BotError("This thread has been removed.")
+            }
+            if thread == nil { local.posts.removeAll { $0.threadID != nil } }
+            return tool.run(input, room: local)
         case .stop: return running ? "Stopped." : "Nothing is running."
         case .remember(let value):
             let item = try value.checked("a memory", limit: 600)
@@ -113,8 +118,10 @@ extension Room {
         let messages = posts.map { post in
             let sender = post.byline ?? (post.role == .user ? "You" : post.authorName ?? name)
             let files = post.attachments.compactMap(document).map { "[\($0.name)]" }.joined(separator: "\n")
-            return ["\(sender) · \(post.date.formatted())", post.text, files].filter { !$0.isEmpty }.joined(
-                separator: "\n")
+            let label = post.threadID.flatMap(self.post).map { "↳ \($0.text.prefix(80))" } ?? ""
+            return [label, "\(sender) · \(post.date.formatted())", post.text, files].filter { !$0.isEmpty }
+                .joined(
+                    separator: "\n")
         }
         return ([name] + messages).joined(separator: "\n\n")
     }
@@ -185,11 +192,21 @@ struct Turn: Equatable, Sendable {
     }
 
     let roomID: UUID
+    let threadRoot: Post?
+    var threadID: UUID? { threadRoot?.id }
     let draft: Draft
     let command: LocalCommand?
     let speakers: [Speaker]
     let interactive: Bool
     let team: BotTeam?
+    let photos: [Document]
+
+    // A single named recipient can receive this message’s photos. Excerpts
+    // remain the default for every other path, including group turns.
+    var canIncludePhotos: Bool {
+        interactive && team == nil && speakers.count == 1 && speakers.first?.id == roomID
+            && speakers.first?.connection != nil && !photos.isEmpty && photos.count <= MessagePhoto.maximum
+    }
 
     var remote: [Connection] {
         var seen = Set<UUID>()
@@ -197,14 +214,25 @@ struct Turn: Equatable, Sendable {
         return candidates.filter { seen.insert($0.id).inserted }
     }
 
-    init(_ room: Room, in workspace: Workspace, draft: Draft, interactive: Bool = false) throws {
+    init(_ room: Room, in workspace: Workspace, draft: Draft, interactive: Bool = false, thread: UUID? = nil)
+        throws
+    {
         self.interactive = interactive
+        if let thread {
+            guard let parent = room.post(thread), parent.canStartThread else {
+                throw BotError("This message is no longer available for a thread.")
+            }
+            threadRoot = parent
+        } else {
+            threadRoot = nil
+        }
         guard draft.ready else { throw BotError("Enter a message.") }
         guard draft.text.count <= 32_000 else { throw BotError("Keep the message under 32,000 characters.") }
         guard draft.attachments.allSatisfy({ room.document($0) != nil }) else {
             throw BotError("A file is no longer available. Remove it and try again.")
         }
-        guard draft.quote == nil || room.post(draft.quote) != nil else {
+        photos = room.isGroup ? [] : draft.attachments.compactMap(room.document).filter { $0.kind == .image }
+        guard room.contains(draft.quote, in: thread) else {
             throw BotError("This message is no longer available.")
         }
         roomID = room.id
@@ -237,7 +265,9 @@ struct Turn: Equatable, Sendable {
             // Voice, Shortcuts and retries cannot authorize another bot.
             throw BotError("Review the request to another bot from this chat.")
         }
-        let selected = try room.speakers(for: draft, in: workspace)
+        var addressed = draft
+        if addressed.quote == nil { addressed.quote = thread }
+        let selected = try room.speakers(for: addressed, in: workspace)
         speakers = try selected.map { bot in
             try Self.speaker(bot, in: workspace, room: room, text: draft.text)
         }
@@ -278,7 +308,7 @@ struct Turn: Equatable, Sendable {
         var history: [Exchange] = []
         var budget = 64_000
         var reachedRequest = false
-        for post in room.posts.suffix(120).reversed()
+        for post in room.posts.reversed().lazy.filter({ $0.threadID == threadID }).prefix(120)
         where post.partOfHistory || (post.id == request && post.role == .user && post.phoneData != nil) {
             let selfReply = post.role == .bot && post.author == speaker.id
             let otherName = (post.role == .bot && !selfReply) ? (post.authorName ?? "Teammate") + ": " : ""
@@ -298,6 +328,11 @@ struct Turn: Equatable, Sendable {
                         + String(quote.text.prefix(2000)).replacingOccurrences(of: "\n", with: "\n> ")
                         + "\n\n" + value
                 }
+                if let threadRoot, post.quote != threadRoot.id {
+                    let excerpt = String(threadRoot.text.prefix(4000)).replacingOccurrences(
+                        of: "\n", with: "\n> ")
+                    value = "Original message in this thread:\n> " + excerpt + "\n\n" + value
+                }
                 if let sources = post.webSources, !sources.isEmpty {
                     if value.trimmed.isEmpty { value = "Summarize these sources." }
                     for (index, source) in sources.enumerated() {
@@ -316,6 +351,7 @@ struct Turn: Equatable, Sendable {
         }
         while history.last?.role == .assistant { history.removeLast() }
         var instructions = speaker.instructions
+        if VoiceMemo.requested(by: draft) { instructions += VoiceMemo.instruction }
         if !room.isGroup && MailDraft.request(draft) != nil { instructions += MailDraft.instruction }
         if draft.hasWebSources { instructions += Self.webInstructions }
         if draft.phoneData != nil {

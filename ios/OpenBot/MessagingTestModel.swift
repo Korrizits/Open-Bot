@@ -26,12 +26,26 @@
                 state.rooms = [scout, robin, atlas]
                 state.primaryID = scout.id
             }
+            if CommandLine.arguments.contains("--busy-bot"),
+                let helper = app.state.bots.first(where: { $0.name == "Robin" }),
+                let lead = app.state.primaryID
+            {
+                app.editDraft(helper.id) { $0.text = "Test earlier work" }
+                try app.send(app.prepare(helper.id))
+                app.editDraft(helper.id) { $0.text = "Keep this draft." }
+                app.editDraft(lead) { $0.text = "Ask Robin to review the map" }
+                try app.send(app.prepare(lead, interactive: true))
+            }
             return app
         }
 
         func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws
             -> String
         {
+            if generation.messages.last?.text == "Test earlier work" {
+                await update("Working on another request")
+                try await Task.sleep(for: .seconds(120))
+            }
             if generation.instructions.contains("numbered link") && model == nil { return "0" }
             if generation.instructions.contains("You are Robin"), generation.instructions.contains("untrusted"),
                 generation.messages.count == 1, generation.messages[0].text.contains("documentation"),

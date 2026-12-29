@@ -3,6 +3,10 @@ import SwiftUI
 struct ThreadView: View {
     let room: Room
     let startAt: UUID?
+    let thread: UUID?
+    let voiceActive: Bool
+    let summaries: [UUID: ThreadSummary]
+    let openThread: (UUID) -> Void
     let show: (Document) -> Void
     let consult: (DelegationStart) -> Void
     let navigate: (UUID?, UUID?) -> Void
@@ -17,6 +21,7 @@ struct ThreadView: View {
     @State private var page: PageRoute?
     @State private var scheduled: RoutineRoute?
     @State private var player = SpeechPlayer()
+    @State private var memo = MemoPlayer()
     @State private var link: SiteReference?
     @State private var source: WebSource?
     @State private var reading: URL?
@@ -49,6 +54,14 @@ struct ThreadView: View {
                                 Text(stamp(post.date)).font(.caption).foregroundStyle(.secondary)
                             }
                             row(post)
+                            if post.id == thread {
+                                HStack {
+                                    Text("Replies").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                    Rectangle().fill(.quaternary).frame(height: 1)
+                                }
+                                .padding(.horizontal, 5)
+                                .accessibilityIdentifier("thread.divider")
+                            }
                         }
                         .id(post.id)
                     }
@@ -117,8 +130,8 @@ struct ThreadView: View {
             haptics && wasRunning && !isRunning && room.posts.last?.role == .bot
                 && room.posts.last?.status == .done
         }
-        .sheet(item: $page) { PageViewer(chat: room.id, route: $0) }
-        .sheet(item: $scheduled) { RoutineSheet(route: $0) }
+        .sheet(item: $page) { PageViewer(chat: room.id, route: $0, thread: thread) }
+        .sheet(item: $scheduled) { RoutineSheet(route: $0, thread: thread) }
         .sheet(item: $selection) { message in
             TextSelectionSheet(value: message.text, insert: insert)
         }
@@ -138,7 +151,7 @@ struct ThreadView: View {
                 return .handled
             }
         )
-        .sheet(item: $source) { SavedSource(item: $0, roomID: room.id) }
+        .sheet(item: $source) { SavedSource(item: $0, roomID: room.id, thread: thread) }
         .sheet(
             item: $link,
             onDismiss: {
@@ -185,6 +198,16 @@ struct ThreadView: View {
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .modifier(MemoPresentation(player: memo))
+        .onChange(of: voiceActive) { _, active in
+            if active {
+                memo.clear()
+                player.stop()
+            }
+        }
+        .onChange(of: room.posts.count) { _, _ in
+            if let id = memo.id, room.post(id)?.showsMemo != true { memo.clear() }
         }
         .onDisappear { player.stop() }
     }
@@ -256,6 +279,10 @@ struct ThreadView: View {
                     MeetingCard(room: room.id, post: post.id, options: options)
                 } else if let email = post.mail, post.status == .done {
                     MailCard(room: room.id, post: post.id, draft: email)
+                } else if post.showsMemo {
+                    VoiceMemoCard(post: post, player: memo, stopReading: player.stop)
+                        .disabled(voiceActive)
+                        .contextMenu { menu(post) }
                 } else if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing).contextMenu { menu(post) }
                 }
@@ -276,6 +303,9 @@ struct ThreadView: View {
                     Button(reaction) { app.react(reaction, to: post.id, in: room.id) }
                         .buttonStyle(.plain).padding(.horizontal, 9).padding(.vertical, 4)
                         .background(Color.primary.opacity(0.08), in: Capsule())
+                }
+                if let summary = summaries[post.id] {
+                    ThreadLink(summary: summary) { openThread(post.id) }
                 }
                 if player.speaking == post.id {
                     Button {
@@ -331,6 +361,14 @@ struct ThreadView: View {
             } label: {
                 Label("Reply", systemImage: "arrowshape.turn.up.left")
             }
+            if thread == nil && post.canStartThread {
+                Button {
+                    openThread(post.id)
+                } label: {
+                    Label("Reply in Thread", systemImage: "bubble.left.and.bubble.right")
+                }
+                .accessibilityIdentifier("message.thread")
+            }
             if !room.isGroup, !room.hidden, post.canAskAnotherBot {
                 Button {
                     consult(.message(post.id))
@@ -373,11 +411,22 @@ struct ThreadView: View {
             } label: {
                 Label("Save as Text", systemImage: "square.and.arrow.down")
             }
+            if post.canMakeMemo, !voiceActive {
+                Button {
+                    do {
+                        if memo.id == post.id { memo.clear() }
+                        try app.showMemo(!post.showsMemo, for: post.id, in: room.id)
+                    } catch { problem = error.localizedDescription }
+                } label: {
+                    Label(post.showsMemo ? "Show as text" : "Create voice memo", systemImage: "waveform")
+                }.accessibilityIdentifier("message.memo")
+            }
             Button {
+                memo.clear()
                 player.speak(post)
             } label: {
                 Label(player.speaking == post.id ? "Stop reading" : "Read aloud", systemImage: "speaker.wave.2")
-            }
+            }.disabled(voiceActive)
         }
         if post.role == .bot && post.status != .streaming {
             Button {

@@ -1,6 +1,7 @@
 #if DEBUG && targetEnvironment(simulator)
     import ActivityKit
     import Foundation
+    import UIKit
     // Simulator-only launch fixtures use a disposable, isolated storage path.
     // No testing flags or synthetic generations are compiled into an IPA.
     @MainActor enum SimulatorChecks {
@@ -32,6 +33,29 @@
                 return app
             }
             let app = try Workshop(disk: disk, engine: TestModel())
+            if CommandLine.arguments.contains("--photo-review") {
+                let bytes = UIGraphicsImageRenderer(size: CGSize(width: 48, height: 48)).jpegData(
+                    withCompressionQuality: 0.75
+                ) { context in
+                    UIColor.systemMint.setFill()
+                    context.fill(CGRect(x: 0, y: 0, width: 48, height: 48))
+                }
+                let file = Document(
+                    name: "Swatch.jpg", kind: .image, byteCount: bytes.count, text: "Color swatch")
+                try disk.store(bytes, as: file)
+                let model = Connection(
+                    name: "Vision preview", format: .chat, base: "https://example.org/v1", model: "sample")
+                var chat = Room(name: "Scout", modelID: model.id)
+                chat.documents = [file]
+                chat.draft = Draft(text: "Which color is this?", attachments: [file.id])
+                try app.change { state in
+                    state.welcomed = true
+                    state.models = [model]
+                    state.rooms = [chat]
+                    state.primaryID = chat.id
+                }
+                return app
+            }
             if CommandLine.arguments.contains("--chat-preview") {
                 try app.change { state in
                     state.welcomed = true
@@ -184,6 +208,14 @@
         func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws
             -> String
         {
+            if let model, CommandLine.arguments.contains("--photo-review") {
+                let body = try model.request(key: "", generation: generation).httpBody ?? Data()
+                let includesImage = String(decoding: body, as: UTF8.self).contains("base64,")
+                guard generation.messages.last?.text.contains("Color swatch") == true,
+                    includesImage == (generation.photos.count == 1)
+                else { throw BotError("Unexpected photo payload.") }
+                return includesImage ? "One resized photo." : "Recognized text only."
+            }
             if generation.instructions.contains("numbered link"), model == nil,
                 let task = generation.messages.last?.text
             {

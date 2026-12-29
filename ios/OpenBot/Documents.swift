@@ -94,8 +94,8 @@ struct LocalFile: Sendable {
         textRequest.automaticallyDetectsLanguage = true
         let classify = VNClassifyImageRequest()
         try Task.checkCancellation()
-        // Only recognized text and labels enter the prompt. Original pixels,
-        // metadata and the local file URL stay out of every model request.
+        // Recognition stays local. A connected model can receive a smaller
+        // JPEG only when the user separately chooses it for one message.
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         try? handler.perform([textRequest, classify])
         var text = (textRequest.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(
@@ -127,6 +127,7 @@ struct AttachmentChip: View {
 
 struct FileList: View {
     let id: UUID
+    var thread: UUID?
     @Environment(Workshop.self) private var app
     @State private var selected: Document?
     @State private var deleting: Document?
@@ -153,7 +154,7 @@ struct FileList: View {
             }
         }
         .navigationTitle("Files")
-        .sheet(item: $selected) { file in FilePreview(room: id, file: file) }
+        .sheet(item: $selected) { file in FilePreview(room: id, file: file, thread: thread) }
         .confirmationDialog(
             "Remove \(deleting?.name ?? "file") from this chat?", isPresented: .hasValue($deleting),
             titleVisibility: .visible, presenting: deleting
@@ -173,6 +174,7 @@ struct FileList: View {
 struct FilePreview: View {
     let room: UUID
     let file: Document
+    var thread: UUID?
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var url: URL?
@@ -203,21 +205,23 @@ struct FilePreview: View {
                     Text("Included in the prompt")
                 } footer: {
                     Text(
-                        "Only this excerpt of up to 4,000 characters is shared with the model. Image labels and recognized text may be inaccurate."
+                        file.kind == .image
+                            ? "Recognition runs on this iPhone and may be inaccurate. Connected models receive text unless you choose to include a resized photo when sending."
+                            : "Only this excerpt of up to 4,000 characters is shared with the model."
                     )
                 }
             }
             .navigationTitle("Attachment").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", role: .cancel) { dismiss() } }
-                if app.room(room)?.draft.attachments.contains(file.id) == false {
+                if app.conversation(room, at: thread)?.draft.attachments.contains(file.id) == false {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Attach") {
-                            guard (app.room(room)?.draft.attachments.count ?? 0) < 4 else {
+                            guard (app.conversation(room, at: thread)?.draft.attachments.count ?? 0) < 4 else {
                                 problem = "Choose up to four files per message."
                                 return
                             }
-                            app.editDraft(room) { $0.attachments.append(file.id) }
+                            app.editDraft(room, thread: thread) { $0.attachments.append(file.id) }
                             dismiss()
                         }
                     }

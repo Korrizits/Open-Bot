@@ -3,7 +3,7 @@ import WebKit
 
 /// One visible browsing task. Page selection stays on this phone even if
 /// the chat normally uses a hosted model. Each step is limited to links the
-/// current page actually offered. Moving control to the owner invalidates
+/// pages in this task actually offered. Moving control to the owner invalidates
 /// late WebKit and model callbacks as well as cancelling the underlying task.
 @MainActor @Observable final class BotNavigator {
     private(set) var trail: BrowserTrail?
@@ -13,17 +13,27 @@ import WebKit
     private(set) var step: Int = 0
     @ObservationIgnored private var current: Task<Void, Never>?
     @ObservationIgnored private var runID = UUID()
+    @ObservationIgnored private var readingOrder: ReadingOrder?
 
     func start(
         browser: ResearchBrowser, app: Workshop, room: Room, initial: URL?, question: String, limit: Int,
-        search: WebsiteSearch? = nil,
+        search: WebsiteSearch? = nil, thread: UUID? = nil, order: ReadingOrder? = nil,
         complete: @escaping @MainActor (BrowserTrail) -> Void
     ) {
         guard !running, !app.running(room.id) else {
             status = "Wait for this chat to finish or stop its reply first."
             return
         }
-        if trail == nil { trail = BrowserTrail(question: question, limit: limit) }
+        if trail == nil {
+            if let order {
+                guard initial == order.pages.first, order.pages.count == limit else {
+                    status = "Return to chat and review the links again."
+                    return
+                }
+            }
+            readingOrder = order
+            trail = BrowserTrail(question: question, limit: limit)
+        }
         let token = UUID()
         runID = token
         paused = false
@@ -49,38 +59,54 @@ import WebKit
                 var resuming = initial == nil
                 if let search, let initial, initial == search.site {
                     try await browser.waitUntilReadable()
-                    try self.validate(token, app: app, room: room)
+                    try self.validate(token, app: app, room: room, thread: thread)
                     let results = try await browser.findSearch(search)
-                    try self.validate(token, app: app, room: room)
+                    try self.validate(token, app: app, room: room, thread: thread)
                     self.status = "Searching " + (initial.host ?? "site")
                     browser.visit(results)
                 }
                 while var progress = self.trail, !progress.full {
                     try await browser.waitUntilReadable()
-                    try self.validate(token, app: app, room: room)
+                    try self.validate(token, app: app, room: room, thread: thread)
                     self.status = "Reading " + (browser.address?.host ?? "page")
                     let page = try await browser.capture(forTask: true)
-                    try self.validate(token, app: app, room: room)
+                    try self.validate(token, app: app, room: room, thread: thread)
                     let observation = try progress.add(
                         page: page.url, title: page.title,
-                        text: page.content, anchors: page.links, resuming: resuming)
+                        text: page.content, anchors: self.readingOrder == nil ? page.links : [],
+                        resuming: resuming)
                     resuming = false
                     self.trail = progress
                     self.step = progress.observations.count
-                    if progress.full || observation.options.isEmpty { break }
-                    self.status = "Checking links on this iPhone"
-                    let prompt = try observation.navigationPrompt(goal: question, localModel: localModel)
-                    let choice = try await app.engine.complete(prompt, with: nil) { _ in }
-                    try self.validate(token, app: app, room: room)
-                    guard !browser.loading, browser.page.url == page.url else {
+                    if let order = self.readingOrder {
+                        guard !progress.full, let next = order.next(after: self.step) else { break }
+                        self.status = "Opening source \(self.step + 1) of \(order.pages.count)"
+                        browser.visit(next)
+                        continue
+                    }
+                    if progress.full || observation.options.isEmpty || WebPhrasing.stayOnPage(question) {
+                        break
+                    }
+                    let choice: String
+                    if self.step == 1, let explicit = observation.requestedLink(in: question) {
+                        choice = explicit
+                    } else {
+                        self.status = "Checking links on this iPhone"
+                        let prompt = try observation.navigationPrompt(goal: question, localModel: localModel)
+                        let proposed = try await app.engine.complete(prompt, with: nil) { _ in }
+                        choice = observation.checkedChoice(proposed, for: question)
+                    }
+                    try self.validate(token, app: app, room: room, thread: thread)
+                    guard !browser.loading, browser.currentURL == page.url else {
                         throw BotError(
                             "The site changed while the bot was reading. Take over and check the page.")
                     }
-                    guard let link = observation.choose(choice) else { break }
+                    guard let link = progress.follow(choice, from: observation) else { break }
+                    self.trail = progress
                     self.status = "Following “" + String(link.name.prefix(60)) + "”"
-                    browser.visit(link.url)
+                    browser.visit(link.url, userDestination: false)
                 }
-                try self.validate(token, app: app, room: room)
+                try self.validate(token, app: app, room: room, thread: thread)
                 if let trail = self.trail, !trail.sources.isEmpty {
                     self.status = self.step == 1 ? "Read one page" : "Read \(self.step) pages"
                     complete(trail)
@@ -94,10 +120,10 @@ import WebKit
         }
     }
 
-    private func validate(_ token: UUID, app: Workshop, room: Room) throws {
+    private func validate(_ token: UUID, app: Workshop, room: Room, thread: UUID?) throws {
         try Task.checkCancellation()
         guard runID == token else { throw CancellationError() }
-        guard let latest = app.room(room.id), latest.selection == room.selection,
+        guard let latest = app.conversation(room.id, at: thread), latest.selection == room.selection,
             latest.draft == room.draft, latest.members == room.members, !app.running(room.id)
         else { throw BotError("The chat changed. Review these sources before using them.") }
     }
@@ -117,6 +143,7 @@ import WebKit
         takeOver(browser, user: false)
         browser.stop()
         trail = nil
+        readingOrder = nil
         paused = false
         status = ""
         step = 0

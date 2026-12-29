@@ -6,13 +6,15 @@ struct CapturedPage: Identifiable {
     let url: URL
     let title: String
     let content: String
-    let date = Date()
+    var date = Date()
     var links: [PageAnchor] = []
+    var tables: [WebTable] = []
 }
 
 // Private by default. If the owner opts in, WebKit keeps website data in a
 // store dedicated to this bot, separate from Safari and all provider sessions.
 @MainActor @Observable final class ResearchBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
+    let tabID = UUID()
     @ObservationIgnored let page: WKWebView
     let profile: UUID?
     private(set) var controlled = false
@@ -22,13 +24,19 @@ struct CapturedPage: Identifiable {
     private(set) var canGoBack = false
     private(set) var canGoForward = false
     private(set) var readable = false
+    private(set) var pdf: WebPDF?
+    var currentURL: URL? { pdf?.url ?? page.url }
+    @ObservationIgnored private var requestedDocument: URL?
+    @ObservationIgnored private var pdfTransfer: WebPDFTransfer?
     var failure: String?
     @ObservationIgnored private var epoch = 0
 
-    init(profile: UUID? = nil) {
+    init(profile: UUID? = nil, sharingSessionWith tab: ResearchBrowser? = nil) {
         self.profile = profile
         let configuration = WKWebViewConfiguration()
-        if let profile {
+        if let tab, tab.profile == profile {
+            configuration.websiteDataStore = tab.page.configuration.websiteDataStore
+        } else if let profile {
             configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: profile)
         } else {
             configuration.websiteDataStore = .nonPersistent()
@@ -69,11 +77,15 @@ struct CapturedPage: Identifiable {
         try Task.checkCancellation()
     }
 
-    func visit(_ url: URL) {
+    func visit(_ url: URL, userDestination: Bool = true) {
         guard WebDestination.allows(url) else {
             failure = WebDestination.invalid.message
             return
         }
+        pdfTransfer?.cancel()
+        pdfTransfer = nil
+        pdf = nil
+        requestedDocument = userDestination ? url : nil
         failure = nil
         address = url
         readable = false
@@ -83,11 +95,26 @@ struct CapturedPage: Identifiable {
     }
 
     func stop() {
+        pdfTransfer?.cancel()
+        pdfTransfer = nil
+        requestedDocument = nil
         epoch += 1
         page.stopLoading()
         loading = false
         canGoBack = page.canGoBack
         canGoForward = page.canGoForward
+    }
+
+    func goBack() {
+        if pdf != nil, let previous = page.url {
+            pdf = nil
+            address = previous
+            canGoBack = page.canGoBack
+            canGoForward = page.canGoForward
+            readable = true
+        } else {
+            page.goBack()
+        }
     }
 
     // Read structure only from an isolated content world. Neither hidden
@@ -132,78 +159,19 @@ struct CapturedPage: Identifiable {
     }
 
     func capture(forTask: Bool = false) async throws -> CapturedPage {
+        if let pdf, !loading, readable {
+            return CapturedPage(url: pdf.url, title: pdf.title, content: pdf.text)
+        }
         let stamp = epoch
         guard readable, !loading, let url = page.url, WebDestination.allows(url) else {
             throw BotError("Finish loading a web page before capturing it.")
         }
-        // Text only, in WebKit's isolated world. Never interpolate input,
-        // credentials, a user's question or another page's contents here.
-        let script = #"""
-            const articles = document.querySelectorAll("article");
-            const container = document.querySelector('main, [role="main"]')
-                || (articles.length === 1 ? articles[0] : document.body);
-            if (!container) return null;
-            const shown = el => {
-                const rect = el.getBoundingClientRect();
-                return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility === "visible";
-            };
-            const protectedPage = Array.from(document.querySelectorAll(
-                'input[type=password],input[autocomplete=one-time-code],input[autocomplete=cc-number],iframe[src*="captcha"]'
-            )).some(shown);
-            if (protectedPage) return { protected: true, url: document.location.href };
-            // A search results list can be nested inside the GET form
-            // that contains its query. Read published result rows only.
-            // Never copy values, labels, editable text or arbitrary forms.
-            const omitted = 'noscript,script,style,template,input,label,button,select,textarea,output,legend,' +
-                '[contenteditable],[role=textbox],[role=combobox],[aria-hidden=true],[hidden]';
-            const searchForms = new Set();
-            for (const form of document.forms) {
-                if (form.method !== "get" || form.querySelector('textarea,select,[contenteditable]')) continue;
-                let destination;
-                try { destination = new URL(form.action); } catch { continue; }
-                if (destination.origin !== location.origin) continue;
-                const controls = Array.from(form.querySelectorAll('input'));
-                const fields = controls.filter(field => !['submit','hidden','button','reset','image'].includes(field.type));
-                if (fields.length === 1 && ['text','search'].includes(fields[0].type) && shown(fields[0]) &&
-                    /^(q|query|s|search|search_query|term|keyword|keywords)$/.test(fields[0].name)) {
-                    searchForms.add(form);
-                }
-            }
-            const readable = el => {
-                if (!el || el.closest(omitted) || !shown(el)) return false;
-                const form = el.closest('form');
-                if (!form) return true;
-                if (!searchForms.has(form)) return false;
-                const item = el.closest('li,article,dt,dd,h1,h2,h3,[role=listitem],.result,.search-result');
-                return !!item && form.contains(item);
-            };
-            const links = [];
-            if (collectLinks) {
-                for (const anchor of container.querySelectorAll('a[href]')) {
-                    if (links.length >= 100) break;
-                    if (anchor.hasAttribute('download') || !readable(anchor) || anchor.querySelector(omitted)) continue;
-                    const name = (anchor.innerText || anchor.getAttribute('aria-label') || "").trim();
-                    if (name && anchor.href.length <= 2048) links.push({title: name.slice(0,130), href: anchor.href});
-                }
-            }
-            const selected = collectLinks ? "" : String(window.getSelection() || "").trim();
-            // Avoid labels, placeholders and entered form data in the model's document.
-            const segments = [];
-            if (!selected) {
-                let chars = 0;
-                const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-                while (walker.nextNode() && chars < 120000) {
-                    const node = walker.currentNode, parent = node.parentElement;
-                    const text = node.nodeValue.trim();
-                    if (text && readable(parent)) { segments.push(text); chars += text.length; }
-                }
-            }
-            const visible = selected || segments.join("\n");
-            return { text: visible.substring(0, 120000), title: document.title.substring(0, 500),
-                     links, url: document.location.href };
-            """#
         let output = try await page.callAsyncJavaScript(
-            script, arguments: ["collectLinks": forTask], in: nil, contentWorld: .defaultClient)
+            WebPageContents.script,
+            arguments: [
+                "collectLinks": forTask, "maxTables": WebTable.tableLimit, "maxRows": WebTable.rowLimit,
+                "maxColumns": WebTable.columnLimit, "maxCell": WebTable.cellLimit,
+            ], in: nil, contentWorld: .defaultClient)
         try Task.checkCancellation()
         guard epoch == stamp, !loading, url == page.url, let contents = output as? [String: Any],
             (contents["url"] as? String).flatMap(URL.init(string:)) == url
@@ -212,7 +180,8 @@ struct CapturedPage: Identifiable {
             throw BotError(
                 "This page needs your attention. Take over, then open the content you want the bot to read.")
         }
-        guard let body = (contents["text"] as? String)?.trimmed, !body.isEmpty else {
+        let snapshot = WebPageContents(contents)
+        guard !snapshot.text.isEmpty else {
             throw BotError("No readable text was found. Select some page text or try a different source.")
         }
         let links = (contents["links"] as? [[String: String]] ?? []).compactMap { item -> PageAnchor? in
@@ -221,7 +190,9 @@ struct CapturedPage: Identifiable {
             }
             return PageAnchor(url: url, name: name)
         }
-        return CapturedPage(url: url, title: contents["title"] as? String ?? "", content: body, links: links)
+        return CapturedPage(
+            url: url, title: contents["title"] as? String ?? "", content: snapshot.text, links: links,
+            tables: snapshot.tables)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async
@@ -231,7 +202,8 @@ struct CapturedPage: Identifiable {
         guard let url = action.request.url, WebDestination.allows(url),
             action.request.httpMethod == "GET" || (human && action.request.httpMethod == "POST"),
             !action.shouldPerformDownload,
-            !controlled || action.targetFrame?.isMainFrame != true || PageAnchor.safeLink(url)
+            !controlled || action.targetFrame?.isMainFrame != true
+                || PageAnchor.safeLink(url, allowPDF: url == requestedDocument)
         else {
             if action.targetFrame?.isMainFrame == true {
                 failure =
@@ -241,8 +213,13 @@ struct CapturedPage: Identifiable {
             return .cancel
         }
         if action.targetFrame == nil {
-            if action.navigationType == .linkActivated { visit(url) }
+            if !controlled, action.navigationType == .linkActivated { visit(url) }
             return .cancel
+        }
+        if !controlled, action.targetFrame?.isMainFrame == true,
+            action.navigationType == .linkActivated, action.request.httpMethod == "GET"
+        {
+            requestedDocument = url
         }
         return .allow
     }
@@ -250,6 +227,38 @@ struct CapturedPage: Identifiable {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async
         -> WKNavigationResponsePolicy
     {
+        if response.isForMainFrame, response.response.mimeType == "application/pdf" {
+            guard let url = response.response.url,
+                WebPDF.accepts(response.response, requested: requestedDocument)
+            else {
+                failure = "Open a direct PDF link with a known size of up to 12 MB."
+                loading = false
+                readable = false
+                return .cancel
+            }
+            let stamp = epoch
+            pdfTransfer?.cancel()
+            pdfTransfer = WebPDFTransfer(url: url, bytes: response.response.expectedContentLength) {
+                [weak self] result in
+                guard let self, self.epoch == stamp else { return }
+                self.pdfTransfer = nil
+                self.requestedDocument = nil
+                self.loading = false
+                switch result {
+                case .success(let document):
+                    self.pdf = document
+                    self.address = document.url
+                    self.readable = true
+                    self.failure = nil
+                    self.canGoBack = self.page.url != nil && self.page.url != document.url
+                    self.canGoForward = false
+                case .failure(let error):
+                    self.failure = (error as? BotError)?.message ?? "Couldn’t display the document."
+                    self.readable = false
+                }
+            }
+            return .download
+        }
         guard let url = response.response.url, WebDestination.allows(url), response.canShowMIMEType,
             ["text/html", "text/plain", "application/xhtml+xml"].contains(response.response.mimeType ?? "")
         else {
@@ -260,6 +269,15 @@ struct CapturedPage: Identifiable {
             return .cancel
         }
         return .allow
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload)
+    {
+        guard let pdfTransfer, WebPDF.accepts(navigationResponse.response, requested: requestedDocument) else {
+            download.cancel(nil)
+            return
+        }
+        pdfTransfer.receive(download)
     }
 
     func webView(
@@ -300,6 +318,8 @@ struct CapturedPage: Identifiable {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard pdfTransfer == nil, pdf == nil else { return }
+        requestedDocument = nil
         loading = false
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
@@ -320,6 +340,7 @@ struct CapturedPage: Identifiable {
     }
 
     private func failed(_ error: Error) {
+        if pdfTransfer != nil || pdf != nil { return }
         let issue = error as NSError
         if issue.domain == NSURLErrorDomain && issue.code == NSURLErrorCancelled { return }
         loading = false

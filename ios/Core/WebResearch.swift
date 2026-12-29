@@ -93,6 +93,8 @@ struct WebIntent: Equatable, Sendable, Identifiable {
     var researcher: BotIdentity?
     var siteSearch: WebsiteSearch?
     var reviewFirst = false
+    var readingOrder: ReadingOrder?
+    var invalidLinks: String?
 
     // Following an older citation is independent of the message the
     // owner has been writing. Never send or replace that draft on return.
@@ -107,8 +109,10 @@ struct WebIntent: Equatable, Sendable, Identifiable {
     }
 
     var pageLimit: Int {
+        if let readingOrder { return readingOrder.pages.count }
         if siteSearch != nil { return 2 }
         let prompt = question.key
+        if WebPhrasing.stayOnPage(prompt) { return 1 }
         guard let url = URL(string: address), WebDestination.allows(url),
             ["summarize ", "summarise ", "what is on ", "what’s on "].contains(where: prompt.hasPrefix)
         else { return WebSource.maximum }
@@ -132,7 +136,8 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         }
         return Self(
             address: request.address, question: request.question, researcher: BotIdentity(bot),
-            siteSearch: request.siteSearch)
+            siteSearch: request.siteSearch, reviewFirst: request.reviewFirst,
+            readingOrder: request.readingOrder, invalidLinks: request.invalidLinks)
     }
 
     func addressQuestion(_ question: String) -> String {
@@ -145,10 +150,18 @@ struct WebIntent: Equatable, Sendable, Identifiable {
             return nil
         }
         let original = draft.text.trimmed
-        guard !original.isEmpty, !original.contains(where: \.isNewline), original.count <= 8192 else {
-            return nil
+        guard !original.isEmpty, original.count <= 8192 else { return nil }
+        let input = WebPhrasing.request(original)
+        do {
+            if let order = try ReadingOrder.parse(input), let first = order.pages.first {
+                return WebIntent(address: first.absoluteString, question: order.question, readingOrder: order)
+            }
+        } catch {
+            return WebIntent(
+                address: "", question: "Compare these sources.", reviewFirst: true,
+                invalidLinks: error.localizedDescription)
         }
-        let input = original.key.hasPrefix("please ") ? String(original.dropFirst(7)).trimmed : original
+        guard !original.contains(where: \.isNewline) else { return nil }
         if let search = WebsiteSearch.parse(input) {
             return WebIntent(
                 address: search.site.absoluteString,
@@ -156,11 +169,36 @@ struct WebIntent: Equatable, Sendable, Identifiable {
                     "What do the results on \(search.site.host ?? "this site") say about \(search.terms)?",
                 siteSearch: search)
         }
+        let actions = [
+            "read ", "summarize ", "summarise ", "open ", "get ", "analyze ", "analyse ", "check ",
+            "visit ", "fetch ", "what does ", "what do ", "what’s on ", "what is on ", "go to ",
+            "browse ", "compare ", "research ", "review ", "look at ", "show me ", "look up ",
+            "extract ", "find on ", "follow ", "pull the data ", "/read ", "/browse ", "/web ", "/search ",
+        ]
+        let links = WebPhrasing.addresses(in: input)
+        if let link = links.first, let range = Range(link.range, in: input),
+            link.range.location == 0 || actions.contains(where: input.key.hasPrefix)
+        {
+            guard links.count == 1 else {
+                return WebIntent(
+                    address: "", question: "Compare these sources.", reviewFirst: true,
+                    invalidLinks: "Start with Compare and choose up to four HTTPS pages.")
+            }
+            let question =
+                link.range.location == 0
+                    && input[range.upperBound...].allSatisfy({ $0.isPunctuation || $0.isWhitespace })
+                ? "Summarize the main points from this page."
+                : input.replacingCharacters(in: range, with: "the attached page")
+            return WebIntent(address: link.value, question: question)
+        }
         let searches = [
             "/web", "/search", "/read", "/browse", "search the web for", "search online for",
-            "browse for", "use the browser to find", "search the internet for", "research online",
+            "browse for", "use the browser to find", "search the internet for", "research online about",
+            "research online",
             "research the web for", "find online", "look online for", "browse the internet for",
             "search the web", "search for", "web search", "look up", "browse the web for", "google",
+            "find on the web", "check the web for", "get web content about", "get web data about",
+            "do a web search for", "find information online about",
         ]
         for prefix in searches where input.key == prefix || input.key.hasPrefix(prefix + " ") {
             let terms = String(input.dropFirst(prefix.count)).trimmed
@@ -168,25 +206,6 @@ struct WebIntent: Equatable, Sendable, Identifiable {
                 terms.contains("://") || terms.isEmpty
                 ? "Summarize the main points from these sources." : "What do the sources say about \(terms)?"
             return WebIntent(address: terms, question: question)
-        }
-        let actions = [
-            "read ", "summarize ", "summarise ", "open ", "get ", "analyze ", "check ",
-            "visit ", "fetch ", "what does ", "what’s on ", "what is on ", "go to ", "browse ",
-            "use the browser to ", "use your browser to ",
-        ]
-        guard
-            input.key.hasPrefix("https://") || input.key.hasPrefix("http://")
-                || actions.contains(where: { input.key.hasPrefix($0) })
-        else { return nil }
-        if let link = input.split(whereSeparator: \.isWhitespace).first(where: {
-            $0.lowercased().hasPrefix("https://") || $0.lowercased().hasPrefix("http://")
-        }) {
-            let url = String(link).trimmingCharacters(in: CharacterSet(charactersIn: ".,!?;"))
-            let question =
-                input == link
-                ? "Summarize the main points from this page."
-                : input.replacingOccurrences(of: String(link), with: "the attached page")
-            return WebIntent(address: url, question: question)
         }
         return nil
     }
