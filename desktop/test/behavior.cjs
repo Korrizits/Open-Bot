@@ -323,6 +323,55 @@ async function behavior() {
       /Only in the duplicate/,
     );
     console.log("✓ Duplicate and reset with separate transcripts");
+    const [savePanel] = await Promise.all([
+      app.waitForEvent("window"),
+      chat("/save Brief.pdf"),
+    ]);
+    check(savePanel);
+    const saveFile = async (format) => {
+      const output = path.join(root, "Brief." + format);
+      await app.evaluate(({ dialog }, filePath) => {
+        dialog.showSaveDialog = async () => ({ filePath, canceled: false });
+      }, output);
+      const options = savePanel.locator("#workspace select").last();
+      if (format === "pdf") assert.equal(await options.inputValue(), "pdf");
+      else await options.selectOption(format);
+      await savePanel.getByText("Save reply…", { exact: true }).click();
+      await savePanel
+        .getByText("Reply saved.", { exact: true })
+        .waitFor({ timeout: 58000 });
+      return fs.readFileSync(output);
+    };
+    await savePanel
+      .getByText("Files & replies", { exact: true })
+      .last()
+      .waitFor();
+    assert.equal(
+      await savePanel.locator("#workspace input").inputValue(),
+      "Brief",
+    );
+    const pdf = await saveFile("pdf");
+    assert.equal(pdf.toString("ascii", 0, 5), "%PDF-");
+    const { execFileSync } = require("node:child_process");
+    const parsed = JSON.parse(
+      execFileSync(
+        path.resolve(executablePath, "../../Resources/PDFText"),
+        [],
+        { input: pdf },
+      ),
+    );
+    const line = "Completed request " + (handed + 2);
+    assert.ok(parsed.text.includes(line));
+    const word = await saveFile("docx");
+    assert.equal(
+      await require("../office/read.cjs").extract("Brief.docx", word),
+      line,
+    );
+    await savePanel.close();
+    assert.equal(requests.length, handed + 2);
+    console.log(
+      "✓ Local PDF and Word exports round trip the selected reply without a model call",
+    );
     assert.deepEqual(errors, []);
     console.log("✓ Restart, memory correction and durable skills");
   } catch (e) {

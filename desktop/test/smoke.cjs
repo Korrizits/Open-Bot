@@ -1,6 +1,7 @@
 "use strict";
 // Exercise the signed package with a disposable home. No real provider key,
 // personal chat data or vendor services are needed.
+const { documentBytes, spreadsheetBytes } = require("../office/write.cjs");
 const { _electron } = require("playwright-core");
 const assert = require("node:assert/strict");
 const { createServer } = require("node:http");
@@ -231,9 +232,23 @@ async function smoke() {
         mimeType: "application/pdf",
         buffer: Buffer.from(pdf, "base64"),
       },
+      {
+        name: "outline.docx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        buffer: await documentBytes("# Weekly brief\n\nReview draft three."),
+      },
+      {
+        name: "totals.xlsx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        buffer: await spreadsheetBytes("Item | Total\n---|---\nDesk | 15"),
+      },
     ]);
     await exact("memo").waitFor();
     await exact("brief").waitFor();
+    await exact("outline").waitFor();
+    await exact("totals").waitFor();
     await chat("Read this test memo");
     await visible("Studio response number 2");
     assert.equal(requests.at(-1).model, "studio/model");
@@ -245,7 +260,15 @@ async function smoke() {
       requests.at(-1).messages.at(-1).content,
       /brief\.pdf\nThe project is called Otter/,
     );
-    assert.doesNotMatch(JSON.stringify(requests.at(-1)), /%PDF-|JVBERi0/);
+    assert.match(
+      requests.at(-1).messages.at(-1).content,
+      /outline\.docx\nWeekly brief[\s\S]*Review draft three/,
+    );
+    assert.match(
+      requests.at(-1).messages.at(-1).content,
+      /totals\.xlsx\n\[Results\][\s\S]*B2 = 15/,
+    );
+    assert.doesNotMatch(JSON.stringify(requests.at(-1)), /%PDF-|JVBERi0|UEsDB/);
     await exact("memo").click();
     await visible("The test color is cyan.");
     await label("Back to chat").click();
@@ -254,7 +277,7 @@ async function smoke() {
     await label("Download file").waitFor();
     await label("Back to chat").click();
     console.log(
-      "✓ Text and PDF previews work and only their text reaches the chat provider",
+      "✓ Text, PDF and Office attachments reach the provider as extracted text",
     );
     const hoverReply = () =>
       page
