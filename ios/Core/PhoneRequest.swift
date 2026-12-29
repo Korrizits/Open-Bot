@@ -14,7 +14,7 @@ enum PhoneRequest: Equatable {
     static func suggest(_ room: Room) -> Self? {
         let draft = room.draft
         let value = draft.text.trimmed
-        guard draft.quote == nil, draft.attachments.isEmpty, value.count <= 2_000,
+        guard draft.quote == nil, draft.attachments.isEmpty, !draft.hasWebSources, value.count <= 2_000,
             !value.contains(where: \.isNewline)
         else { return nil }
         if let item = Routine.parse(value) { return .routine(item) }

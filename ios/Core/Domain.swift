@@ -82,7 +82,8 @@ struct Draft: Codable, Equatable {
     var text = ""
     var attachments: [UUID] = []
     var quote: UUID?
-    var ready: Bool { !text.trimmed.isEmpty || !attachments.isEmpty }
+    var webSources: [WebSource]?
+    var ready: Bool { !text.trimmed.isEmpty || !attachments.isEmpty || hasWebSources }
 }
 
 struct Post: Identifiable, Codable, Equatable {
@@ -106,6 +107,7 @@ struct Post: Identifiable, Codable, Equatable {
     // An optional field keeps existing schema-1 workspaces readable. Neither
     // side of a bot exchange becomes context for a later model automatically.
     var delegation: DelegationStamp?
+    var webSources: [WebSource]?
 
     var partOfHistory: Bool { delegation == nil && !privateCommand && role != .local && status == .done }
 

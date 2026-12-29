@@ -205,7 +205,7 @@ final class Workshop {
         let previous = active[id]
         let user = Post(
             role: .user, text: turn.draft.text.trimmed, attachments: turn.draft.attachments,
-            quote: turn.draft.quote, privateCommand: turn.command != nil)
+            quote: turn.draft.quote, privateCommand: turn.command != nil, webSources: turn.draft.webSources)
         try change { workspace in
             if let previous {
                 for chat in previous.rooms { workspace.edit(chat) { Self.interrupt(&$0) } }
