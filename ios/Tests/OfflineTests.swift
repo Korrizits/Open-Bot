@@ -117,3 +117,34 @@ import Testing
     let profile = try JSONDecoder().decode(Room.self, from: data)
     #expect(profile.selection == .local(.automatic))
 }
+
+@Test func emptySnapshotsDoNotMaskStalledStartup() async {
+    let stream = LocalResponse.snapshots(startWithin: .milliseconds(30)) { emit in
+        emit("")
+        try await Task.sleep(for: .seconds(15))
+        emit("late")
+    }
+    await #expect(throws: LocalResponse.StartupTimeout.self) {
+        for try await _ in stream { Issue.record("A late or empty update reached a timed-out reply.") }
+    }
+}
+
+@Test func startupLimitEndsAtTheFirstToken() async throws {
+    let stream = LocalResponse.snapshots(startWithin: .milliseconds(250)) { emit in
+        emit("First")
+        try await Task.sleep(for: .milliseconds(320))
+        emit("First and last")
+    }
+    var result = ""
+    for try await text in stream { result = text }
+    #expect(result == "First and last")
+}
+
+@Test func localErrorsStayDistinctFromStartupTimeouts() async {
+    let stream = LocalResponse.snapshots(startWithin: .seconds(1)) { _ in
+        throw BotError("declined")
+    }
+    await #expect(throws: BotError("declined")) {
+        for try await _ in stream { Issue.record("A declined response must not produce text.") }
+    }
+}

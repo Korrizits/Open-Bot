@@ -16,7 +16,7 @@ enum LocalModel: String, Codable, Sendable, CaseIterable {
     var detail: String {
         switch self {
         case .automatic:
-            "Uses Apple Intelligence when available and the built-in Qwen model if Apple’s model isn’t ready. Both run on this iPhone."
+            "Uses the built-in Qwen model if Apple Intelligence is unavailable or doesn’t start within 20 seconds. Both run on this iPhone."
         case .apple:
             "Only Apple Intelligence will answer. Its on-device model must be ready."
         case .qwen:

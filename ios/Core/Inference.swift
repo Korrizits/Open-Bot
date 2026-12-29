@@ -89,15 +89,30 @@ private actor OnDeviceModel {
         let prompt = try generation.localPrompt()
         var answer = ""
         for attempt in 0...1 {
-            let session = LanguageModelSession(
-                model: SystemLanguageModel.default, instructions: generation.instructions)
-            do {
+            let snapshots = LocalResponse.snapshots(startWithin: .seconds(automatic ? 20 : 100)) { emit in
+                let session = LanguageModelSession(
+                    model: SystemLanguageModel.default, instructions: generation.instructions)
                 for try await snapshot in session.streamResponse(to: prompt) {
                     try Task.checkCancellation()
-                    answer = snapshot.content
-                    if !answer.isEmpty { await update(answer) }
+                    emit(snapshot.content)
+                }
+            }
+            do {
+                for try await text in snapshots {
+                    try Task.checkCancellation()
+                    answer = text
+                    await update(text)
                 }
                 break
+            } catch is LocalResponse.StartupTimeout {
+                try Task.checkCancellation()
+                if automatic && answer.isEmpty {
+                    unavailableUntil = ContinuousClock.now.advanced(by: .seconds(60))
+                    return try await bundled(generation, update: update)
+                }
+                throw BotError(
+                    "Apple Intelligence took too long to start. Try again, or choose Qwen 2.5 in this bot’s profile."
+                )
             } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
                 throw BotError(
                     "This message is too long for Apple Intelligence. Try a shorter excerpt or reset the conversation."
