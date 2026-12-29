@@ -36,14 +36,15 @@ struct PageControlsView: View {
                 if !current {
                     Text("The website changed. Reopen the controls on the new page.")
                         .foregroundStyle(.secondary)
-                } else if let error {
-                    Text(error).foregroundStyle(.secondary)
-                } else if !loaded {
-                    ProgressView("Reading page controls")
                 } else {
                     if allowReading { question }
                     position
                     search
+                    if let error {
+                        Text(error).foregroundStyle(.secondary)
+                    } else if !loaded {
+                        ProgressView("Reading page controls")
+                    }
                     if !targets.sections.isEmpty {
                         Section("Expandable sections") {
                             ForEach(Array(targets.sections.enumerated()), id: \.offset) { index, label in
@@ -79,9 +80,10 @@ struct PageControlsView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }.accessibilityIdentifier("web.controls.close")
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { focused = nil }
+                if focused != nil {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { focused = nil }
+                    }
                 }
             }
             .task(id: document) {
@@ -106,9 +108,12 @@ struct PageControlsView: View {
                                 "bottom": "arrow.down.to.line",
                             ][move.action] ?? "arrow.down"
                         )
-                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(.quaternary, in: .capsule)
+                        .contentShape(.rect)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tint)
                     .accessibilityLabel(move.title)
                     .accessibilityIdentifier("web.scroll." + move.action)
                 }

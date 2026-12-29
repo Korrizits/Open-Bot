@@ -776,6 +776,11 @@ final class OpenBotUITests: XCTestCase {
         open(collapse, expecting: app.buttons["web.expandBrowser"])
         let expanded = app.buttons["web.expandBrowser"]
         XCTAssertTrue(expanded.label.contains("example.org"))
+        let preview = element("web.chat.draft", in: app)
+        waitFor(preview)
+        XCTAssertEqual(preview.label, question)
+        XCTAssertTrue(element("web.chat.session", in: app).label.contains("example.org"))
+        XCTAssertFalse(element("message.user", in: app).exists)
         capture("Browser above chat")
         open(expanded, expecting: controls)
         open(controls, expecting: app.buttons["web.expand.0"])

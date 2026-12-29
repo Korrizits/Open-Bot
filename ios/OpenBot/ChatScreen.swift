@@ -23,6 +23,7 @@ struct ChatScreen: View {
     @State private var reviewing: Turn?
     @State private var botRequest: DelegationDraft?
     @State private var web: WebIntent?
+    @State private var browserSummary: BrowserSessionSummary?
     @State private var savedSource: WebSource?
     @State private var preview: Document?
     @State private var camera = false
@@ -94,8 +95,10 @@ struct ChatScreen: View {
                     Text(request.explanation)
                 }
                 .sheet(item: $preview) { FilePreview(room: id, file: $0, thread: thread) }
-                .sheet(item: $web) {
-                    WebResearchView(roomID: id, intent: $0, thread: thread, canMinimize: true)
+                .sheet(item: $web, onDismiss: { browserSummary = nil }) { intent in
+                    WebResearchView(roomID: id, intent: intent, thread: thread) { summary in
+                        if web?.id == intent.id { browserSummary = summary }
+                    }
                 }
                 .sheet(item: $savedSource) { SavedSource(item: $0, roomID: id, thread: thread) }
                 .sheet(item: $botRequest) { BotRequest($0, in: id) }
@@ -282,6 +285,7 @@ struct ChatScreen: View {
             ThreadView(
                 room: thread == nil ? room.mainTranscript : room, startAt: route.message, thread: thread,
                 voiceActive: voice != nil, browsing: web != nil,
+                browserSummary: web != nil ? browserSummary : nil,
                 summaries: thread == nil ? room.threads : [:], openThread: openThread, show: { preview = $0 },
                 consult: { openRequest($0) }, navigate: navigate,
                 read: { source in
@@ -323,7 +327,7 @@ struct ChatScreen: View {
                 }
             )
             .overlay {
-                if room.posts.isEmpty && !keyboard && room.draft.text.isEmpty {
+                if room.posts.isEmpty && !keyboard && room.draft.text.isEmpty && web == nil {
                     EmptyChat(room: room) { value in insertTool(value) }
                 }
             }

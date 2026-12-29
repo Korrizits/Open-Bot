@@ -7,6 +7,7 @@ struct ThreadView: View {
     let thread: UUID?
     let voiceActive: Bool
     let browsing: Bool
+    let browserSummary: BrowserSessionSummary?
     let summaries: [UUID: ThreadSummary]
     let openThread: (UUID) -> Void
     let show: (Document) -> Void
@@ -68,6 +69,9 @@ struct ThreadView: View {
                         }
                         .id(post.id)
                     }
+                    if let browserSummary {
+                        BrowserDraft(session: browserSummary, draft: room.draft.text)
+                    }
                     Color.clear.frame(height: 1).id("latest")
                 }
                 .disabled(browsing)
@@ -88,6 +92,11 @@ struct ThreadView: View {
                 if phase == .idle, movingByHand {
                     followsLatest = nearBottom
                     movingByHand = false
+                }
+            }
+            .onChange(of: browserSummary != nil) { _, visible in
+                if visible && followsLatest && !movingByHand {
+                    scroll.scrollTo("latest", anchor: .bottom)
                 }
             }
             .onChange(of: visiblePosts.last?.id) { _, _ in

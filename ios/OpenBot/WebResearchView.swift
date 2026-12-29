@@ -5,7 +5,14 @@ struct WebResearchView: View {
     let roomID: UUID
     let intent: WebIntent
     var thread: UUID?
-    var canMinimize = false
+    var updateChat: ((BrowserSessionSummary?) -> Void)?
+    private var canMinimize: Bool { updateChat != nil }
+    private var summary: BrowserSessionSummary? {
+        guard minimized, let host = browser.address?.host else { return nil }
+        return BrowserSessionSummary(
+            host: host, status: navigator.status, running: navigator.running, paused: navigator.paused,
+            bot: reader?.name ?? "Bot", loading: browser.loading)
+    }
     @State private var detent: PresentationDetent = .large
     private static let compactHeight = PresentationDetent.height(83)
     private var minimized: Bool { canMinimize && detent == Self.compactHeight }
@@ -102,6 +109,7 @@ struct WebResearchView: View {
             )
             .presentationDragIndicator(.hidden)
             .presentationBackgroundInteraction(.enabled(upThrough: Self.compactHeight))
+            .onChange(of: summary) { _, value in updateChat?(value) }
             .onChange(of: detent) { _, value in
                 if value == Self.compactHeight {
                     typing = false
@@ -535,7 +543,8 @@ struct WebResearchView: View {
             Button {
                 browser.goBack()
             } label: {
-                Label("Back", systemImage: "chevron.left").labelStyle(.iconOnly).frame(width: 40, height: 44)
+                Label("Back", systemImage: "chevron.left").labelStyle(.iconOnly).frame(width: 44, height: 44)
+                    .contentShape(.rect)
             }.disabled(!browser.canGoBack)
             Button {
                 browser.page.goForward()
@@ -549,7 +558,7 @@ struct WebResearchView: View {
                     controls = document
                 } label: {
                     Label("Page controls", systemImage: "list.bullet.indent")
-                        .labelStyle(.iconOnly).frame(width: 40, height: 44)
+                        .labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect)
                 }.accessibilityIdentifier("web.controls")
             } else {
                 Button {
@@ -563,7 +572,7 @@ struct WebResearchView: View {
                         browser.loading ? "Stop" : "Reload",
                         systemImage: browser.loading ? "xmark" : "arrow.clockwise"
                     )
-                    .labelStyle(.iconOnly).frame(width: 40, height: 44)
+                    .labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect)
                 }
             }
             Spacer()
@@ -574,7 +583,7 @@ struct WebResearchView: View {
                     beginTask(at: nil)
                 } label: {
                     Label("Let \(bot.name) browse from here", systemImage: "sparkle.magnifyingglass")
-                        .labelStyle(.iconOnly).frame(width: 40, height: 44)
+                        .labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect)
                 }
                 .disabled(!browser.readable || browser.loading || !mayRead)
                 .accessibilityIdentifier("web.continueHere")
