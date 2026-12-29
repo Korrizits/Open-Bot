@@ -89,6 +89,37 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(send.waitForNonExistence(timeout: 10), "Sending must clear the draft")
     }
 
+    @MainActor func testReplyThreadKeepsBothDraftsAndReopensFromTheIndex() {
+        let app = launch(["--chat-preview"])
+        let root = app.staticTexts["Keep the list handy, please."]
+        waitFor(root)
+        let prompt = element("chat.prompt", in: app)
+        type("Unsent main message", into: prompt, in: app)
+        root.press(forDuration: 1.1)
+        open(app.buttons["Reply in Thread"], expecting: element("thread.divider", in: app))
+        let mainHeader = app.buttons["Details for Scout"]
+        XCTAssertNotEqual(prompt.value as? String, "Unsent main message")
+        send("Add a map", in: app)
+        message("Ready on device", in: app)
+        type("Unsent follow-up", into: prompt, in: app)
+        capture("Conversation thread")
+        open(app.navigationBars.buttons.element(boundBy: 0), expecting: mainHeader)
+        let link = app.buttons["thread.open"]
+        waitFor(link)
+        XCTAssertEqual(prompt.value as? String, "Unsent main message")
+        XCTAssertFalse(app.staticTexts["Add a map"].exists)
+        capture("Thread in conversation")
+        open(app.buttons["chat.actions"], expecting: app.buttons["chat.threads"])
+        open(app.buttons["chat.threads"], expecting: app.buttons["thread.item"])
+        capture("Threads")
+        open(app.buttons["thread.item"], expecting: element("thread.divider", in: app))
+        message("Add a map", in: app)
+        XCTAssertEqual(prompt.value as? String, "Unsent follow-up")
+        open(app.navigationBars.buttons.element(boundBy: 0), expecting: mainHeader)
+        open(link, expecting: element("thread.divider", in: app))
+        XCTAssertEqual(prompt.value as? String, "Unsent follow-up")
+    }
+
     @MainActor func testPrivateConversation() {
         let app = launch()
         let first = app.buttons["welcome.start"]
