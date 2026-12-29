@@ -25,7 +25,6 @@ const { checkRelease, targetFor } = require("./compatibility.cjs");
 const assets = app.isPackaged
   ? process.resourcesPath
   : path.resolve(__dirname, "../build/desktop");
-const dir = path.join(assets, "ui");
 const helper = path.join(assets, "OnDevice");
 app.setName("Open Bot");
 process.umask(0o077);
@@ -45,10 +44,21 @@ async function launch({
     return;
   }
   await app.whenReady();
+  const packagedSetup =
+    app.isPackaged && require("./package.json").setup === true;
+  const setup = packagedSetup
+    ? await require("./setup/main.cjs").prepareWorkspace(profile)
+    : null;
+  if (packagedSetup && !setup) {
+    app.quit();
+    return;
+  }
+  const dir = setup?.dir || path.join(assets, "ui");
+  const bridge = setup?.bridge || dir;
   if (!fs.existsSync(path.join(dir, "index.html")))
     throw Error("Run npm run desktop:prepare before starting Open Bot.");
   const ui = JSON.parse(
-    fs.readFileSync(path.join(dir, "interface.json"), "utf8"),
+    fs.readFileSync(path.join(bridge, "interface.json"), "utf8"),
   );
   app.setAboutPanelOptions({
     applicationName: "Open Bot",
@@ -82,11 +92,12 @@ async function launch({
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#191919" : "#fafafa",
     webPreferences: {
       ...web,
-      preload: path.join(dir, "preload.cjs"),
+      preload: path.join(bridge, "preload.cjs"),
       partition: "persist:workspace",
       backgroundThrottling: !hidden,
     },
   });
+  setup?.win?.destroy();
   const wc = win.webContents;
   protect(win);
   isolate(wc.session, dir);
@@ -474,7 +485,7 @@ async function launch({
   });
   bindShell({
     win,
-    dir,
+    dir: bridge,
     coordinator: c,
     store,
     files,

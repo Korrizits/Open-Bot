@@ -26,7 +26,9 @@
     "desktop:install": "node desktop/install.cjs",
     "desktop:build:vendor": "node desktop/build.cjs --from-vendor",
     "desktop:behavior": "node desktop/test/behavior.cjs",
-    "desktop:check:vendor": "node desktop/compatibility.cjs"
+    "desktop:check:vendor": "node desktop/compatibility.cjs",
+    "desktop:release:mac": "node desktop/build.cjs --release --dmg",
+    "desktop:smoke:setup": "node desktop/test/setup.cjs"
   },
   "dependencies": {
     "@composio/core": "0.14.0",

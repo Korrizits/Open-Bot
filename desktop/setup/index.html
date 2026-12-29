@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none';style-src 'self';script-src 'self';img-src 'self';base-uri 'none';form-action 'none'"
+    />
+    <title>Set up Open Bot</title>
+    <link href="style.css" rel="stylesheet" />
+    <script defer src="view.js"></script>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img src="mark.svg" alt="" width="72" height="72" />
+      </div>
+      <h1>Welcome to Open Bot</h1>
+      <p class="intro">
+        Keep your chats on this device and choose a model for each bot.
+      </p>
+      <section>
+        <h2>Get the desktop interface</h2>
+        <p id="explain"></p>
+        <div id="choices">
+          <button class="primary" id="download" disabled>Download</button>
+          <button id="local" disabled>Use a local copy…</button>
+        </div>
+        <div id="working" hidden>
+          <progress max="100" aria-label="Setup progress"></progress>
+          <div class="line">
+            <span id="phase" role="status"></span
+            ><button id="cancel" class="link">Cancel</button>
+          </div>
+        </div>
+        <p id="message" role="alert" hidden></p>
+      </section>
+      <footer>
+        Open Bot is independent. The interface comes from Grok Bot and is
+        subject to the <button id="terms" class="link">vendor’s terms</button>.
+      </footer>
+    </main>
+  </body>
+</html>

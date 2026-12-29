@@ -1,7 +1,7 @@
 {
   "name": "open-bot-desktop",
   "productName": "Open Bot",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "main": "main.cjs",
@@ -11,6 +11,8 @@
     "build": "node build.cjs"
   },
   "devDependencies": {
-    "electron": "45.8.2"
+    "electron": "45.8.2",
+    "pdfjs-dist": "6.5.438",
+    "resedit": "3.1.1"
   }
 }

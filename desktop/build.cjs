@@ -2,9 +2,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { createHash } = require("node:crypto");
-const asar = require("@electron/asar");
-const { prepare, target } = require("./prepare.cjs");
+const { packageApp, verifyPackage } = require("./package-app.cjs");
+const { prepare, target, buildHelpers } = require("./prepare.cjs");
 const manifest = require("./package.json");
 const name = manifest.productName;
 const id = "com.korrizits.openbot";
@@ -61,7 +60,9 @@ function rebrandHelpers(frameworks) {
   }
 }
 async function build() {
-  if (process.argv.includes("--from-vendor"))
+  const setup = process.argv.includes("--release");
+  if (setup) buildHelpers();
+  else if (process.argv.includes("--from-vendor"))
     await require("./vendor.cjs").prepareFromVendor();
   else prepare(process.env.GROK_BOT_APP);
   const work = fs.mkdtempSync(join(target, "bundle-"));
@@ -70,7 +71,9 @@ async function build() {
   const contents = join(bundle, "Contents");
   const resources = join(contents, "Resources");
   const src = join(work, "app");
-  const out = join(target, name + ".app");
+  const output = setup ? join(target, "public") : target;
+  fs.mkdirSync(output, { recursive: true });
+  const out = join(output, name + ".app");
   try {
     run("ditto", join(dist, "Electron.app"), bundle);
     fs.renameSync(
@@ -80,45 +83,15 @@ async function build() {
     fs.unlinkSync(join(resources, "default_app.asar"));
     fs.rmSync(join(resources, "electron.icns"), { force: true });
     const copy = (from, to) => fs.cpSync(from, to, { recursive: true });
-    fs.mkdirSync(src);
-    // The application payload is an allowlist, independent of local development data.
-    for (const file of [
-      "package.json",
-      "main.cjs",
-      "compatibility.cjs",
-      "alerts.cjs",
-      "models.cjs",
-      "coordinator.cjs",
-      "chat.cjs",
-      "library.cjs",
-      "routines.cjs",
-      "shell.cjs",
-      "files.cjs",
-      "store.cjs",
-      "settings",
-      "voice",
-      "browser",
-    ])
-      copy(join(__dirname, file), join(src, file));
-    copy(
-      join(__dirname, "../src/browser-seats/public-web-proxy.cjs"),
-      join(src, "public-web-proxy.cjs"),
-    );
-    const archive = join(resources, "app.asar");
-    await asar.createPackage(src, archive);
-    const hash = createHash("sha256")
-      .update(asar.getRawHeader(archive).headerString)
-      .digest("hex");
+    const hash = await packageApp(src, resources, setup);
     const helpers = ["OnDevice", "Voice", "PDFText"];
-    for (const file of ["ui", ...helpers])
+    for (const file of setup ? helpers : ["ui", ...helpers])
       copy(join(target, file), join(resources, file));
     copy(join(dist, "LICENSE"), join(resources, "Electron-LICENSE"));
     copy(
       join(dist, "LICENSES.chromium.html"),
       join(resources, "LICENSES.chromium.html"),
     );
-    for (const file of ["NOTICE.md", "LICENSE"])
-      copy(join(__dirname, "..", file), join(resources, file));
     icon(work, resources);
     rebrandHelpers(join(contents, "Frameworks"));
     plist(
@@ -162,7 +135,41 @@ async function build() {
       if (fs.existsSync(previous)) fs.renameSync(previous, out);
       throw error;
     }
-    console.log("Verified private local application:", out);
+    if (setup) {
+      const final = join(out, "Contents", "Resources");
+      if (fs.existsSync(join(final, "ui")))
+        throw Error("Public package contains an interface.");
+      verifyPackage(join(final, "app.asar"), true);
+      console.log("Verified redistributable Mac application:", out);
+      if (process.argv.includes("--dmg")) {
+        const release = join(__dirname, "../build/release");
+        const folder = join(work, "Open Bot");
+        fs.mkdirSync(release, { recursive: true });
+        fs.mkdirSync(folder);
+        run("ditto", out, join(folder, "Open Bot.app"));
+        fs.symlinkSync("/Applications", join(folder, "Applications"));
+        const output = join(
+          release,
+          "Open-Bot-" + manifest.version + "-macOS-arm64.dmg",
+        );
+        run(
+          "hdiutil",
+          "create",
+          "-ov",
+          "-volname",
+          "Open Bot",
+          "-fs",
+          "HFS+",
+          "-format",
+          "UDZO",
+          "-srcfolder",
+          folder,
+          output,
+        );
+        run("hdiutil", "verify", output);
+        console.log("Verified disk image:", output);
+      }
+    } else console.log("Verified private local application:", out);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

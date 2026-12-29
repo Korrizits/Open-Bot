@@ -94,3 +94,71 @@ test("a local cache must still match all trusted files and cannot introduce new 
   fs.writeFileSync(path.join(d, "extra.txt"), "new");
   assert.throws(() => verifiedCache(d, target));
 });
+test("first-run downloads verify the byte count and digest without modifying a previous workspace", async (t) => {
+  const { receive } = require("../setup/import.cjs");
+  const { Readable } = require("node:stream");
+  const { createHash } = require("node:crypto");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bot-test-receive-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = (name) => path.join(root, name);
+  const bytes = Buffer.from("unit test");
+  const packet = {
+    size: bytes.length,
+    digest: createHash("sha256").update(bytes).digest("hex"),
+  };
+  const ok = new AbortController();
+  await receive(Readable.from([bytes]), file("ok"), packet, ok.signal);
+  assert.deepEqual(fs.readFileSync(file("ok")), bytes);
+  await assert.rejects(
+    receive(Readable.from([bytes]), file("ok"), packet, ok.signal),
+  );
+  await assert.rejects(
+    receive(
+      Readable.from([bytes]),
+      file("short"),
+      { ...packet, size: bytes.length + 1 },
+      ok.signal,
+    ),
+  );
+  await assert.rejects(
+    receive(
+      Readable.from([bytes]),
+      file("big"),
+      { ...packet, size: 2 },
+      ok.signal,
+    ),
+  );
+  await assert.rejects(
+    receive(
+      Readable.from([bytes]),
+      file("wrong"),
+      { ...packet, digest: "invalid" },
+      ok.signal,
+    ),
+  );
+  await assert.rejects(
+    receive(
+      Readable.from([bytes]),
+      file("canceled"),
+      packet,
+      AbortSignal.abort(),
+    ),
+  );
+});
+test("desktop release contains only the reviewed first-party app and setup files", async (t) => {
+  const { packageApp, verifyPackage } = require("../package-app.cjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bot-package-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  await packageApp(path.join(dir, "source"), dir, true);
+  const archive = path.join(dir, "app.asar");
+  verifyPackage(archive, true);
+  assert.throws(() => verifyPackage(archive, false));
+  const entries = require("@electron/asar").listPackage(archive);
+  assert.ok(
+    !entries.some((v) =>
+      /grok[- ]bot|interface\.json|channels\.json|workspace\.sqlite|app\.asar|\.dmg|\.exe/i.test(
+        v,
+      ),
+    ),
+  );
+});
