@@ -12,12 +12,12 @@ struct ReadingOrder: Sendable, Equatable {
             "compare ", "contrast ", "summarize ", "summarise ", "review ", "read ", "open ", "check ",
             "visit ", "research ", "analyze ", "analyse ", "look at ", "browse ", "use the browser ",
             "find the differences ", "/compare ", "/web ", "/read ", "/browse ", "https://", "http://",
+            "look up ", "get web content ", "get the content ", "get the data ", "extract data ",
+            "read the data ", "show me ", "get ", "fetch ", "what does ", "what do ", "what is on ",
         ]
         let singleLine = input.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard starts.contains(where: singleLine.key.hasPrefix),
-            let pattern = try? NSRegularExpression(pattern: #"(?i)https?://[^\s<>"“”]+"#)
-        else { return nil }
-        let matches = pattern.matches(in: singleLine, range: NSRange(singleLine.startIndex..., in: singleLine))
+        guard starts.contains(where: singleLine.key.hasPrefix) else { return nil }
+        let matches = WebPhrasing.addresses(in: singleLine)
         guard matches.count >= 2 else { return nil }
         guard matches.count <= maximum else {
             throw BotError("Choose up to four HTTPS pages for one comparison.")
@@ -26,9 +26,7 @@ struct ReadingOrder: Sendable, Equatable {
         var pages: [URL] = []
         var visited = Set<URL>()
         for (index, match) in matches.enumerated().reversed() {
-            guard let range = Range(match.range, in: singleLine) else { throw WebDestination.invalid }
-            let raw = String(singleLine[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,!?;)]"))
-            guard let url = URL(string: raw, encodingInvalidCharacters: false),
+            guard let url = URL(string: match.value, encodingInvalidCharacters: false),
                 PageAnchor.safeLink(url, allowPDF: true)
             else {
                 throw BotError("One of these links can’t be opened automatically. Choose public HTTPS pages.")
