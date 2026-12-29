@@ -1,0 +1,169 @@
+import SwiftUI
+import WebKit
+
+/// One visible browsing task. Page selection stays on this phone even if
+/// the chat normally uses a hosted model. Each step is limited to links the
+/// current page actually offered. Moving control to the owner invalidates
+/// late WebKit and model callbacks as well as cancelling the underlying task.
+@MainActor @Observable final class BotNavigator {
+    private(set) var trail: BrowserTrail?
+    private(set) var status = ""
+    private(set) var running = false
+    private(set) var paused = false
+    private(set) var step: Int = 0
+    @ObservationIgnored private var current: Task<Void, Never>?
+    @ObservationIgnored private var runID = UUID()
+
+    func start(
+        browser: ResearchBrowser, app: Workshop, room: Room, initial: URL?, question: String, limit: Int,
+        search: WebsiteSearch? = nil,
+        complete: @escaping @MainActor (BrowserTrail) -> Void
+    ) {
+        guard !running, !app.running(room.id) else {
+            status = "Wait for this chat to finish or stop its reply first."
+            return
+        }
+        if trail == nil { trail = BrowserTrail(question: question, limit: limit) }
+        let token = UUID()
+        runID = token
+        paused = false
+        running = true
+        browser.setControl(true)
+        if let initial {
+            status = "Opening " + (initial.host ?? "site")
+            browser.visit(initial)
+        } else {
+            status = "Reading this page"
+        }
+        let localModel = room.localModel ?? .automatic
+        current = Task { [weak self, weak browser, weak app] in
+            guard let self, let app, let browser else { return }
+            defer {
+                if self.runID == token {
+                    self.running = false
+                    self.current = nil
+                    browser.setControl(false)
+                }
+            }
+            do {
+                var resuming = initial == nil
+                if let search, let initial, initial == search.site {
+                    try await browser.waitUntilReadable()
+                    try self.validate(token, app: app, room: room)
+                    let results = try await browser.findSearch(search)
+                    try self.validate(token, app: app, room: room)
+                    self.status = "Searching " + (initial.host ?? "site")
+                    browser.visit(results)
+                }
+                while var progress = self.trail, !progress.full {
+                    try await browser.waitUntilReadable()
+                    try self.validate(token, app: app, room: room)
+                    self.status = "Reading " + (browser.address?.host ?? "page")
+                    let page = try await browser.capture(forTask: true)
+                    try self.validate(token, app: app, room: room)
+                    let observation = try progress.add(
+                        page: page.url, title: page.title,
+                        text: page.content, anchors: page.links, resuming: resuming)
+                    resuming = false
+                    self.trail = progress
+                    self.step = progress.observations.count
+                    if progress.full || observation.options.isEmpty { break }
+                    self.status = "Checking links on this iPhone"
+                    let prompt = try observation.navigationPrompt(goal: question, localModel: localModel)
+                    let choice = try await app.engine.complete(prompt, with: nil) { _ in }
+                    try self.validate(token, app: app, room: room)
+                    guard !browser.loading, browser.page.url == page.url else {
+                        throw BotError(
+                            "The site changed while the bot was reading. Take over and check the page.")
+                    }
+                    guard let link = observation.choose(choice) else { break }
+                    self.status = "Following “" + String(link.name.prefix(60)) + "”"
+                    browser.visit(link.url)
+                }
+                try self.validate(token, app: app, room: room)
+                if let trail = self.trail, !trail.sources.isEmpty {
+                    self.status = self.step == 1 ? "Read one page" : "Read \(self.step) pages"
+                    complete(trail)
+                }
+            } catch {
+                if self.runID == token, !Task.isCancelled {
+                    self.paused = true
+                    self.status = (error as? BotError)?.message ?? "The bot paused. Check the page to continue."
+                }
+            }
+        }
+    }
+
+    private func validate(_ token: UUID, app: Workshop, room: Room) throws {
+        try Task.checkCancellation()
+        guard runID == token else { throw CancellationError() }
+        guard let latest = app.room(room.id), latest.selection == room.selection,
+            latest.draft == room.draft, latest.members == room.members, !app.running(room.id)
+        else { throw BotError("The chat changed. Review these sources before using them.") }
+    }
+
+    func takeOver(_ browser: ResearchBrowser, user: Bool = true) {
+        runID = UUID()
+        current?.cancel()
+        current = nil
+        running = false
+        paused = true
+        browser.setControl(false)
+        browser.manualInteraction = user
+        status = user ? "You’re in control" : "Task paused"
+    }
+
+    func cancel(_ browser: ResearchBrowser) {
+        takeOver(browser, user: false)
+        browser.stop()
+        trail = nil
+        paused = false
+        status = ""
+        step = 0
+    }
+}
+
+struct BrowserProgress: View {
+    let navigator: BotNavigator
+    let bot: Room
+    let browser: ResearchBrowser
+    let resume: () -> Void
+    let finish: (BrowserTrail) -> Void
+
+    var body: some View {
+        VStack(spacing: 9) {
+            HStack(spacing: 10) {
+                Portrait(room: bot, size: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: navigator.running ? "\(bot.name) is browsing" : navigator.status)
+                        .font(.subheadline.weight(.semibold)).lineLimit(3)
+                    if navigator.running {
+                        Text(navigator.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    } else if navigator.paused {
+                        Text("The bot can read this page when you give control back.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if navigator.running {
+                    Button("Take over") { navigator.takeOver(browser) }
+                        .buttonStyle(.borderedProminent).accessibilityIdentifier("web.takeover")
+                } else if navigator.paused && navigator.trail?.full != true {
+                    Button("Resume", action: resume)
+                        .buttonStyle(.borderedProminent).disabled(!browser.readable || browser.loading)
+                        .accessibilityIdentifier("web.resume")
+                }
+            }
+            if let trail = navigator.trail, !trail.sources.isEmpty {
+                HStack {
+                    Text(trail.sources.count == 1 ? "1 source" : "\(trail.sources.count) sources")
+                        .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                    Spacer()
+                    if !navigator.running {
+                        Button("Use sources") { finish(trail) }.accessibilityIdentifier("web.useSources")
+                    }
+                }
+            }
+        }.padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
+    }
+}

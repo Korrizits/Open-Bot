@@ -38,6 +38,17 @@ test "$(readkey "$widget" CFBundleShortVersionString)" = "$(readkey "$app" CFBun
 test -s "$app/Assets.car" || fail "Missing application icon catalog."
 test -s "$app/ModelLicenses.txt" || fail "Missing model and runtime notices."
 cmp "$(dirname "$0")/../OpenBot/ModelLicenses.txt" "$app/ModelLicenses.txt" || fail "Unexpected notices."
+grep -q 'github.com/router-for-me/CLIProxyAPI/v8 v8.1.40' "$app/ProxyLicenses.txt" || fail "Missing CLIProxyAPI notices."
+grep -aq 'chatgpt.tokens.use.direct' "$app/OpenBot" || fail "Missing on-device sign-in."
+grep -aq 'github.com/router-for-me/CLIProxyAPI/v8/sdk/translator' "$app/OpenBot" || fail "Missing linked CLIProxyAPI."
+test ! -e "$app/Frameworks/OpenBotProxy.framework" || fail "Unexpected proxy framework."
+grep -aq 'https://openrouter.ai/api/v1/auth/keys' "$app/OpenBot" || fail "Missing direct OpenRouter connection."
+for permission in NSCalendarsFullAccessUsageDescription NSRemindersFullAccessUsageDescription NSContactsUsageDescription NSLocationWhenInUseUsageDescription NSAlarmKitUsageDescription; do
+    test -n "$(readkey "$app" "$permission")" || fail "Missing usage description for $permission."
+done
+if strings "$app/OpenBot" | grep -Eq -- '--test-phone-store|--offline-research|--bot-messages|--routine-check|--meeting-check|--mail-check|--test-web-stores|--test-web-result-forms|openbot-ui-check|Demo appointment'; then
+    fail "Simulator workspace included in device build."
+fi
 model="$app/qwen.gguf"
 runtime="$app/Frameworks/llama.framework/llama"
 test -f "$model" && test ! -L "$model" || fail "Missing offline weights."
@@ -54,6 +65,9 @@ for target in "$app" "$widget"; do
     test "$(readkey "$target" DTPlatformName)" = iphoneos || fail "Expected device platform."
     test "$(xcrun lipo -archs "$executable")" = arm64 || fail "Expected arm64."
     xcrun vtool -show-build "$executable" | grep -Eq 'platform[[:space:]]+IOS$' || fail "Expected device binary."
+    if LC_ALL=C grep -aEq '/Users/[^/]+/|/var/folders/|DerivedData/Build/Intermediates' "$executable"; then
+        fail "Local build path in distribution executable."
+    fi
     if strings "$executable" | grep -Eq -- '--ui-test|--test-island|--test-handoff|--chat-preview|--reply-cards|--offline-check|--qwen-check|--apple-check|TestModel'; then
         fail "Simulator fixture in distribution build."
     fi

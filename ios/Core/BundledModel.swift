@@ -97,8 +97,18 @@
                 throw error
             }
             defer { llama_sampler_free(sampler) }
-            llama_sampler_chain_add(
-                sampler, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.08, 0, 0))
+            if let limit = generation.choiceLimit {
+                guard (0...24).contains(limit) else { throw BotError("Too many options for this task.") }
+                let choices = (0...limit).map { "\"\($0)\"" }.joined(separator: " | ")
+                let grammar = "root ::= " + choices + "\n"
+                guard let restricted = llama_sampler_init_grammar(vocab, grammar, "root") else {
+                    throw BotError("Couldn’t limit this decision to the available options.")
+                }
+                llama_sampler_chain_add(sampler, restricted)
+            } else {
+                llama_sampler_chain_add(
+                    sampler, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.08, 0, 0))
+            }
             llama_sampler_chain_add(sampler, llama_sampler_init_greedy())
 
             var position: Int32 = 0
@@ -122,7 +132,7 @@
             var piece = [CChar](repeating: 0, count: 512)
             var lastUpdate: ContinuousClock.Instant?
             var done = false
-            for _ in 0..<answerLimit {
+            for _ in 0..<(generation.choiceLimit == nil ? answerLimit : 8) {
                 try Task.checkCancellation()
                 let token = llama_sampler_sample(sampler, context, -1)
                 if llama_vocab_is_eog(vocab, token) {

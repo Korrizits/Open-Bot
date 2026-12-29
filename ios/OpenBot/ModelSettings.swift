@@ -28,13 +28,19 @@ struct ModelOptions: View {
 
 struct ModelLicenses: View {
     var body: some View {
-        ScrollView {
-            if let url = Bundle.main.url(forResource: "ModelLicenses", withExtension: "txt"),
-                let text = try? String(contentsOf: url, encoding: .utf8)
-            {
-                Text(verbatim: text).font(.footnote).textSelection(.enabled).padding()
-            } else {
-                Text("The license file couldn’t be read.")
+        List {
+            ForEach(["ModelLicenses", "ProxyLicenses"], id: \.self) { resource in
+                NavigationLink(resource == "ModelLicenses" ? "Qwen and llama.cpp" : "CLIProxyAPI and Go") {
+                    ScrollView {
+                        if let url = Bundle.main.url(forResource: resource, withExtension: "txt"),
+                            let text = try? String(contentsOf: url, encoding: .utf8)
+                        {
+                            Text(verbatim: text).font(.footnote).textSelection(.enabled).padding()
+                        } else {
+                            Text("The license file couldn’t be read.")
+                        }
+                    }
+                }
             }
         }
         .navigationTitle("Licenses").navigationBarTitleDisplayMode(.inline)
@@ -64,6 +70,7 @@ struct DeviceModelStatus: View {
 struct ModelList: View {
     @Environment(Workshop.self) private var app
     @State private var adding = false
+    @State private var gpt = false
     @State private var removing: Connection?
     @State private var problem: String?
 
@@ -86,12 +93,51 @@ struct ModelList: View {
                 Text(LocalModel.automatic.detail)
             }
             Section {
+                Button {
+                    gpt = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "bolt.horizontal.circle").font(.title2).frame(width: 34)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Connect GPT").font(.headline)
+                            Text("ChatGPT plan or OpenAI API key").font(.subheadline).foregroundStyle(
+                                .secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("models.gpt")
+                NavigationLink {
+                    ProviderDirectory()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "point.3.connected.trianglepath.dotted").font(.title2).frame(
+                            width: 34)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Connect a provider").font(.headline)
+                            Text("Grok, Claude, Gemini and more").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }.contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("models.providers")
+            } header: {
+                Text("CLIProxyAPI on this iPhone")
+            } footer: {
+                Text(
+                    "Requests are prepared locally. Hosted models need internet and a provider account. No separate proxy or computer is needed."
+                )
+            }
+            Section {
                 ForEach(app.state.models) { model in
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(model.name).font(.headline)
                             Text(model.model).font(.subheadline)
-                            Text(model.host).font(.footnote).foregroundStyle(.secondary)
+                            Text(model.gateway?.label ?? model.host).font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if model.hasKey {
@@ -110,7 +156,7 @@ struct ModelList: View {
                 Button {
                     adding = true
                 } label: {
-                    Label("Connect a model", systemImage: "plus")
+                    Label("Custom endpoint or external proxy", systemImage: "plus")
                 }
                 .accessibilityIdentifier("models.add")
             } header: {
@@ -123,6 +169,7 @@ struct ModelList: View {
         }
         .navigationTitle("Models")
         .sheet(isPresented: $adding) { NewConnection() }
+        .sheet(isPresented: $gpt) { GPTSetup() }
         .confirmationDialog(
             "Remove \(removing?.name ?? "connection")?", isPresented: .hasValue($removing),
             titleVisibility: .visible, presenting: removing
@@ -242,7 +289,7 @@ struct NewConnection: View {
     }
 }
 
-private struct ModelBrowser: View {
+struct ModelBrowser: View {
     let connection: Connection
     let key: String
     let select: (String) -> Void
@@ -280,6 +327,7 @@ private struct ModelBrowser: View {
                             }
                             .contentShape(Rectangle())
                         }
+                        .accessibilityIdentifier("catalog.item")
                     }
                     .overlay { if shown.isEmpty { ContentUnavailableView.search(text: search) } }
                     .searchable(text: $search, prompt: "Find a model")

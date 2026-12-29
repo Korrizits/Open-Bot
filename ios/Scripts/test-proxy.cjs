@@ -19,6 +19,18 @@ const routes = {
     { type: "response.output_text.delta", delta: "Local 🌅" },
   ],
   "/v1/api/chat": ["ollama", { message: { content: "Local 🌅" }, done: true }],
+  "/v1/models/fixture:streamGenerateContent?alt=sse": [
+    "gemini",
+    {
+      candidates: [
+        {
+          content: {
+            parts: [{ thought: true, text: "hidden" }, { text: "Local 🌅" }],
+          },
+        },
+      ],
+    },
+  ],
 };
 const seen = new Set();
 let redirects = 0;
@@ -35,15 +47,19 @@ const fixture = http.createServer(async (req, res) => {
       assert.ok(req.url === "/v1/models" || req.url === "/v1/api/tags");
       assert.equal(req.headers.accept, "application/json");
       assert.ok(!req.headers["content-length"]);
-      if (req.headers["anthropic-version"]) {
+      if (req.headers["x-goog-api-key"]) {
+        assert.equal(req.headers["x-goog-api-key"], "fixture-only");
+        assert.equal(req.headers.authorization, undefined);
+      } else if (req.headers["anthropic-version"]) {
         assert.equal(req.headers["x-api-key"], "fixture-only");
         assert.equal(req.headers.authorization, undefined);
       } else {
         assert.equal(req.headers.authorization, "Bearer fixture-only");
       }
       catalogs++;
-      const body =
-        req.url === "/v1/api/tags"
+      const body = req.headers["x-goog-api-key"]
+        ? { models: [{ name: "models/test" }, { name: "models/fixture" }] }
+        : req.url === "/v1/api/tags"
           ? { models: [{ name: "test" }, { model: "fixture" }] }
           : { data: [{ id: "test" }, { id: "fixture" }, { id: "test" }] };
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -53,7 +69,10 @@ const fixture = http.createServer(async (req, res) => {
     assert.equal(req.method, "POST");
     const [style, value] = routes[req.url];
     seen.add(style);
-    if (style === "messages") {
+    if (style === "gemini") {
+      assert.equal(req.headers["x-goog-api-key"], "fixture-only");
+      assert.equal(req.headers.authorization, undefined);
+    } else if (style === "messages") {
       assert.equal(req.headers["x-api-key"], "fixture-only");
     } else {
       assert.equal(req.headers.authorization, "Bearer fixture-only");
@@ -61,9 +80,14 @@ const fixture = http.createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw);
-    assert.equal(body.model, "fixture");
-    assert.equal(body.stream, true);
-    assert.equal((body.messages ?? body.input).at(-1).content, "Hello!");
+    if (style === "gemini") {
+      assert.equal(body.systemInstruction.parts[0].text, "Synthetic prompt");
+      assert.equal(body.contents.at(-1).parts[0].text, "Hello!");
+    } else {
+      assert.equal(body.model, "fixture");
+      assert.equal(body.stream, true);
+      assert.equal((body.messages ?? body.input).at(-1).content, "Hello!");
+    }
     const stream = style !== "ollama";
     res.writeHead(200, {
       "Content-Type": stream ? "text/event-stream" : "application/x-ndjson",
@@ -108,11 +132,11 @@ fixture.listen(0, "127.0.0.1", () => {
   });
   test.on("exit", (code) => {
     fixture.close();
-    if (code || seen.size !== 4 || redirects !== 8 || catalogs !== 4)
+    if (code || seen.size !== 5 || redirects !== 10 || catalogs !== 5)
       process.exitCode = 1;
     else if (!process.exitCode)
       console.log(
-        "Model discovery and streaming passed for all four protocols with redirects blocked.",
+        "Model discovery and streaming passed for all five protocols with redirects blocked.",
       );
   });
 });

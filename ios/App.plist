@@ -76,10 +76,16 @@
     <string>Transcribe speech on your iPhone for dictation and voice chat.</string>
     <key>NSCameraUsageDescription</key>
     <string>Take a photo to attach in the current chat. Open Bot reads its text on your device.</string>
+    <key>NSAlarmKitUsageDescription</key>
+    <string>Ring the alarms and timers you confirm, including when your iPhone is silenced.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Show your current position when you ask. You choose whether to add coordinates to a draft.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Read your upcoming events when you choose to view your day in a private chat.</string>
+    <string>View your calendar and edit or delete an event you choose. Only events you select are added to your private chat draft.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Show open reminders or add the reminder you approve in a private chat.</string>
+    <string>View reminders and save, edit, complete or delete the reminders you approve.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>Search contacts you allow and choose the details to attach to your draft. Open Bot can also pick one contact without access to this list.</string>
     <key>NSUserActivityTypes</key>
     <array><string>$(PRODUCT_BUNDLE_IDENTIFIER).open</string></array>
     <key>UIApplicationSceneManifest</key>

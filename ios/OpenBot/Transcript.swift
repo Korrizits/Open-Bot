@@ -4,24 +4,46 @@ struct ThreadView: View {
     let room: Room
     let startAt: UUID?
     let show: (Document) -> Void
+    let consult: (DelegationStart) -> Void
+    let navigate: (UUID?, UUID?) -> Void
+    let read: (URL) -> Void
     let reply: (Post) -> Void
     let insert: (String) -> Void
     let retry: (Post) -> Void
     @State private var nearBottom = true
+    @State private var followsLatest = true
+    @State private var movingByHand = false
     @State private var selection: Post?
+    @State private var page: PageRoute?
+    @State private var scheduled: RoutineRoute?
     @State private var player = SpeechPlayer()
     @State private var link: SiteReference?
+    @State private var source: WebSource?
+    @State private var reading: URL?
     @State private var export: ReplyContents?
     @State private var problem: String?
     @Environment(Workshop.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @AppStorage("replyHaptics") private var haptics = true
     @Environment(\.openURL) private var openURL
+
+    // A pending answer stays at the bottom in storage. While a helper is
+    // speaking above it, follow the helper instead of showing two spinners.
+    private var visiblePosts: ArraySlice<Post> {
+        var posts = room.posts[...]
+        while let waiting = posts.last, waiting.status == .streaming && waiting.text.isEmpty,
+            posts.dropLast().last?.status == .streaming
+        {
+            posts = posts.dropLast()
+        }
+        return posts
+    }
 
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
                 LazyVStack(spacing: 15) {
-                    ForEach(room.posts) { post in
+                    ForEach(visiblePosts) { post in
                         VStack(spacing: 14) {
                             if showsTime(post) {
                                 Text(stamp(post.date)).font(.caption).foregroundStyle(.secondary)
@@ -42,27 +64,46 @@ struct ThreadView: View {
                 layout.visibleRect.maxY + 90 >= layout.contentSize.height
             } action: { _, next in
                 nearBottom = next
+                if movingByHand { followsLatest = next }
             }
-            .onChange(of: room.posts.last?.id) { _, _ in
-                // An offline command inserts its user message and result
-                // together. The extra height can put both below the keyboard
-                // before the scroll geometry reports the new bottom.
-                guard let latest = room.posts.last else { return }
-                if nearBottom || latest.role == .user || latest.role == .local
-                    || (latest.status == .streaming && room.posts.dropLast().last?.role == .user)
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { movingByHand = true }
+                if phase == .idle, movingByHand {
+                    followsLatest = nearBottom
+                    movingByHand = false
+                }
+            }
+            .onChange(of: visiblePosts.last?.id) { _, _ in
+                // A group of new replies can change geometry before SwiftUI
+                // reports an updated content offset. Follow the conversation
+                // until an actual drag or a link to an earlier reply.
+                guard let latest = visiblePosts.last else { return }
+                let previous = visiblePosts.dropLast().last
+                if latest.delegation == nil
+                    && (latest.role == .user || latest.role == .local
+                        || (previous?.role == .user && previous?.delegation == nil))
                 {
+                    followsLatest = true
+                }
+                if followsLatest && !movingByHand {
                     withAnimation(reduced ? nil : .snappy) { scroll.scrollTo("latest", anchor: .bottom) }
                 }
             }
-            .onChange(of: room.posts.last?.text) { _, _ in
-                if nearBottom && room.posts.last?.role == .bot { scroll.scrollTo("latest", anchor: .bottom) }
+            .onChange(of: visiblePosts.last?.text) { _, _ in
+                if followsLatest && !movingByHand && visiblePosts.last?.role == .bot {
+                    scroll.scrollTo("latest", anchor: .bottom)
+                }
             }
             .onChange(of: startAt, initial: true) { _, message in
-                if let message { scroll.scrollTo(message, anchor: .center) }
+                if let message {
+                    followsLatest = message == visiblePosts.last?.id
+                    scroll.scrollTo(message, anchor: .center)
+                }
             }
             .overlay(alignment: .bottomTrailing) {
                 if !nearBottom {
                     Button {
+                        followsLatest = true
                         withAnimation(reduced ? nil : .snappy) { scroll.scrollTo("latest", anchor: .bottom) }
                     } label: {
                         Image(systemName: "arrow.down").frame(width: 42, height: 42).glassEffect(
@@ -72,6 +113,12 @@ struct ThreadView: View {
                 }
             }
         }
+        .sensoryFeedback(.success, trigger: app.running(room.id)) { wasRunning, isRunning in
+            haptics && wasRunning && !isRunning && room.posts.last?.role == .bot
+                && room.posts.last?.status == .done
+        }
+        .sheet(item: $page) { PageViewer(chat: room.id, route: $0) }
+        .sheet(item: $scheduled) { RoutineSheet(route: $0) }
         .sheet(item: $selection) { message in
             TextSelectionSheet(value: message.text, insert: insert)
         }
@@ -91,7 +138,16 @@ struct ThreadView: View {
                 return .handled
             }
         )
-        .sheet(item: $link) { destination in
+        .sheet(item: $source) { SavedSource(item: $0, roomID: room.id) }
+        .sheet(
+            item: $link,
+            onDismiss: {
+                if let pending = reading {
+                    reading = nil
+                    read(pending)
+                }
+            }
+        ) { destination in
             NavigationStack {
                 ScrollView {
                     VStack(spacing: 12) {
@@ -113,6 +169,12 @@ struct ThreadView: View {
                         } label: {
                             Label("Open in browser", systemImage: "arrow.up.right").frame(maxWidth: .infinity)
                         }.buttonStyle(.borderedProminent)
+                        if WebDestination.allows(destination.url) {
+                            Button("Read in Open Bot") {
+                                reading = destination.url
+                                link = nil
+                            }
+                        }
                         Button("Keep chatting", role: .cancel) { link = nil }
                     }
                     .controlSize(.large)
@@ -146,7 +208,18 @@ struct ThreadView: View {
         return HStack(alignment: .bottom, spacing: 0) {
             if outgoing { Spacer(minLength: 55) }
             VStack(alignment: outgoing ? .trailing : .leading, spacing: 6) {
-                if room.isGroup, let name = post.authorName {
+                if outgoing, let run = post.routine {
+                    Button {
+                        scheduled = RoutineRoute(id: run.routineID, room: room.id)
+                    } label: {
+                        Label(run.name, systemImage: "clock.arrow.circlepath").lineLimit(1)
+                            .font(.footnote.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(.quaternary, in: .capsule)
+                    }.buttonStyle(.plain).accessibilityIdentifier("routine.receipt")
+                }
+                if let stamp = post.delegation {
+                    BotMessageLink(chat: room.id, post: post, stamp: stamp, navigate: navigate)
+                } else if room.isGroup, let name = post.authorName {
                     HStack(spacing: 5) {
                         if let author = app.room(post.author) { Portrait(room: author, size: 18) }
                         Text(name).font(.caption.weight(.medium)).foregroundStyle(.secondary)
@@ -158,6 +231,17 @@ struct ThreadView: View {
                         Text(quote.text).lineLimit(2).font(.footnote).foregroundStyle(.secondary)
                     }.frame(maxHeight: 45).padding(.horizontal, 4)
                 }
+                ForEach(Array((post.webSources ?? []).enumerated()), id: \.element.id) { index, item in
+                    Button {
+                        source = item
+                    } label: {
+                        SourceCard(source: item, index: index + 1)
+                    }.buttonStyle(.plain).contextMenu { menu(post) }
+                        .accessibilityIdentifier("web.saved.\(index)")
+                }
+                if let details = post.phoneData {
+                    PhoneDataCard(text: details, update: nil)
+                }
                 ForEach(post.attachments.compactMap(room.document)) { file in
                     Button {
                         show(file)
@@ -168,17 +252,25 @@ struct ThreadView: View {
                     }.buttonStyle(.plain)
                         .contextMenu { menu(post) }
                 }
-                if !post.text.isEmpty || post.status == .streaming {
+                if let options = post.meeting {
+                    MeetingCard(room: room.id, post: post.id, options: options)
+                } else if let email = post.mail, post.status == .done {
+                    MailCard(room: room.id, post: post.id, draft: email)
+                } else if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing).contextMenu { menu(post) }
                 }
-                if !outgoing, post.status == .done, !post.text.isEmpty {
+                if let saved = room.savedPages.first(where: { $0.origin == post.id }) {
+                    PageCard(page: saved) { page = PageRoute(page: saved) }
+                }
+                if !outgoing, post.status == .done, !post.text.isEmpty, post.meeting == nil, post.mail == nil {
                     ReplyCards(post: post, preview: { link = SiteReference($0) }, save: { export = $0 })
                 }
                 if post.status == .interrupted && post.text != "Stopped" {
                     Text("Stopped").font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
                 }
-                if post.status == .failed {
-                    Button("Try again") { retry(post) }.font(.subheadline.weight(.medium)).padding(.leading, 8)
+                if post.status == .failed || (post.status == .interrupted && post.delegation != nil) {
+                    Button(post.delegation == nil ? "Try again" : "Review again") { retry(post) }
+                        .font(.subheadline.weight(.medium)).padding(.leading, 8)
                 }
                 if let reaction = post.reaction {
                     Button(reaction) { app.react(reaction, to: post.id, in: room.id) }
@@ -233,10 +325,27 @@ struct ThreadView: View {
                 Button(symbol) { app.react(symbol, to: post.id, in: room.id) }
             }
         }
-        Button {
-            reply(post)
-        } label: {
-            Label("Reply", systemImage: "arrowshape.turn.up.left")
+        if post.delegation == nil {
+            Button {
+                reply(post)
+            } label: {
+                Label("Reply", systemImage: "arrowshape.turn.up.left")
+            }
+            if !room.isGroup, !room.hidden, post.canAskAnotherBot {
+                Button {
+                    consult(.message(post.id))
+                } label: {
+                    Label("Ask another bot", systemImage: "at")
+                }
+            }
+        } else if post.role == .bot, post.status == .done,
+            let peer = post.delegation?.peer(of: room.id)
+        {
+            Button {
+                consult(.followUp(post.id))
+            } label: {
+                Label("Follow up with \(peer.name)", systemImage: "arrowshape.turn.up.left")
+            }
         }
         if !post.text.isEmpty {
             Button {
@@ -248,6 +357,15 @@ struct ThreadView: View {
                 UIPasteboard.general.string = post.text
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
+            }
+            if !post.privateCommand, post.status == .done {
+                let saved = room.savedPages.first(where: { $0.origin == post.id })
+                Button {
+                    page = PageRoute(page: saved, origin: post)
+                } label: {
+                    Label(saved == nil ? "Save as page" : "Open page", systemImage: "doc.richtext")
+                }
+                .accessibilityIdentifier("message.savePage")
             }
             ShareLink(item: post.text) { Label("Share", systemImage: "square.and.arrow.up") }
             Button {
@@ -265,7 +383,7 @@ struct ThreadView: View {
             Button {
                 retry(post)
             } label: {
-                Label("Try again", systemImage: "arrow.clockwise")
+                Label(post.delegation == nil ? "Try again" : "Review again", systemImage: "arrow.clockwise")
             }
         }
     }

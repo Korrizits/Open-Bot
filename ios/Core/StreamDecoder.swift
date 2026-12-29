@@ -7,6 +7,7 @@ struct StreamDecoder {
     private let plain: Bool
     private let limit: Int
     private var received = 0
+    private var completed = false
     private var buffer = Data()
     private var event: [String] = []
     private(set) var text = ""
@@ -29,7 +30,7 @@ struct StreamDecoder {
         return false
     }
 
-    mutating func finish() throws -> String {
+    mutating func finish(requireCompletion: Bool = false) throws -> String {
         if !ended {
             if plain {
                 _ = try append(buffer)
@@ -38,6 +39,9 @@ struct StreamDecoder {
                 if !event.isEmpty { _ = try flush() }
             }
             ended = true
+        }
+        if requireCompletion && !completed {
+            throw BotError("The GPT stream ended early. Review the partial reply and try again.")
         }
         guard !text.trimmed.isEmpty else {
             throw BotError("No text received. Check the API format and model ID.")
@@ -83,6 +87,10 @@ struct StreamDecoder {
             // Provider errors can echo a secret or prompt. Never persist them.
             throw BotError("The provider couldn’t finish. Check the input length and model settings.")
         }
+        if type == "response.completed" {
+            completed = true
+            ended = true
+        }
         var fragment: String?
         if type == "response.output_text.delta" || type == "response.refusal.delta" {
             fragment = value["delta"] as? String
@@ -90,6 +98,20 @@ struct StreamDecoder {
             fragment = (value["delta"] as? Object)?["text"] as? String
         } else if type == "content_block_start" {
             fragment = (value["content_block"] as? Object)?["text"] as? String
+        } else if let candidates = value["candidates"] as? [Object], let candidate = candidates.first {
+            if let reason = candidate["finishReason"] as? String,
+                ["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION", "SPII"].contains(reason)
+            {
+                throw BotError("The selected model declined this request.")
+            }
+            if let content = candidate["content"] as? Object, let parts = content["parts"] as? [Object] {
+                fragment = parts.compactMap { part -> String? in
+                    guard part["thought"] as? Bool != true else { return nil }
+                    return part["text"] as? String
+                }.joined()
+            }
+        } else if (value["promptFeedback"] as? Object)?["blockReason"] != nil {
+            throw BotError("The selected model declined this request.")
         } else if let choice = (value["choices"] as? [Object])?.first {
             if choice["finish_reason"] as? String == "content_filter" {
                 throw BotError("The selected model declined this request.")

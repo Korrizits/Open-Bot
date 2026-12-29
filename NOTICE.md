@@ -8,6 +8,8 @@ Open Bot's public desktop packages contain the independent shell and setup code.
 
 The iPhone package includes unmodified [Qwen2.5-0.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) weights (Apache 2.0) and [llama.cpp b13791](https://github.com/ggml-org/llama.cpp/releases/tag/b13791) (MIT). Read the [model and runtime licenses](ios/OpenBot/ModelLicenses.txt) in the app under Settings or in this repository. Neither the model nor the runtime is committed to Git.
 
+Open Bot for iPhone statically links the translation SDK from [CLIProxyAPI v8.1.40](https://github.com/router-for-me/CLIProxyAPI/tree/v8.1.40) and a native sign-in helper. The [Go module](ios/Proxy/go.mod) pins its dependencies. The [build script](ios/Scripts/prepare-proxy.sh) collects the Go license and the notices of the linked modules in `ProxyLicenses.txt`. Open the CLIProxyAPI and Go entry in Settings to read them on the phone.
+
 The desktop runtime ships with Electron and Chromium license notices. The Office adapters use yauzl, yazl and buffer-crc32, along with pend, saxes and xmlchars. Package licenses and attribution are included in the app archive and [saxes notice](desktop/office/LICENSE-saxes). The Windows PDF reader includes [PDF.js](https://github.com/mozilla/pdf.js) and its Apache 2.0 license, plus the CMap notices. The Windows installer uses [NSIS](https://nsis.sourceforge.io/License). The CLIProxyAPI preset connects to a user-configured service. The standalone desktop and phone apps contain no proxy service binary.
 
 ## Earlier Windows edition - 0.1.11

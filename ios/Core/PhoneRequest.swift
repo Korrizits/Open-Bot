@@ -4,24 +4,36 @@ import Foundation
 // action opens a review step. It never grants a permission or performs a write.
 enum PhoneRequest: Equatable {
     case today
+    case clock(ClockRequest)
+    case location
     case reminders
     case contact
     case event
+    case newEvent(String)
+    case times(MeetingRequest)
+    case agenda(PhoneAgenda)
+    case lookup(String)
     case mail
+    case textMessage(String)
     case remind(String)
     case routine(Routine)
 
     static func suggest(_ room: Room) -> Self? {
         let draft = room.draft
         let value = draft.text.trimmed
-        guard draft.quote == nil, draft.attachments.isEmpty, value.count <= 2_000,
+        guard draft.quote == nil, draft.attachments.isEmpty, draft.phoneData == nil, !draft.hasWebSources,
+            value.count <= 2_000,
             !value.contains(where: \.isNewline)
         else { return nil }
         if let item = Routine.parse(value) { return .routine(item) }
         guard !room.isGroup else { return nil }
+        if let clock = ClockRequest.parse(value) { return .clock(clock) }
+        if let meeting = MeetingRequest.parse(value) { return .times(meeting) }
         let phrase = value.key.trimmingCharacters(in: CharacterSet(charactersIn: "?.!"))
         let normalized = phrase.replacingOccurrences(of: "’", with: "'")
         switch normalized {
+        case "where am i", "get my location", "show my location", "my current location", "/location":
+            return .location
         case "show my calendar", "show my calendar today", "what's on my calendar today",
             "what is on my calendar today", "/today":
             return .today
@@ -30,7 +42,27 @@ enum PhoneRequest: Equatable {
         case "find a contact", "choose a contact", "/contact": return .contact
         case "new event", "create a calendar event", "/event": return .event
         case "draft an email", "/mail": return .mail
+        case "draft a text", "draft a text message", "open messages", "/sms": return .textMessage("")
+        case "list my contacts", "show my contacts", "/contacts": return .lookup("")
         default:
+            if let request = PhoneAgenda.parse(value) { return .agenda(request) }
+            for prefix in [
+                "add calendar event ", "create calendar event ", "schedule an event ", "new event ", "/event ",
+            ] {
+                if value.lowercased().hasPrefix(prefix) {
+                    return .newEvent(String(value.dropFirst(prefix.count)).trimmed)
+                }
+            }
+            for prefix in ["find my contact ", "find contact ", "look up contact ", "/contact "] {
+                if value.lowercased().hasPrefix(prefix) {
+                    return .lookup(String(value.dropFirst(prefix.count)).trimmed)
+                }
+            }
+            for prefix in ["draft a text: ", "draft a text message: ", "/sms "] {
+                if value.lowercased().hasPrefix(prefix) {
+                    return .textMessage(String(value.dropFirst(prefix.count)).trimmed)
+                }
+            }
             for prefix in ["remind me to ", "add a reminder to ", "/remind "] {
                 if value.lowercased().hasPrefix(prefix) {
                     let title = String(value.dropFirst(prefix.count)).trimmed
@@ -43,11 +75,18 @@ enum PhoneRequest: Equatable {
 
     var title: String {
         switch self {
+        case .clock(.timer): "Review timer"
+        case .clock(.alarm): "Review alarm"
+        case .location: "Review my location"
         case .today: "Review today’s calendar"
         case .reminders: "Review open reminders"
         case .contact: "Choose a contact"
-        case .event: "Review a calendar event"
+        case .lookup: "Search Contacts"
+        case .event, .newEvent: "Review a calendar event"
+        case .times: "Find openings"
+        case .agenda(let request): "Open \(request.source.rawValue)"
         case .mail: "Open a Mail draft"
+        case .textMessage: "Draft in Messages"
         case .remind: "Review a reminder"
         case .routine: "Set up a routine"
         }
@@ -55,9 +94,13 @@ enum PhoneRequest: Equatable {
 
     var explanation: String {
         switch self {
-        case .today, .reminders, .contact:
+        case .agenda(let request):
+            request.instruction + " No changes are made until you confirm them on this iPhone."
+        case .times(let request):
+            "Check your calendar on this iPhone for \(request.length)-minute openings. Only your availability is checked. You can choose a time and add guests in Calendar."
+        case .today, .reminders, .contact, .lookup, .location:
             "Choose the information to add to your draft on this iPhone. You can review it before sending anything."
-        case .event, .mail, .remind:
+        case .event, .newEvent, .mail, .textMessage, .remind, .clock:
             "No changes are made until you confirm them on this iPhone."
         case .routine:
             "Open Bot can save a reusable prompt and remind you locally. Review and send it when you’re ready."

@@ -5,6 +5,7 @@ enum WireFormat: String, Codable, CaseIterable {
     case responses = "Responses"
     case messages = "Messages"
     case ollama = "Ollama"
+    case gemini = "Gemini"
 
     var suffix: String {
         switch self {
@@ -12,6 +13,7 @@ enum WireFormat: String, Codable, CaseIterable {
         case .messages: "messages"
         case .responses: "responses"
         case .ollama: "api/chat"
+        case .gemini: "models"
         }
     }
 }
@@ -24,6 +26,34 @@ struct Connection: Identifiable, Equatable, Codable {
     var model: String
     var streams = true
     var hasKey = false
+    var gateway: EmbeddedGateway?
+    var accountID: UUID?
+    var provider: PhoneProvider?
+    var location: String?
+
+    static func embedded(_ gateway: EmbeddedGateway, model: String, name: String, account: UUID? = nil) -> Self
+    {
+        Connection(
+            name: name, format: .responses, base: EmbeddedGateway.provider, model: model,
+            hasKey: gateway == .openAIKey, gateway: gateway, accountID: account)
+    }
+
+    private func checkRoute() throws {
+        if let provider {
+            guard gateway == nil, accountID == nil, provider.endpoint(location: location) == base,
+                provider.format == format
+            else {
+                throw BotError("This provider’s endpoint changed. Add a new connection instead.")
+            }
+        }
+        guard let gateway else {
+            if accountID != nil { throw BotError("Invalid model account. Reconnect your model.") }
+            return
+        }
+        guard base == EmbeddedGateway.provider, format == .responses, streams,
+            (gateway == .chatGPT) == (accountID != nil), (gateway == .openAIKey) == hasKey
+        else { throw BotError("This connection requires a direct, authenticated OpenAI request.") }
+    }
 
     static let presets: [Connection] = [
         Connection(name: "CLIProxyAPI", format: .chat, base: "http://127.0.0.1:8317/v1", model: ""),
@@ -43,6 +73,7 @@ struct Connection: Identifiable, Equatable, Codable {
     }
 
     func checked() throws -> Connection {
+        try checkRoute()
         var item = self
         item.name = try name.checked("a connection name", limit: 64)
         item.model = try model.checked("a model ID", limit: 300)
@@ -50,6 +81,12 @@ struct Connection: Identifiable, Equatable, Codable {
             throw BotError("Keep the name and model ID on one line.")
         }
         item.base = try normalizedBase()
+        if format == .gemini {
+            if item.model.hasPrefix("models/") { item.model.removeFirst("models/".count) }
+            guard item.model.first?.isLetter == true,
+                item.model.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) })
+            else { throw BotError("Enter a Google model ID without URL parameters or a version path.") }
+        }
         return item
     }
 
@@ -98,7 +135,14 @@ struct Connection: Identifiable, Equatable, Codable {
     private func authenticated(_ url: URL, key raw: String, timeout: TimeInterval) throws -> URLRequest {
         let key = try Self.checkedKey(raw)
         var request = URLRequest(url: url, timeoutInterval: timeout)
-        if format == .messages {
+        if provider != nil && key.isEmpty {
+            throw BotError("Enter an API key for \(provider?.rawValue ?? name).")
+        }
+        if provider == .azure {
+            request.setValue(key, forHTTPHeaderField: "api-key")
+        } else if format == .gemini {
+            if !key.isEmpty { request.setValue(key, forHTTPHeaderField: "x-goog-api-key") }
+        } else if format == .messages {
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             if !key.isEmpty { request.setValue(key, forHTTPHeaderField: "x-api-key") }
         } else if !key.isEmpty {
@@ -110,11 +154,19 @@ struct Connection: Identifiable, Equatable, Codable {
     // The user can ask for model IDs before selecting or saving a model.
     // This GET has no access to conversations, bot prompts, or draft text.
     func catalogRequest(key: String) throws -> URLRequest {
+        try checkRoute()
+        if gateway == .chatGPT { throw BotError("Use your ChatGPT account to choose a model.") }
+        if provider?.catalog == false { throw BotError("Enter a model ID from your provider’s console.") }
         let suffix = format == .ollama ? "api/tags" : "models"
         guard let url = URL(string: try normalizedBase() + "/" + suffix) else {
             throw BotError("Check your server URL.")
         }
-        var request = try authenticated(url, key: key, timeout: 25)
+        // Public listings never need a credential, even when a key has
+        // already been entered in the editor.
+        var request =
+            provider?.publicCatalog == true
+            ? URLRequest(url: url, timeoutInterval: 25)
+            : try authenticated(url, key: key, timeout: 25)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request
@@ -122,15 +174,44 @@ struct Connection: Identifiable, Equatable, Codable {
 
     func request(key raw: String, generation: Generation) throws -> URLRequest {
         let item = try checked()
-        guard let url = URL(string: item.base + "/" + format.suffix) else {
+        let endpoint: String
+        if format == .gemini {
+            let method = streams ? "streamGenerateContent?alt=sse" : "generateContent"
+            endpoint = item.base + "/models/" + item.model + ":" + method
+        } else {
+            endpoint = item.base + "/" + format.suffix
+        }
+        guard let url = URL(string: endpoint) else {
             throw BotError("Check your server URL.")
         }
         var request = try authenticated(url, key: raw, timeout: 90)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         var messages = generation.messages.map { ["role": $0.role.rawValue, "content": $0.text] }
+        if gateway != nil {
+            guard !raw.trimmed.isEmpty else { throw ChatGPTAPI.signInAgain }
+            messages.insert(["role": "system", "content": generation.instructions], at: 0)
+            request.httpBody = try EmbeddedProxy.request(model: item.model, messages: messages)
+            return request
+        }
+        #if canImport(OpenBotProxy)
+            if provider != nil {
+                messages.insert(["role": "system", "content": generation.instructions], at: 0)
+                request.httpBody = try EmbeddedProxy.adapt(
+                    format: format, model: item.model,
+                    messages: messages, streaming: streams)
+                return request
+            }
+        #endif
         var payload: [String: Any] = ["model": item.model, "stream": streams]
         switch format {
+        case .gemini:
+            let contents = generation.messages.map { message -> [String: Any] in
+                ["role": message.role == .assistant ? "model" : "user", "parts": [["text": message.text]]]
+            }
+            payload = [
+                "systemInstruction": ["parts": [["text": generation.instructions]]], "contents": contents,
+            ]
         case .messages:
             payload["system"] = generation.instructions
             payload["max_tokens"] = 4096
@@ -160,7 +241,7 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
         completionHandler(nil)
     }
 
-    private func session(timeout: TimeInterval) -> URLSession {
+    func session(timeout: TimeInterval) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.urlCache = nil
@@ -203,7 +284,10 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
         do {
             let (bytes, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse else { throw BotError("Unexpected provider reply.") }
-            guard (200...299).contains(http.statusCode) else { throw Self.failure(http.statusCode) }
+            guard (200...299).contains(http.statusCode) else {
+                if connection.gateway == .chatGPT { throw ChatGPTAPI.failure(http.statusCode) }
+                throw Self.failure(http.statusCode)
+            }
             var decoder = StreamDecoder(contentType: http.mimeType, streaming: connection.streams)
             var lastPaint = ContinuousClock.now - .seconds(1)
             for try await byte in bytes {
@@ -215,7 +299,7 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
                 if decoder.ended { break }
             }
             try Task.checkCancellation()
-            return try decoder.finish()
+            return try decoder.finish(requireCompletion: connection.gateway != nil)
         } catch let error as BotError {
             throw error
         } catch {

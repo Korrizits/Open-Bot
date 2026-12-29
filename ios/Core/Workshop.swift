@@ -4,18 +4,21 @@ import Observation
 @MainActor
 @Observable
 final class Workshop {
-    private struct Work {
+    struct Work {
         let token: UUID
-        let turn: Turn
+        // A bot exchange belongs to one cancellable operation in every chat.
+        var rooms: [UUID]
+        var speakers: [UUID]
+        let models: [UUID]
         let task: Task<Void, Never>
     }
 
     private(set) var state: Workspace
-    private var active: [UUID: Work] = [:]
+    var active: [UUID: Work] = [:]
     private(set) var focused: UUID?
     var error: String?
     @ObservationIgnored private var delayedSave: Task<Void, Never>?
-    @ObservationIgnored private let engine: any Inference
+    @ObservationIgnored let engine: any Inference
     @ObservationIgnored private let secrets = SecretStore()
     let disk: WorkspaceDisk
 
@@ -119,7 +122,8 @@ final class Workshop {
         var next = state
         try next.saveProfile(profile, creating: creating)
         if let old = state.room(profile.id),
-            old.members != profile.members || old.selection != profile.selection
+            old.members != profile.members || old.selection != profile.selection || old.name != profile.name
+                || old.instructions != profile.instructions || old.specialty != profile.specialty
         {
             stopAffected(by: profile.id)
         }
@@ -137,16 +141,32 @@ final class Workshop {
     }
 
     @discardableResult
-    func addModel(_ input: Connection, key: String) throws -> UUID {
+    func addModel(_ input: Connection, key: String, assignTo bot: UUID? = nil) throws -> UUID {
         var item = try input.checked()
         item.id = UUID()
         guard !state.models.contains(where: { $0.name.key == item.name.key }) else {
             throw BotError("Choose a different connection name.")
         }
         let value = try Connection.checkedKey(key)
+        if let provider = item.provider, value.isEmpty {
+            throw BotError("Enter a key for \(provider.rawValue) before saving.")
+        }
+        if (item.gateway == .chatGPT && !value.isEmpty) || (item.gateway == .openAIKey && value.isEmpty) {
+            throw BotError("Check the credentials for this OpenAI connection.")
+        }
         item.hasKey = !value.isEmpty
         if item.hasKey { try secrets.save(value, id: item.id) }
-        do { try change { $0.models.append(item) } } catch {
+        do {
+            try change { next in
+                next.models.append(item)
+                if let bot {
+                    guard next.room(bot)?.isGroup == false, !running(bot) else {
+                        throw BotError("Choose an available bot and wait for it to finish replying.")
+                    }
+                    next.edit(bot) { $0.selection = .connection(item.id) }
+                }
+            }
+        } catch {
             if item.hasKey { try? secrets.remove(item.id) }
             throw error
         }
@@ -154,112 +174,250 @@ final class Workshop {
     }
 
     func removeModel(_ id: UUID) throws {
-        for (room, work) in active where work.turn.remote.contains(where: { $0.id == id }) {
+        for (room, work) in active where work.models.contains(id) {
             stop(room)
         }
         if state.model(id)?.hasKey == true { try secrets.remove(id) }
         try change { $0.removeModel(id) }
     }
 
-    func prepare(_ id: UUID) throws -> Turn {
+    func disconnectAccount(_ id: UUID) throws {
+        let models = Set(state.models.filter { $0.accountID == id && $0.gateway == .chatGPT }.map(\.id))
+        guard !models.isEmpty else { return }
+        let stopIDs = active.compactMap { room, work in
+            work.models.contains(where: models.contains) ? room : nil
+        }
+        for room in stopIDs { stop(room) }
+        try change { next in
+            for model in models { next.removeModel(model) }
+        }
+    }
+
+    func prepare(_ id: UUID, interactive: Bool = false) throws -> Turn {
         guard let room = state.room(id) else { throw BotError("Open a conversation first.") }
-        return try Turn(room, in: state, draft: room.draft)
+        return try Turn(room, in: state, draft: room.draft, interactive: interactive)
     }
 
     // A recipient, file, skill, model, or draft may have changed while a
     // confirmation was on screen. Validate *before* replacing an active turn.
     func send(_ turn: Turn, approved: Bool = false) throws {
         let id = turn.roomID
-        guard try prepare(id) == turn else {
+        guard try prepare(id, interactive: turn.interactive) == turn else {
             throw BotError("The message or its recipients changed. Review and send again.")
         }
-        guard turn.remote.isEmpty || approved else { throw BotError("Review the destination before sending.") }
-        let wasBusy = running(id)
-        let user = Post(
-            role: .user, text: turn.draft.text.trimmed, attachments: turn.draft.attachments,
-            quote: turn.draft.quote, privateCommand: turn.command != nil)
-        try change { workspace in
-            try workspace.edit(id) { room in
-                if wasBusy { Self.interrupt(&room) }
-                room.posts.append(user)
-                if let command = turn.command {
-                    let result = try command.perform(in: &room, running: wasBusy)
-                    room.posts.append(Post(role: .local, text: result, privateCommand: true))
-                }
-                room.updated = user.date
-                room.draft = Draft()
-                room.unread = false
+        try startTurn(turn, approved: approved, routine: nil)
+    }
+
+    func runRoutine(_ request: RoutineTurn, approved: Bool = false, now: Date = Date()) throws {
+        let id = request.turn.roomID
+        guard try prepareRoutine(request.item, in: id, scheduled: request.scheduled) == request else {
+            throw BotError("The bot or model changed. Review the routine and try again.")
+        }
+        if let date = request.scheduled {
+            guard request.item.due(at: now) == date else {
+                throw BotError("This run is no longer due.")
             }
         }
-        active.removeValue(forKey: id)?.task.cancel()
+        let receipt = RoutineReceipt(
+            routineID: request.item.id, name: request.item.name,
+            scheduled: request.scheduled, expected: max(1, request.turn.speakers.count))
+        try startTurn(request.turn, approved: approved, routine: receipt)
+    }
+
+    private func startTurn(_ turn: Turn, approved: Bool, routine: RoutineReceipt?) throws {
+        let id = turn.roomID
+        guard turn.remote.isEmpty || approved else { throw BotError("Review the destination before sending.") }
+        let previous = active[id]
+        let user = Post(
+            role: .user, text: turn.draft.text.trimmed, attachments: turn.draft.attachments,
+            quote: turn.draft.quote, privateCommand: turn.command != nil, webSources: turn.draft.webSources,
+            phoneData: turn.draft.phoneData, routine: routine)
+        try change { workspace in
+            if let previous {
+                for chat in previous.rooms { workspace.edit(chat) { Self.interrupt(&$0) } }
+            }
+            try workspace.edit(id) { room in
+                if let routine, let date = routine.scheduled {
+                    guard let index = room.routines.firstIndex(where: { $0.id == routine.routineID }) else {
+                        throw BotError("This routine has been removed.")
+                    }
+                    room.routines[index].checkedThrough = date
+                }
+                room.posts.append(user)
+                if let command = turn.command {
+                    let result = try command.perform(in: &room, running: previous != nil)
+                    room.posts.append(Post(role: .local, text: result, privateCommand: true, routine: routine))
+                }
+                room.updated = user.date
+                if routine == nil { room.draft = Draft() }
+                room.unread = routine != nil && focused != id
+            }
+        }
+        if let previous {
+            previous.task.cancel()
+            release(previous)
+        }
         if turn.command != nil { return }
         let token = UUID()
         let task = Task { [weak self] in
             guard let self else { return }
             await self.run(turn, token: token, user: user.id)
         }
-        active[id] = Work(token: token, turn: turn, task: task)
+        active[id] = Work(
+            token: token, rooms: [id], speakers: turn.speakers.map(\.id), models: turn.remote.map(\.id),
+            task: task)
+    }
+
+    // An optional rewrite always runs locally with just the edited question
+    // and bot names. Only the owner can accept it and open the send review.
+    func rewriteDelegation(_ draft: DelegationDraft) async throws -> String {
+        let review = try state.review(draft)
+        let generation = Generation(
+            instructions: """
+                You are \(review.stamp.sender.name). Rewrite the user's text as one short, clear request to \
+                \(review.stamp.recipient.name). Preserve facts, quotes and constraints. Do not answer the \
+                question. Return only the rewritten request.
+                """,
+            messages: review.generation.messages,
+            localModel: room(draft.sender.id)?.localModel ?? .automatic)
+        try Task.checkCancellation()
+        let output = try await engine.complete(generation, with: nil) { _ in }
+        try Task.checkCancellation()
+        guard try state.review(draft) == review else {
+            throw BotError("The request changed. Review the new details and try again.")
+        }
+        return try output.checked("a shorter question", limit: 32_000)
+    }
+
+    func sendDelegation(_ review: DelegationReview, approved: Bool = false) throws {
+        guard approved, try state.review(review.draft) == review else {
+            throw BotError("Review the current recipient, question and model before sending.")
+        }
+        let stamp = review.stamp
+        for identity in [stamp.sender, stamp.recipient] where running(identity.id) {
+            throw BotError("Wait for \(identity.name) to finish or stop its reply first.")
+        }
+        let question = Post(
+            id: stamp.requestID, role: .user, text: review.message,
+            author: stamp.sender.id, authorName: stamp.sender.name, delegation: stamp)
+        let reply = Post(
+            role: .bot, text: "", author: stamp.recipient.id, authorName: stamp.recipient.name,
+            status: .streaming, delegation: stamp)
+        // Persist both sides before dispatch. A failed save cannot leave a
+        // one-sided transcript or a request running on an external provider.
+        try change { workspace in
+            for id in review.rooms {
+                workspace.edit(id) { chat in
+                    chat.posts.append(contentsOf: [question, reply])
+                    if id == stamp.sender.id && review.draft.usesComposer { chat.draft = Draft() }
+                    chat.updated = question.date
+                    chat.unread = focused != id
+                }
+            }
+        }
+        let token = UUID()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.generate(
+                review.generation, with: review.connection, in: stamp.sender.id, token: token, message: reply.id
+            )
+            if let work = self.active[stamp.sender.id], work.token == token { self.release(work) }
+        }
+        let work = Work(
+            token: token, rooms: review.rooms, speakers: [stamp.recipient.id],
+            models: review.connection.map { [$0.id] } ?? [], task: task)
+        for id in work.rooms { active[id] = work }
     }
 
     private func run(_ turn: Turn, token: UUID, user: UUID) async {
         let id = turn.roomID
+        let budget = BotExchangeBudget()
         for speaker in turn.speakers {
             guard active[id]?.token == token, let current = room(id), !Task.isCancelled else { return }
             let generation = turn.generation(in: current, for: speaker, request: user)
             let answer = Post(
-                role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming)
+                role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming,
+                answersPhoneData: turn.draft.phoneData == nil ? nil : true,
+                routine: current.post(user)?.routine,
+                mail: current.isGroup ? nil : MailDraft.request(turn.draft)
+            )
             state.edit(id) { $0.posts.append(answer) }
-            do {
-                let result = try await engine.complete(generation, with: speaker.connection) {
-                    [weak self] text in
-                    await self?.update(id, token: token, message: answer.id, text: text, status: .streaming)
-                }
-                update(id, token: token, message: answer.id, text: result, status: .done)
-            } catch {
-                let message = (error as? BotError)?.message ?? "Couldn’t complete this reply. Try again."
-                update(id, token: token, message: answer.id, text: message, status: .failed)
+            if let team = turn.team, team.member(speaker.id) != nil {
+                await collaborate(
+                    generation, speaker: speaker, in: id, token: token, answer: answer,
+                    team: team, budget: budget)
+            } else {
+                await generate(generation, with: speaker.connection, in: id, token: token, message: answer.id)
             }
-            guard active[id]?.token == token else { return }
-            state.edit(id) {
-                $0.updated = Date()
-                $0.unread = focused != id
-            }
-            flush()
         }
-        if active[id]?.token == token { active[id] = nil }
+        if let work = active[id], work.token == token { release(work) }
     }
 
-    private func update(_ id: UUID, token: UUID, message: UUID, text: String, status: Post.Status) {
-        guard active[id]?.token == token else { return }
-        state.edit(id) { room in
-            guard room.posts.last?.id == message, room.posts.last?.status == .streaming else { return }
-            let index = room.posts.count - 1
-            if status == .failed, !room.posts[index].text.isEmpty {
-                room.posts[index].text += "\n\n" + text
-            } else {
-                room.posts[index].text = text
+    private func generate(
+        _ generation: Generation, with connection: Connection?, in id: UUID, token: UUID, message: UUID
+    ) async {
+        guard active[id]?.token == token, !Task.isCancelled else { return }
+        do {
+            let result = try await engine.complete(generation, with: connection) { [weak self] text in
+                await self?.update(id, token: token, message: message, text: text, status: .streaming)
             }
-            room.posts[index].status = status
+            update(id, token: token, message: message, text: result, status: .done)
+        } catch {
+            let explanation = (error as? BotError)?.message ?? "Couldn’t complete this reply. Try again."
+            update(id, token: token, message: message, text: explanation, status: .failed)
+        }
+        guard let work = active[id], work.token == token else { return }
+        let date = Date()
+        for chat in work.rooms {
+            state.edit(chat) {
+                $0.updated = date
+                $0.unread = focused != chat
+            }
+        }
+        flush()
+    }
+
+    func update(_ id: UUID, token: UUID, message: UUID, text: String, status: Post.Status) {
+        guard let work = active[id], work.token == token else { return }
+        for chat in work.rooms {
+            state.edit(chat) { room in
+                guard let index = room.posts.lastIndex(where: { $0.id == message }),
+                    room.posts[index].status == .streaming
+                else { return }
+                if status == .failed, !room.posts[index].text.isEmpty {
+                    room.posts[index].text += "\n\n" + text
+                } else {
+                    room.posts[index].text = text
+                }
+                room.posts[index].status = status
+                if status == .done, let pending = room.posts[index].mail {
+                    room.posts[index].mail = pending.filled(with: text)
+                }
+            }
         }
     }
 
     private static func interrupt(_ room: inout Room) {
-        if room.posts.last?.status == .streaming {
-            let index = room.posts.count - 1
+        for index in room.posts.indices where room.posts[index].status == .streaming {
             room.posts[index].status = .interrupted
             if room.posts[index].text.isEmpty { room.posts[index].text = "Stopped" }
         }
     }
 
+    private func release(_ work: Work) {
+        for id in work.rooms where active[id]?.token == work.token { active[id] = nil }
+    }
+
     func stop(_ id: UUID) {
-        guard let work = active.removeValue(forKey: id) else { return }
+        guard let work = active[id] else { return }
         work.task.cancel()
-        state.edit(id) { Self.interrupt(&$0) }
+        release(work)
+        for chat in work.rooms { state.edit(chat) { Self.interrupt(&$0) } }
         flush()
     }
 
     private func stopAffected(by id: UUID) {
-        for (room, work) in active where room == id || work.turn.speakers.contains(where: { $0.id == id }) {
+        for (room, work) in active where room == id || work.speakers.contains(id) {
             stop(room)
         }
     }

@@ -36,6 +36,7 @@ fi
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 "$root/ios/Scripts/prepare-model.sh"
+"$root/ios/Scripts/prepare-proxy.sh"
 parent="$root/build/ios-work/personal"
 umask 077
 mkdir -p "$parent"

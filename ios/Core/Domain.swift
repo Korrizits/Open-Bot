@@ -47,6 +47,11 @@ struct Routine: Codable, Identifiable, Equatable {
     var hour: Int = 9
     var minute: Int = 0
     var enabled = false
+    // Older workspaces have reminder-only schedules. A local run can never
+    // be enabled by migration, copying a bot or receiving a notification.
+    var runLocally: Bool?
+    var checkedThrough: Date?
+    var timeZoneID: String?
 
     var dates: [DateComponents] {
         let days: [Int?]
@@ -55,7 +60,11 @@ struct Routine: Codable, Identifiable, Equatable {
         case .weekdays: days = [2, 3, 4, 5, 6]
         case .weekly: days = [weekday]
         }
-        return days.map { DateComponents(hour: hour, minute: minute, weekday: $0) }
+        return days.map {
+            DateComponents(
+                timeZone: timeZoneID.flatMap(TimeZone.init(identifier:)), hour: hour, minute: minute,
+                weekday: $0)
+        }
     }
 }
 
@@ -82,7 +91,9 @@ struct Draft: Codable, Equatable {
     var text = ""
     var attachments: [UUID] = []
     var quote: UUID?
-    var ready: Bool { !text.trimmed.isEmpty || !attachments.isEmpty }
+    var webSources: [WebSource]?
+    var phoneData: String?
+    var ready: Bool { !text.trimmed.isEmpty || !attachments.isEmpty || hasWebSources || phoneData != nil }
 }
 
 struct Post: Identifiable, Codable, Equatable {
@@ -103,7 +114,27 @@ struct Post: Identifiable, Codable, Equatable {
     // ordinary model history after a memory is forgotten.
     var privateCommand = false
 
-    var partOfHistory: Bool { !privateCommand && role != .local && status == .done }
+    // An optional field keeps existing schema-1 workspaces readable. Neither
+    // side of a bot exchange becomes context for a later model automatically.
+    var delegation: DelegationStamp?
+    var webSources: [WebSource]?
+    var phoneData: String?
+    var answersPhoneData: Bool?
+    var routine: RoutineReceipt?
+    var meeting: MeetingOptions?
+    var mail: MailDraft?
+
+    var partOfHistory: Bool {
+        delegation == nil && !privateCommand && role != .local && status == .done
+            && phoneData == nil && answersPhoneData != true
+    }
+
+    var byline: String? {
+        guard let delegation else { return nil }
+        let from = delegation.sender.name
+        let to = delegation.recipient.name
+        return role == .user ? "\(from) → \(to)" : "\(to) → \(from)"
+    }
 }
 
 struct Room: Identifiable, Codable, Equatable {
@@ -121,6 +152,11 @@ struct Room: Identifiable, Codable, Equatable {
     var draft = Draft()
     var posts: [Post] = []
     var documents: [Document] = []
+    var pages: [BotPage]?
+    // This short role is visible to teammates. Instructions and memories
+    // never form part of the directory.
+    var specialty: String?
+    var saveWebsiteData: Bool?
     var pinned = false
     var hidden = false
     var unread = false
@@ -132,6 +168,7 @@ struct Room: Identifiable, Codable, Equatable {
                 ? "\(members.count) bots" : (instructions.isEmpty ? "Start a conversation" : instructions)
         }
         if last.text.isEmpty { return last.attachments.isEmpty ? "Working…" : "Attachment" }
+        if let byline = last.byline { return byline + " · " + last.text }
         return (last.role == .user ? "You · " : "") + last.text
     }
 
@@ -167,6 +204,8 @@ struct Workspace: Equatable, Codable {
     var rooms: [Room]
     var primaryID: UUID?
     var models: [Connection] = []
+    var alertLabels: [String: String]?
+    var includeRemoteBots: Bool?
 
     init() {
         let first = Room(name: "Open Bot", avatar: Avatar(tone: .blue, shape: .drop))
@@ -204,6 +243,8 @@ struct Workspace: Equatable, Codable {
             throw BotError("A conversation already uses this name.")
         }
         let instructions = try input.instructions.checked("instructions", limit: 4_000, required: false)
+        let role = try (input.specialty ?? "").checked("a teammate role", limit: 120, required: false)
+        guard !role.contains(where: \.isNewline) else { throw BotError("Keep the teammate role on one line.") }
         if input.isGroup {
             guard (2...6).contains(input.members.count), Set(input.members).count == input.members.count,
                 input.members.allSatisfy({ room($0)?.isGroup == false && $0 != input.id })
@@ -222,6 +263,7 @@ struct Workspace: Equatable, Codable {
                 var copy = source
                 copy.id = UUID()
                 copy.enabled = false
+                copy.checkedThrough = nil
                 return copy
             }
             rooms.append(new)
@@ -233,6 +275,7 @@ struct Workspace: Equatable, Codable {
             $0.name = name
             $0.avatar = input.avatar
             $0.instructions = instructions
+            $0.specialty = input.isGroup || role.isEmpty ? nil : role
             $0.selection = input.isGroup ? .local(.automatic) : input.selection
             $0.members = input.isGroup ? input.members : []
         }
@@ -248,12 +291,14 @@ struct Workspace: Equatable, Codable {
             n += 1
             copy.name = String(bot.name.prefix(36)) + " copy \(n)"
         }
+        copy.specialty = bot.specialty
         copy.skills = bot.skills.map {
             Skill(name: $0.name, instructions: $0.instructions, enabled: $0.enabled)
         }
         copy.routines = bot.routines.map { source in
             var item = source
             item.enabled = false
+            item.checkedThrough = nil
             return item
         }
         return copy

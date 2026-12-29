@@ -22,7 +22,7 @@ struct SiteReference: Equatable, Identifiable {
         self.host = domain
     }
 
-    static func links(in value: String) -> [Self] {
+    static func links(in value: String, limit: Int = 2) -> [Self] {
         guard value.range(of: "http", options: .caseInsensitive) != nil,
             let expression = try? NSRegularExpression(
                 pattern: #"\bhttps?://[^\s<>"‹›“”]+"#, options: .caseInsensitive)
@@ -42,7 +42,7 @@ struct SiteReference: Equatable, Identifiable {
                 !result.contains(candidate)
             else { return }
             result.append(candidate)
-            if result.count == 2 { stop.pointee = true }
+            if result.count >= max(1, min(32, limit)) { stop.pointee = true }
         }
         return result
     }

@@ -6,6 +6,8 @@
     objects = {
 
 /* Begin PBXBuildFile section */
+        120000000000000000000001 /* CLIProxyAPI in Frameworks */ = {isa = PBXBuildFile; fileRef = 120000000000000000000003; };
+        120000000000000000000002 /* Proxy notices in Resources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000004; };
         110000000000000000000001 /* llama in Frameworks */ = {isa = PBXBuildFile; fileRef = 110000000000000000000004; };
         110000000000000000000002 /* llama in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 110000000000000000000004; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
         110000000000000000000003 /* Qwen in Resources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000005; };
@@ -55,6 +57,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+        120000000000000000000003 /* OpenBotProxy.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = OpenBotProxy.xcframework; path = "../build/gpt/Runtime/OpenBotProxy.xcframework"; sourceTree = SOURCE_ROOT; };
+        120000000000000000000004 /* ProxyLicenses.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = ProxyLicenses.txt; path = "../build/gpt/Runtime/ProxyLicenses.txt"; sourceTree = SOURCE_ROOT; };
         110000000000000000000004 /* llama.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = llama.xcframework; path = "../build/ios-model/Runtime/llama.xcframework"; sourceTree = SOURCE_ROOT; };
         110000000000000000000005 /* qwen.gguf */ = {isa = PBXFileReference; lastKnownFileType = file; name = qwen.gguf; path = "../build/ios-model/qwen.gguf"; sourceTree = SOURCE_ROOT; };
         C00000000000000000000002 /* OpenBotActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenBotActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -73,7 +77,7 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-        B00000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+        B00000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000001, 120000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
         B00000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         100000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
@@ -85,6 +89,8 @@
                 B00000000000000000000001 /* OpenBot */,
                 B00000000000000000000002 /* Core */,
                 110000000000000000000004 /* llama.xcframework */,
+                120000000000000000000003 /* OpenBotProxy.xcframework */,
+                120000000000000000000004 /* ProxyLicenses.txt */,
                 110000000000000000000005 /* qwen.gguf */,
                 B00000000000000000000003 /* Live */,
                 B00000000000000000000004 /* Activity */,
@@ -161,7 +167,7 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-        D00000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000003, ); runOnlyForDeploymentPostprocessing = 0; };
+        D00000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000003, 120000000000000000000002, ); runOnlyForDeploymentPostprocessing = 0; };
         D00000000000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         100000000000000000000006 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
@@ -183,11 +189,11 @@
             buildSettings = {
                 CLANG_ENABLE_MODULES = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 3;
+                CURRENT_PROJECT_VERSION = 4;
                 DEBUG_INFORMATION_FORMAT = dwarf;
                 ENABLE_TESTABILITY = YES;
                 IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-                MARKETING_VERSION = 0.3.0;
+                MARKETING_VERSION = 0.4.0;
                 ONLY_ACTIVE_ARCH = YES;
                 OPENBOT_BUNDLE_ID = com.korrizits.openbot.ios;
                 SDKROOT = iphoneos;
@@ -203,11 +209,11 @@
             buildSettings = {
                 CLANG_ENABLE_MODULES = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 3;
+                CURRENT_PROJECT_VERSION = 4;
                 DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
                 ENABLE_NS_ASSERTIONS = NO;
                 IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-                MARKETING_VERSION = 0.3.0;
+                MARKETING_VERSION = 0.4.0;
                 OPENBOT_BUNDLE_ID = com.korrizits.openbot.ios;
                 SDKROOT = iphoneos;
                 SWIFT_COMPILATION_MODE = wholemodule;

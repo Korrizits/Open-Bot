@@ -8,8 +8,24 @@
             guard CommandLine.arguments.contains("--ui-test") else { return nil }
             let root = URL.temporaryDirectory.appendingPathComponent("ui-" + UUID().uuidString)
             let disk = WorkspaceDisk(directory: root)
+            if CommandLine.arguments.contains("--bot-messages") {
+                return try MessagingTestModel.workspace(disk)
+            }
             if CommandLine.arguments.contains("--offline-check") {
                 let app = try Workshop(disk: disk)
+                if CommandLine.arguments.contains("--offline-research") {
+                    let owner = Room(
+                        name: "Scout", localModel: .qwen,
+                        draft: Draft(text: "Ask Robin to summarize https://example.org in one sentence"))
+                    let reader = Room(
+                        name: "Robin", avatar: Avatar(tone: .orange, shape: .puff),
+                        localModel: .qwen, draft: Draft(text: "Unsent field notes"))
+                    try app.change { state in
+                        state.rooms = [owner, reader]
+                        state.primaryID = owner.id
+                        state.welcomed = true
+                    }
+                }
                 if CommandLine.arguments.contains("--apple-check"), let id = app.state.primaryID {
                     try app.selectModel(.local(.apple), for: id)
                 }
@@ -23,6 +39,26 @@
                     state.edit(id) { room in
                         room.name = "Scout"
                         room.avatar = Avatar(tone: .ink, shape: .orbit)
+                        if CommandLine.arguments.contains("--mail-check") {
+                            room.draft = Draft(
+                                text: "Draft an email to paul@example.org about updated pricing for Friday.")
+                            return
+                        }
+                        if CommandLine.arguments.contains("--meeting-check") {
+                            room.draft = Draft(
+                                text: "Book a 30-min intro with Jordan next week. Prefer mornings.")
+                            return
+                        }
+                        if CommandLine.arguments.contains("--routine-check") {
+                            room.routines = [
+                                Routine(
+                                    name: "Quick count", prompt: "/stats Pack the blue raincoat",
+                                    schedule: .weekdays, hour: 9, minute: 15, runLocally: true,
+                                    timeZoneID: "America/New_York")
+                            ]
+                            room.draft = Draft(text: "Keep this unsent")
+                            return
+                        }
                         room.posts = [
                             Post(role: .user, text: "What should I pack for the trail tomorrow?"),
                             Post(
@@ -64,6 +100,18 @@
             guard CommandLine.arguments.contains("--ui-test") else { return }
             if CommandLine.arguments.contains("--chat-preview") {
                 LaunchCenter.shared.request = Launch(room: app.state.primaryID, action: .open)
+            }
+            if CommandLine.arguments.contains("--test-phone-store") {
+                do { try await PhoneStoreChecks.exercise(app) } catch { app.error = error.localizedDescription }
+            }
+            if CommandLine.arguments.contains("--test-web-stores") {
+                do { try await WebsiteStoreChecks.seed(app) } catch { app.error = error.localizedDescription }
+            }
+            if CommandLine.arguments.contains("--test-web-result-forms") {
+                do {
+                    try await WebsiteStoreChecks.checkResults()
+                    app.error = "Search results verified"
+                } catch { app.error = error.localizedDescription }
             }
             if CommandLine.arguments.contains("--test-handoff"), let id = app.state.primaryID {
                 do {
@@ -136,6 +184,23 @@
         func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws
             -> String
         {
+            if generation.instructions.contains("numbered link"), model == nil,
+                let task = generation.messages.last?.text
+            {
+                if task.contains("pause here") {
+                    try await Task.sleep(for: .seconds(90))
+                }
+                if task.contains("follow the first link"), task.contains(#""site":"example.org""#),
+                    task.contains(#""option":"1""#)
+                {
+                    return "1"
+                }
+                return "0"
+            }
+            if generation.instructions.contains("Subject:") && CommandLine.arguments.contains("--mail-check") {
+                return
+                    "Subject: Updated pricing\n\nHi Paul,\n\nI’ve updated the pricing for Friday. Let me know if you’d like to review it together.\n\nThanks!"
+            }
             await update("Preparing")
             try await Task.sleep(
                 for: generation.messages.last?.text == "Hold" ? .seconds(180) : .milliseconds(250))

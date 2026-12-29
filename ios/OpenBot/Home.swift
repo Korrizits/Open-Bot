@@ -22,6 +22,7 @@ struct WorkspaceHome: View {
     @FocusState private var search: Bool
     @State private var problem: String?
     @State private var voice: VoiceRequest?
+    @State private var scheduled: RoutineRoute?
     @State private var launcher = LaunchCenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -67,6 +68,7 @@ struct WorkspaceHome: View {
         .sheet(item: $voice) { request in
             VoicePanel(request: request).interactiveDismissDisabled()
         }
+        .sheet(item: $scheduled) { RoutineSheet(route: $0) }
         .onChange(of: path.last?.id, initial: true) { _, id in app.focus(id) }
         .onChange(of: launcher.request, initial: true) { _, request in
             guard let request else { return }
@@ -224,8 +226,8 @@ struct WorkspaceHome: View {
                     problem = "Review the message in this draft before sending."
                 }
             case .routine(let id):
-                guard let item = room.routines.first(where: { $0.id == id }) else { return }
-                app.editDraft(room.id) { $0.text += ($0.text.isEmpty ? "" : "\n") + item.prompt }
+                guard let item = room.routines.first(where: { $0.id == id }), item.enabled else { return }
+                scheduled = RoutineRoute(id: item.id, room: room.id)
             case .dictate, .talk:
                 if voice != nil {
                     ActivityHub.shared.cancelCurrentVoice()
@@ -367,12 +369,14 @@ private struct SearchResults: View {
     let open: (UUID?, UUID?) -> Void
     @Environment(Workshop.self) private var app
     @State private var selected: Scope = .all
-    enum Scope: String, CaseIterable { case all, bots, groups, messages, files, routines }
+    @State private var libraryPage: Result?
+    enum Scope: String, CaseIterable { case all, bots, groups, messages, files, pages, routines }
     struct Result: Identifiable {
         let scope: Scope
         let room: Room
         let detail: String
         var message: UUID?
+        var page: BotPage?
         var id = UUID()
     }
 
@@ -387,6 +391,14 @@ private struct SearchResults: View {
                 for file in room.documents where file.name.localizedStandardContains(query) {
                     let message = room.posts.last(where: { $0.attachments.contains(file.id) })
                     results.append(Result(scope: .files, room: room, detail: file.name, message: message?.id))
+                }
+            }
+            if selected == .pages || selected == .all {
+                for page in room.savedPages
+                where page.current.title.localizedStandardContains(query)
+                    || page.current.text.localizedStandardContains(query)
+                {
+                    results.append(Result(scope: .pages, room: room, detail: page.current.title, page: page))
                 }
             }
             if selected == .routines || selected == .all {
@@ -412,6 +424,9 @@ private struct SearchResults: View {
         Picker("Search in", selection: $selected) {
             ForEach(Scope.allCases, id: \.self) { Text($0.rawValue.capitalized) }
         }
+        .sheet(item: $libraryPage) { result in
+            PageViewer(chat: result.room.id, route: PageRoute(page: result.page))
+        }
         if hits.isEmpty { ContentUnavailableView.search(text: query) }
         ForEach(Scope.allCases.dropFirst(), id: \.self) { scope in
             let rows = hits.filter { $0.scope == scope }
@@ -419,7 +434,7 @@ private struct SearchResults: View {
                 Section(scope.rawValue.capitalized) {
                     ForEach(rows) { item in
                         Button {
-                            open(item.room.id, item.message)
+                            if item.page != nil { libraryPage = item } else { open(item.room.id, item.message) }
                         } label: {
                             HStack {
                                 Portrait(room: item.room, size: 34)

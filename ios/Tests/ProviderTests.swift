@@ -23,10 +23,20 @@ func providerRequest(_ format: WireFormat) throws {
         name: "Example", format: format, base: "https://example.org/v1/" + format.suffix + "/",
         model: "my-test-model", hasKey: true)
     let request = try connection.request(key: "test-key", generation: requestText)
-    #expect(request.url?.absoluteString == "https://example.org/v1/" + format.suffix)
+    let suffix = format == .gemini ? "models/my-test-model:streamGenerateContent?alt=sse" : format.suffix
+    #expect(request.url?.absoluteString == "https://example.org/v1/" + suffix)
     #expect(request.httpMethod == "POST")
     let body = try #require(request.httpBody)
     let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+    if format == .gemini {
+        #expect(request.value(forHTTPHeaderField: "x-goog-api-key") == "test-key")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(json["model"] == nil && json["stream"] == nil)
+        let items = try #require(json["contents"] as? [[String: Any]])
+        #expect(items.compactMap { $0["role"] as? String } == ["user", "model", "user"])
+        #expect((items.last?["parts"] as? [[String: String]])?.first?["text"] == "What is 7 plus 4?")
+        return
+    }
     #expect(json["model"] as? String == connection.model)
     #expect(json["stream"] as? Bool == true)
     let messages = try #require((json["input"] ?? json["messages"]) as? [[String: String]])

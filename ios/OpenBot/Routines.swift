@@ -9,7 +9,7 @@ enum RoutineScheduler {
     }
 
     static func save(_ item: Routine, in room: UUID) async throws {
-        if !item.enabled {
+        if !item.enabled || item.isLocal {
             cancel(item)
             return
         }
@@ -41,6 +41,45 @@ enum RoutineScheduler {
             throw BotError("Couldn’t schedule this reminder. Check notification access and try again.")
         }
     }
+
+    @MainActor static func commit(
+        _ input: Routine, in id: UUID, app: Workshop, previous: Routine?, source: String? = nil
+    ) async throws {
+        guard let room = app.room(id), room.routines.first(where: { $0.id == input.id }) == previous else {
+            throw BotError("This routine changed. Reopen it and try again.")
+        }
+        var item = input
+        item.name = try item.name.checked("a name", limit: 80)
+        item.prompt = try item.prompt.checked("a prompt", limit: 6000)
+        guard item.validSchedule else { throw BotError("Choose a valid time and day.") }
+        if item.enabled { try item.validateLocal(in: room, workspace: app.state) }
+        item.activate(item.enabled)
+        do {
+            try await save(item, in: id)
+            try app.change { state in
+                guard let current = state.room(id),
+                    current.routines.first(where: { $0.id == item.id }) == previous
+                else {
+                    throw BotError("This routine changed. Reopen it and try again.")
+                }
+                if item.enabled { try item.validateLocal(in: current, workspace: state) }
+                state.edit(id) { chat in
+                    if let index = chat.routines.firstIndex(where: { $0.id == item.id }) {
+                        chat.routines[index] = item
+                    } else {
+                        chat.routines.append(item)
+                    }
+                    if let source, chat.draft == Draft(text: source) { chat.draft = Draft() }
+                }
+            }
+        } catch {
+            cancel(item)
+            if let current = app.room(id)?.routines.first(where: { $0.id == input.id }) {
+                try? await save(current, in: id)
+            }
+            throw error
+        }
+    }
 }
 
 struct Routines: View {
@@ -53,22 +92,22 @@ struct Routines: View {
         List {
             Section {
                 ForEach(app.room(id)?.routines ?? []) { item in
-                    Button {
-                        editing = item
+                    NavigationLink {
+                        RoutineDetail(route: RoutineRoute(id: item.id, room: id))
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: item.enabled ? "bell" : "bell.slash")
-                                .foregroundStyle(.secondary)
+                            Image(
+                                systemName: item.enabled ? (item.isLocal ? "iphone" : "bell") : "pause.circle"
+                            )
+                            .foregroundStyle(.secondary)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.name).font(.headline)
                                 Text(summary(item)).font(.subheadline).foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("routine.item")
                     .swipeActions {
                         Button("Delete", role: .destructive) {
                             do {
@@ -83,11 +122,11 @@ struct Routines: View {
                 Button {
                     editing = Routine(name: "", prompt: "")
                 } label: {
-                    Label("New routine", systemImage: "plus")
-                }
+                    Label("Add routine", systemImage: "plus")
+                }.accessibilityIdentifier("routine.add")
             } footer: {
                 Text(
-                    "Your iPhone can remind you when a prompt is ready. Tap the reminder to review and send it. Nothing runs on a background server."
+                    "Choose a reminder or let a local model run the prompt while Open Bot is open. Swipe a routine to delete it."
                 )
             }
         }
@@ -97,13 +136,7 @@ struct Routines: View {
     }
 
     private func summary(_ item: Routine) -> String {
-        let time =
-            Calendar.current.date(bySettingHour: item.hour, minute: item.minute, second: 0, of: .now) ?? Date()
-        let schedule =
-            item.schedule == .weekly
-            ? Calendar.current.weekdaySymbols[item.weekday - 1] : item.schedule.rawValue.capitalized
-        return schedule + " · " + time.formatted(date: .omitted, time: .shortened)
-            + (item.enabled ? "" : " · Off")
+        item.summary + (item.enabled ? "" : " · Paused")
     }
 }
 
@@ -115,6 +148,8 @@ struct RoutineEditor: View {
     @Environment(Workshop.self) private var app
     @State private var saving = false
     @State private var problem: String?
+    @State private var zonePicker = false
+    @State private var previous: Routine?
 
     private var time: Binding<Date> {
         Binding {
@@ -130,12 +165,28 @@ struct RoutineEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Routine name", text: $routine.name)
+                    TextField("Routine name", text: $routine.name).accessibilityIdentifier("routine.name")
                     TextField("What should this bot do?", text: $routine.prompt, axis: .vertical).lineLimit(
-                        3...10)
+                        3...10
+                    ).accessibilityIdentifier("routine.prompt")
                 }
                 Section {
-                    Toggle("Remind me", isOn: $routine.enabled)
+                    Toggle("Active", isOn: $routine.enabled).accessibilityIdentifier("routine.active")
+                    Picker(
+                        "When due",
+                        selection: Binding(get: { routine.isLocal }, set: { routine.runLocally = $0 })
+                    ) {
+                        Text("Remind me").tag(false)
+                        Text("Run on iPhone").tag(true)
+                    }.accessibilityIdentifier("routine.delivery")
+                } footer: {
+                    Text(
+                        routine.isLocal
+                            ? "Open Bot runs this prompt with an on-device model while the app is open. If you miss several runs, only the latest runs when you return. Other bots, websites and iPhone apps stay out of scheduled runs."
+                            : "Tap the notification to open this routine. Your draft stays in chat until you send it."
+                    )
+                }
+                Section {
                     Picker("Repeat", selection: $routine.schedule) {
                         ForEach(Routine.RepeatRule.allCases, id: \.self) { Text($0.rawValue.capitalized) }
                     }
@@ -147,6 +198,15 @@ struct RoutineEditor: View {
                         }
                     }
                     DatePicker("Time", selection: time, displayedComponents: .hourAndMinute)
+                    Button {
+                        zonePicker = true
+                    } label: {
+                        LabeledContent("Time zone", value: routine.zoneLabel)
+                    }
+                    if let date = routine.next(after: Date()) {
+                        LabeledContent(
+                            "Next on this phone", value: date.formatted(date: .abbreviated, time: .shortened))
+                    }
                 }
                 Button("Add prompt to chat") {
                     app.editDraft(room) { $0.text += ($0.text.isEmpty ? "" : "\n") + routine.prompt }
@@ -166,6 +226,8 @@ struct RoutineEditor: View {
                 }
             }
             .interactiveDismissDisabled(saving)
+            .onAppear { previous = app.room(room)?.routines.first { $0.id == routine.id } }
+            .sheet(isPresented: $zonePicker) { RoutineZone(selection: $routine.timeZoneID) }
             .problem($problem)
         }
     }
@@ -173,26 +235,10 @@ struct RoutineEditor: View {
     private func save() async {
         saving = true
         defer { saving = false }
-        let previous = app.room(room)?.routines.first { $0.id == routine.id }
         do {
-            routine.name = try routine.name.checked("a name", limit: 80)
-            routine.prompt = try routine.prompt.checked("a prompt", limit: 6000)
-            try await RoutineScheduler.save(routine, in: room)
-            guard app.room(room) != nil else {
-                RoutineScheduler.cancel(routine)
-                throw BotError("This conversation is gone.")
-            }
-            try app.change { state in
-                state.edit(room) {
-                    $0.routines.removeAll { $0.id == routine.id }
-                    $0.routines.append(routine)
-                    if $0.draft.text == source { $0.draft.text = "" }
-                }
-            }
+            try await RoutineScheduler.commit(routine, in: room, app: app, previous: previous, source: source)
             dismiss()
         } catch {
-            RoutineScheduler.cancel(routine)
-            if let previous, app.room(room) != nil { try? await RoutineScheduler.save(previous, in: room) }
             problem = error.localizedDescription
         }
     }
