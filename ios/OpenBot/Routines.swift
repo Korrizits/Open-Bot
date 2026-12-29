@@ -107,9 +107,10 @@ struct Routines: View {
     }
 }
 
-private struct RoutineEditor: View {
+struct RoutineEditor: View {
     let room: UUID
     @State var routine: Routine
+    var source: String? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(Workshop.self) private var app
     @State private var saving = false
@@ -185,6 +186,7 @@ private struct RoutineEditor: View {
                 state.edit(room) {
                     $0.routines.removeAll { $0.id == routine.id }
                     $0.routines.append(routine)
+                    if $0.draft.text == source { $0.draft.text = "" }
                 }
             }
             dismiss()

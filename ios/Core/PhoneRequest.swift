@@ -1,0 +1,99 @@
+import Foundation
+
+// Recognize only direct, complete requests entered by the owner. A suggested
+// action opens a review step. It never grants a permission or performs a write.
+enum PhoneRequest: Equatable {
+    case today
+    case reminders
+    case contact
+    case event
+    case mail
+    case remind(String)
+    case routine(Routine)
+
+    static func suggest(_ room: Room) -> Self? {
+        let draft = room.draft
+        let value = draft.text.trimmed
+        guard draft.quote == nil, draft.attachments.isEmpty, value.count <= 2_000,
+            !value.contains(where: \.isNewline)
+        else { return nil }
+        if let item = Routine.parse(value) { return .routine(item) }
+        guard !room.isGroup else { return nil }
+        let phrase = value.key.trimmingCharacters(in: CharacterSet(charactersIn: "?.!"))
+        let normalized = phrase.replacingOccurrences(of: "’", with: "'")
+        switch normalized {
+        case "show my calendar", "show my calendar today", "what's on my calendar today",
+            "what is on my calendar today", "/today":
+            return .today
+        case "show my reminders", "show open reminders", "list my reminders", "/reminders":
+            return .reminders
+        case "find a contact", "choose a contact", "/contact": return .contact
+        case "new event", "create a calendar event", "/event": return .event
+        case "draft an email", "/mail": return .mail
+        default:
+            for prefix in ["remind me to ", "add a reminder to ", "/remind "] {
+                if value.lowercased().hasPrefix(prefix) {
+                    let title = String(value.dropFirst(prefix.count)).trimmed
+                    if !title.isEmpty { return .remind(title) }
+                }
+            }
+            return nil
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .today: "Review today’s calendar"
+        case .reminders: "Review open reminders"
+        case .contact: "Choose a contact"
+        case .event: "Review a calendar event"
+        case .mail: "Open a Mail draft"
+        case .remind: "Review a reminder"
+        case .routine: "Set up a routine"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .today, .reminders, .contact:
+            "Choose the information to add to your draft on this iPhone. You can review it before sending anything."
+        case .event, .mail, .remind:
+            "No changes are made until you confirm them on this iPhone."
+        case .routine:
+            "Open Bot can save a reusable prompt and remind you locally. Review and send it when you’re ready."
+        }
+    }
+}
+
+extension Routine {
+    static func parse(_ value: String) -> Routine? {
+        let dayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        let weekdays = dayNames.joined(separator: "|")
+        let regex =
+            #"^(?:every\s+(day|weekday|weekdays|"# + weekdays
+            + #")|(daily|weekdays))\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*[,.:]\s*|\s+)(.+)$"#
+        guard let pattern = try? NSRegularExpression(pattern: regex, options: .caseInsensitive),
+            let match = pattern.firstMatch(in: value, range: NSRange(value.startIndex..., in: value))
+        else { return nil }
+        func part(_ number: Int) -> String {
+            guard let range = Range(match.range(at: number), in: value) else { return "" }
+            return String(value[range])
+        }
+        guard var hour = Int(part(3)), (0...23).contains(hour) else { return nil }
+        let minute = Int(part(4)) ?? 0
+        guard minute < 60 else { return nil }
+        let meridiem = part(5).lowercased()
+        if !meridiem.isEmpty {
+            guard (1...12).contains(hour) else { return nil }
+            hour = hour % 12 + (meridiem == "pm" ? 12 : 0)
+        }
+        let day = (part(1) + part(2)).lowercased()
+        let weekday = dayNames.firstIndex(of: day)
+        let rule: RepeatRule = weekday != nil ? .weekly : (day.hasPrefix("weekday") ? .weekdays : .daily)
+        let prompt = part(6).trimmed
+        guard !prompt.isEmpty else { return nil }
+        return Routine(
+            name: String(prompt.prefix(58)), prompt: prompt, schedule: rule, weekday: (weekday ?? 1) + 1,
+            hour: hour, minute: minute, enabled: false)
+    }
+}

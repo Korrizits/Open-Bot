@@ -8,6 +8,7 @@ import SwiftUI
 // No model output is parsed as a command. Read results enter an editable draft.
 struct PhoneTools: View {
     let room: UUID
+    var requested: PhoneRequest?
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var store = EKEventStore()
@@ -74,10 +75,26 @@ struct PhoneTools: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", role: .cancel) { dismiss() } }
             }
+            .task {
+                switch requested {
+                case .event: event = true
+                case .today: await calendar()
+                case .reminders: await reminders()
+                case .contact: contact = true
+                case .remind(let text): title = text
+                case .mail:
+                    if MFMailComposeViewController.canSendMail() {
+                        mail = true
+                    } else {
+                        problem = "Configure Mail on this iPhone first."
+                    }
+                case .routine, nil: break
+                }
+            }
             .sheet(isPresented: $event) { EventEditor(store: store) }
             .sheet(isPresented: $mail) {
                 let chat = app.room(room)
-                let text = chat?.draft.text.trimmed ?? ""
+                let text = requested == .mail ? "" : (chat?.draft.text.trimmed ?? "")
                 MailEditor(bodyText: text.isEmpty ? (chat?.posts.last?.text ?? "") : text)
             }
             .sheet(isPresented: $contact) {
@@ -164,6 +181,11 @@ struct PhoneTools: View {
             reminder.addAlarm(EKAlarm(absoluteDate: due))
             try store.save(reminder, commit: true)
             title = ""
+            if case .remind = requested, let current = app.room(room),
+                PhoneRequest.suggest(current) == requested
+            {
+                app.editDraft(room) { $0.text = "" }
+            }
             problem = "Added to Reminders."
         } catch { problem = error.localizedDescription }
     }

@@ -10,6 +10,9 @@ struct ChatScreen: View {
     @State private var showModels = false
     @State private var showFiles = false
     @State private var showTools = false
+    @State private var suggestion: PhoneRequest?
+    @State private var phoneAction: PhoneRequest?
+    @State private var routineDraft: Routine?
     @State private var showRoutines = false
     @State private var reviewing: Turn?
     @State private var preview: Document?
@@ -35,7 +38,29 @@ struct ChatScreen: View {
                 .sheet(isPresented: $showModels) { closable { ModelList() } }
                 .sheet(isPresented: $showFiles) { closable { FileList(id: id) } }
                 .sheet(isPresented: $showRoutines) { closable { Routines(id: id) } }
-                .sheet(isPresented: $showTools) { PhoneTools(room: id) }
+                .sheet(isPresented: $showTools, onDismiss: { phoneAction = nil }) {
+                    PhoneTools(room: id, requested: phoneAction)
+                }
+                .sheet(item: $routineDraft) { item in
+                    RoutineEditor(room: id, routine: item, source: room.draft.text)
+                }
+                .confirmationDialog(
+                    "Use this iPhone?", isPresented: .hasValue($suggestion),
+                    titleVisibility: .visible, presenting: suggestion
+                ) { request in
+                    Button(request.title) {
+                        if case .routine(let item) = request {
+                            routineDraft = item
+                        } else {
+                            phoneAction = request
+                            showTools = true
+                        }
+                    }
+                    Button("Ask the model") { submitMessage() }
+                    Button("Cancel", role: .cancel) {}
+                } message: { request in
+                    Text(request.explanation)
+                }
                 .sheet(item: $preview) { FilePreview(room: id, file: $0) }
                 .fileImporter(
                     isPresented: $importFile, allowedContentTypes: LocalFile.types,
@@ -255,7 +280,11 @@ struct ChatScreen: View {
                     }
                 }
                 .padding(.trailing, 4)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .background {
+                    Color.clear
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .allowsHitTesting(false)
+                }
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 7)
@@ -263,12 +292,12 @@ struct ChatScreen: View {
 
     private func roundButton(_ symbol: String, title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Circle().fill(Color.primary).frame(width: 35, height: 35)
+            Circle().fill(Color(uiColor: .label)).frame(width: 35, height: 35)
                 .overlay {
                     Image(systemName: symbol).font(.body.weight(.bold)).foregroundStyle(
                         Color(uiColor: .systemBackground))
                 }
-                .frame(width: 40, height: 44).contentShape(Rectangle())
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(title)
     }
@@ -402,6 +431,15 @@ struct ChatScreen: View {
     }
 
     private func submit() {
+        if let room = app.room(id), let request = PhoneRequest.suggest(room) {
+            keyboard = false
+            suggestion = request
+        } else {
+            submitMessage()
+        }
+    }
+
+    private func submitMessage() {
         do {
             let turn = try app.prepare(id)
             if !turn.remote.isEmpty { reviewing = turn } else { accept(turn, approved: false) }
