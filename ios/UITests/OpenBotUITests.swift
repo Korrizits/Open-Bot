@@ -89,6 +89,19 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(send.waitForNonExistence(timeout: 10), "Sending must clear the draft")
     }
 
+    @MainActor func testPhotoReviewSupportsTextOnlyAndExplicitImageWithoutNetwork() {
+        for photos in [false, true] {
+            let app = launch(["--chat-preview", "--photo-review"])
+            let choice = app.buttons[photos ? "Send with 1 photo" : "Send text only"]
+            open(app.buttons["chat.send"], expecting: choice)
+            waitFor(app.buttons[photos ? "Send text only" : "Send with 1 photo"])
+            if photos { capture("Review one photo") }
+            choice.press(forDuration: 0.18)
+            message(photos ? "One resized photo." : "Recognized text only.", in: app)
+            XCTAssertFalse(app.staticTexts[photos ? "Recognized text only." : "One resized photo."].exists)
+        }
+    }
+
     @MainActor func testVoiceChatStaysUnderTheHeaderWhileExpandedAndMinimized() {
         let app = launch(["--chat-preview"])
         waitFor(app.staticTexts["Keep the list handy, please."])

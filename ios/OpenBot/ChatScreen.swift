@@ -126,7 +126,20 @@ struct ChatScreen: View {
                     "Send to another model?", isPresented: .hasValue($reviewing),
                     titleVisibility: .visible, presenting: reviewing
                 ) { turn in
-                    Button(turn.team == nil ? "Send once" : "Send this task") { accept(turn, approved: true) }
+                    if turn.canIncludePhotos {
+                        Button("Send text only") { accept(turn, approved: true) }
+                            .accessibilityIdentifier("chat.sendText")
+                        Button(
+                            turn.photos.count == 1
+                                ? "Send with 1 photo" : "Send with \(turn.photos.count) photos"
+                        ) {
+                            accept(turn, approved: true, includingPhotos: true)
+                        }.accessibilityIdentifier("chat.sendPhotos")
+                    } else {
+                        Button(turn.team == nil ? "Send once" : "Send this task") {
+                            accept(turn, approved: true)
+                        }
+                    }
                     Button("Keep editing", role: .cancel) {}
                 } message: { turn in
                     let names = turn.remote.map { "\($0.name) · \($0.base)" }.joined(separator: "\n")
@@ -136,6 +149,9 @@ struct ChatScreen: View {
                         : "\n\nThis task may also share bot names, roles, questions and answers with these connections. Bots can make up to \(BotTeam.limit) exchanges without asking again. Each reply may count toward usage."
                     Text(
                         names
+                            + (turn.canIncludePhotos
+                                ? "\n\nText includes recognized words and labels. Choose photos to include resized copies for this message only. The model must support images."
+                                : "")
                             + (turn.draft.phoneData == nil
                                 ? "" : "\n\nYour selected iPhone details will be included.")
                             + "\n\nThese connections may receive the message, recent conversation, instructions, relevant memories, file excerpts and attached web sources. A proxy may forward them. Providers may charge for use."
@@ -651,9 +667,9 @@ struct ChatScreen: View {
         return true
     }
 
-    private func accept(_ turn: Turn, approved: Bool) {
+    private func accept(_ turn: Turn, approved: Bool, includingPhotos: Bool = false) {
         do {
-            try app.send(turn, approved: approved)
+            try app.send(turn, approved: approved, includingPhotos: includingPhotos)
             if turn.team != nil { keyboard = false }
             ActivityHub.shared.followReply(app, room: id)
         } catch { problem = error.localizedDescription }

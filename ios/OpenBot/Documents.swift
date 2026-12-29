@@ -94,8 +94,8 @@ struct LocalFile: Sendable {
         textRequest.automaticallyDetectsLanguage = true
         let classify = VNClassifyImageRequest()
         try Task.checkCancellation()
-        // Only recognized text and labels enter the prompt. Original pixels,
-        // metadata and the local file URL stay out of every model request.
+        // Recognition stays local. A connected model can receive a smaller
+        // JPEG only when the user separately chooses it for one message.
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         try? handler.perform([textRequest, classify])
         var text = (textRequest.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(
@@ -205,7 +205,9 @@ struct FilePreview: View {
                     Text("Included in the prompt")
                 } footer: {
                     Text(
-                        "Only this excerpt of up to 4,000 characters is shared with the model. Image labels and recognized text may be inaccurate."
+                        file.kind == .image
+                            ? "Recognition runs on this iPhone and may be inaccurate. Connected models receive text unless you choose to include a resized photo when sending."
+                            : "Only this excerpt of up to 4,000 characters is shared with the model."
                     )
                 }
             }

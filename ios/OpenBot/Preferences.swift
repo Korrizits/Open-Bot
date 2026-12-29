@@ -121,7 +121,7 @@ struct Preferences: View {
                         "Messages, files, memories and settings live in the app’s protected storage. Model keys stay in this iPhone’s Keychain. Open Bot has no sign-in or sync service."
                     )
                     Text(
-                        "Optional providers receive chat context and file excerpts only when you confirm a send. A proxy can forward this data. Selecting a remote model never enables it for other bots."
+                        "Confirm the destination before sending chat context and excerpts. You can also include resized photos for one message. A proxy can forward this data."
                     )
                 }
                 .font(.subheadline)
