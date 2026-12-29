@@ -72,9 +72,12 @@ private func api(_ fixture: HubFixture) -> HubSignIn {
 }
 
 @Test func hubDeviceSignInRefusesDangerousVerificationURLsAndInvalidCodes() async throws {
+    var untrusted = try #require(URLComponents(string: "https://huggingface.co/login"))
+    untrusted.user = "example"
+    untrusted.password = "sample"
     for address in [
         "https://huggingface.co.example.org", "http://huggingface.co/activate",
-        "https://user:pass@huggingface.co/login", "https://huggingface.co/activate?redirect=bad",
+        try #require(untrusted.string), "https://huggingface.co/activate?redirect=bad",
         "https://huggingface.co:444/login", "https://huggingface.co/activate#foreign",
     ] {
         let server = try HubFixture([authorizationResponse(["verification_uri": address])])

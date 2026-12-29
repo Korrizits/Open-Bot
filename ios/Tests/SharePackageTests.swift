@@ -26,8 +26,11 @@ private func makeInbox() -> ShareInbox {
     share.bytes = Data([0xff])
     #expect(throws: ShareFailure.self) { try share.encoded() }
     share.kind = .link
+    var untrusted = try #require(URLComponents(string: "https://example.org"))
+    untrusted.user = "example"
+    untrusted.password = "sample"
     for raw in [
-        "file:///etc", "javascript:alert(1)", "https://user:pass@example.org", "https://127.0.0.1",
+        "file:///etc", "javascript:alert(1)", try #require(untrusted.string), "https://127.0.0.1",
         "https://intranet.local", "data:text/plain,hi", "https://example.org:8443", "https://example.org\nx",
     ] {
         share.bytes = Data(raw.utf8)
