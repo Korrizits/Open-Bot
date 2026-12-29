@@ -29,10 +29,14 @@ final class OpenBotUITests: XCTestCase {
     // source control is still active and the destination is still absent.
     @MainActor private func open(_ control: XCUIElement, expecting destination: XCUIElement) {
         waitFor(control)
-        control.tap()
-        if destination.waitForExistence(timeout: 7) { return }
-        if control.exists && control.isHittable && control.isEnabled && !destination.exists {
-            control.press(forDuration: 0.17)
+        for attempt in 0..<3 {
+            guard control.exists && control.isEnabled && (attempt == 0 || !destination.exists) else { break }
+            if attempt == 0 {
+                control.press(forDuration: 0.14)
+            } else if control.isHittable {
+                control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.19)
+            } else { break }
+            if destination.waitForExistence(timeout: 7) { return }
         }
         waitFor(destination)
     }
@@ -179,7 +183,8 @@ final class OpenBotUITests: XCTestCase {
         type("Set a timer for 90 seconds", into: prompt, in: app)
         open(app.buttons["chat.send"], expecting: app.buttons["Review timer"])
         open(app.buttons["Review timer"], expecting: app.buttons["clock.review"])
-        open(app.buttons["clock.review"], expecting: app.buttons["Start a timer for 1:30"])
+        open(app.buttons["clock.review"], expecting: app.buttons["clock.start"].firstMatch)
+        XCTAssertEqual(app.buttons["clock.start"].firstMatch.label, "Start a timer for 1:30")
         capture("Confirm timer")
         open(app.buttons["Cancel"], expecting: app.buttons["clock.review"])
         XCTAssertFalse(element("clock.saved", in: app).exists)
@@ -198,8 +203,10 @@ final class OpenBotUITests: XCTestCase {
             type("/timer 45m", into: prompt, in: app)
             open(app.buttons["chat.send"], expecting: app.buttons["Review timer"])
             open(app.buttons["Review timer"], expecting: app.buttons["clock.review"])
-            open(app.buttons["clock.review"], expecting: app.buttons["Start a timer for 45:00"])
-            app.buttons["Start a timer for 45:00"].tap()
+            let start = app.buttons["clock.start"].firstMatch
+            open(app.buttons["clock.review"], expecting: start)
+            XCTAssertEqual(start.label, "Start a timer for 45:00")
+            start.press(forDuration: 0.18)
             let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             let promptAlert = system.alerts.firstMatch
             if promptAlert.waitForExistence(timeout: 6) {

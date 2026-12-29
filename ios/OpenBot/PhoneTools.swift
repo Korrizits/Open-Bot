@@ -4,6 +4,12 @@ import EventKitUI
 import MessageUI
 import SwiftUI
 
+private struct ClockEntry: Identifiable {
+    let id = UUID()
+    let request: ClockRequest
+    let original: Draft?
+}
+
 // Only explicit menu choices can open a system sheet or request access.
 // No model output is parsed as a command. Read results enter an editable draft.
 struct PhoneTools: View {
@@ -17,9 +23,8 @@ struct PhoneTools: View {
     @State private var event = false
     @State private var contact = false
     @State private var mail = false
-    @State private var showClock = false
+    @State private var clockEntry: ClockEntry?
     @State private var showLocation = false
-    @State private var clockRequest = ClockRequest.defaultTimer
     @State private var title = ""
     @State private var due = Date().addingTimeInterval(3600)
     @State private var confirm = false
@@ -55,8 +60,7 @@ struct PhoneTools: View {
                 }
                 Section {
                     Button {
-                        clockRequest = .defaultTimer
-                        showClock = true
+                        clockEntry = ClockEntry(request: .defaultTimer, original: nil)
                     } label: {
                         Label("Timers & alarms", systemImage: "timer")
                     }
@@ -90,8 +94,7 @@ struct PhoneTools: View {
             .task {
                 switch requested {
                 case .clock(let request):
-                    clockRequest = request
-                    showClock = true
+                    clockEntry = ClockEntry(request: request, original: originalClockDraft)
                 case .location: showLocation = true
                 case .event: event = true
                 case .today: await calendar()
@@ -107,8 +110,8 @@ struct PhoneTools: View {
                 case .routine, nil: break
                 }
             }
-            .sheet(isPresented: $showClock) {
-                ClockEditor(chat: room, initial: clockRequest, original: originalClockDraft)
+            .sheet(item: $clockEntry) { entry in
+                ClockEditor(chat: room, initial: entry.request, original: entry.original)
             }
             .sheet(isPresented: $showLocation) {
                 LocationEditor { value in
