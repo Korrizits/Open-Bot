@@ -134,6 +134,7 @@ struct Room: Identifiable, Codable, Equatable {
     var draft = Draft()
     var posts: [Post] = []
     var documents: [Document] = []
+    var pages: [BotPage]?
     var pinned = false
     var hidden = false
     var unread = false
