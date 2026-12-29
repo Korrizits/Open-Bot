@@ -274,6 +274,11 @@ struct Profile: View {
                 Text((profile.localModel ?? .automatic).detail)
             }
         }
+        .onChange(of: app.state.importedModels) { _, available in
+            if case .local(.imported(let file)) = profile.selection, !available.contains(file) {
+                profile.selection = .local(.qwen)
+            }
+        }
         .onChange(of: app.state.models.map(\.id)) { _, ids in
             if let id = profile.modelID, !ids.contains(id) { profile.modelID = nil }
         }

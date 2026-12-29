@@ -95,6 +95,22 @@ struct ModelList: View {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 }
                 OfflineModelRow()
+                NavigationLink {
+                    ModelFiles()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "folder").font(.title2).frame(width: 34)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Local model files").font(.headline)
+                            Text(
+                                app.state.importedModels.isEmpty
+                                    ? "Import from Files • GGUF"
+                                    : "\(app.state.importedModels.count) on this iPhone"
+                            )
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }.accessibilityIdentifier("models.files")
             } header: {
                 Text("On this iPhone")
             } footer: {

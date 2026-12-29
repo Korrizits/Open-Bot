@@ -125,6 +125,7 @@ private struct AppScene: View {
             #else
                 let app = try Workshop()
             #endif
+            app.modelFiles.recover(keeping: app.state.importedModels)
             LaunchCenter.shared.app = app
             workshop = app
             issue = nil
