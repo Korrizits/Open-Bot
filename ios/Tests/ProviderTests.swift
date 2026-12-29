@@ -49,7 +49,7 @@ func providerRequest(_ format: WireFormat) throws {
 
 @Test(arguments: [
     "http://example.org/v1", "file:///x", "https://example.org/a?key=secret",
-    "https://u:s@example.org", "https://example.org/#x", "https://example.org:0",
+    "https://example.org/#x", "https://example.org:0",
     "https://example.org:65536", "https://example.org/../dest", "https://example.org/%2E%2E/dest",
     "https://example.org/x\nUser-Agent:", "https://example.org\\@host.net", "https:///",
 ])
@@ -132,4 +132,13 @@ func liveAppleIntelligence() async throws {
         instructions: "Answer in digits only.", messages: [.init(role: .user, text: "What is 7 plus 4?")])
     let result = try await ModelDriver().complete(prompt, with: nil) { _ in }
     #expect(result.contains("11"))
+}
+
+@Test func rejectsEmbeddedCredentials() throws {
+    var parts = try #require(URLComponents(string: "https://example.org"))
+    parts.user = "sample-user"
+    parts.password = "placeholder"
+    let address = try #require(parts.string)
+    let model = Connection(name: "test", format: .chat, base: address, model: "demo")
+    #expect(throws: BotError.self) { try model.checked() }
 }

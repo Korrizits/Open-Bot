@@ -10,4 +10,3 @@ xcuserdata/
 *.p12
 *.entitlements.local
 *.xcconfig.local
-!OpenBot/Assets.xcassets/AppIcon.appiconset/OpenBot.png
