@@ -11,6 +11,8 @@ struct ThreadView: View {
     @State private var selection: Post?
     @State private var player = SpeechPlayer()
     @State private var link: URL?
+    @State private var export: ReplyContents?
+    @State private var problem: String?
     @Environment(Workshop.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.openURL) private var openURL
@@ -67,12 +69,18 @@ struct ThreadView: View {
         .sheet(item: $selection) { message in
             TextSelectionSheet(value: message.text, insert: insert)
         }
+        .fileExporter(
+            isPresented: .hasValue($export),
+            document: export.map(ReplyTextFile.init),
+            contentType: .plainText, defaultFilename: export?.title ?? "Message"
+        ) { result in
+            if case .failure = result { problem = "Couldn’t save the text. Choose another location." }
+        }
+        .problem($problem)
         .environment(
             \.openURL,
             OpenURLAction { url in
-                guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else {
-                    return .discarded
-                }
+                guard SiteReference(url) != nil else { return .discarded }
                 link = url
                 return .handled
             }
@@ -129,6 +137,9 @@ struct ThreadView: View {
                 }
                 if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing)
+                }
+                if !outgoing, post.status == .done, !post.text.isEmpty {
+                    ReplyCards(post: post, preview: { link = $0 }, save: { export = $0 })
                 }
                 if post.status == .interrupted && post.text != "Stopped" {
                     Text("Stopped").font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
@@ -207,6 +218,11 @@ struct ThreadView: View {
                 Label("Copy", systemImage: "doc.on.doc")
             }
             ShareLink(item: post.text) { Label("Share", systemImage: "square.and.arrow.up") }
+            Button {
+                export = ReplyContents(post)
+            } label: {
+                Label("Save as Text", systemImage: "square.and.arrow.down")
+            }
             Button {
                 player.speak(post)
             } label: {
