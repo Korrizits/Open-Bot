@@ -10,6 +10,7 @@ enum PhoneRequest: Equatable {
     case contact
     case event
     case newEvent(String)
+    case times(MeetingRequest)
     case agenda(PhoneAgenda)
     case lookup(String)
     case mail
@@ -27,6 +28,7 @@ enum PhoneRequest: Equatable {
         if let item = Routine.parse(value) { return .routine(item) }
         guard !room.isGroup else { return nil }
         if let clock = ClockRequest.parse(value) { return .clock(clock) }
+        if let meeting = MeetingRequest.parse(value) { return .times(meeting) }
         let phrase = value.key.trimmingCharacters(in: CharacterSet(charactersIn: "?.!"))
         let normalized = phrase.replacingOccurrences(of: "’", with: "'")
         switch normalized {
@@ -81,6 +83,7 @@ enum PhoneRequest: Equatable {
         case .contact: "Choose a contact"
         case .lookup: "Search Contacts"
         case .event, .newEvent: "Review a calendar event"
+        case .times: "Find openings"
         case .agenda(let request): "Open \(request.source.rawValue)"
         case .mail: "Open a Mail draft"
         case .textMessage: "Draft in Messages"
@@ -93,6 +96,8 @@ enum PhoneRequest: Equatable {
         switch self {
         case .agenda(let request):
             request.instruction + " No changes are made until you confirm them on this iPhone."
+        case .times(let request):
+            "Check your calendar on this iPhone for \(request.length)-minute openings. Only your availability is checked. You can choose a time and add guests in Calendar."
         case .today, .reminders, .contact, .lookup, .location:
             "Choose the information to add to your draft on this iPhone. You can review it before sending anything."
         case .event, .newEvent, .mail, .textMessage, .remind, .clock:

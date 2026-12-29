@@ -3,7 +3,7 @@ import Foundation
 // Parse just the owner's calendar and reminder requests. These types contain
 // no EventKit objects, system identifiers or authorization state. The date
 // range is computed when the user opens the sheet, in the phone's calendar.
-enum AgendaRange: String, CaseIterable, Equatable, Sendable {
+enum AgendaRange: String, CaseIterable, Equatable, Codable, Sendable {
     case day = "Day"
     case tomorrow = "Tomorrow"
     case week = "Week"

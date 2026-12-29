@@ -121,6 +121,7 @@ struct Post: Identifiable, Codable, Equatable {
     var phoneData: String?
     var answersPhoneData: Bool?
     var routine: RoutineReceipt?
+    var meeting: MeetingOptions?
 
     var partOfHistory: Bool {
         delegation == nil && !privateCommand && role != .local && status == .done
