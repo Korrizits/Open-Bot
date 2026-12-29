@@ -39,10 +39,10 @@ struct ChatScreen: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { header(room) }
                 .sheet(isPresented: $showProfile) { Profile(room, navigate: { navigate($0, nil) }) }
-                .sheet(isPresented: $showModels) { closable { ModelList() } }
-                .sheet(isPresented: $showLibrary) { closable { BotLibrary(id: id) } }
-                .sheet(isPresented: $showFiles) { closable { FileList(id: id) } }
-                .sheet(isPresented: $showRoutines) { closable { Routines(id: id) } }
+                .sheet(isPresented: $showModels) { closable($showModels) { ModelList() } }
+                .sheet(isPresented: $showLibrary) { closable($showLibrary) { BotLibrary(id: id) } }
+                .sheet(isPresented: $showFiles) { closable($showFiles) { FileList(id: id) } }
+                .sheet(isPresented: $showRoutines) { closable($showRoutines) { Routines(id: id) } }
                 .sheet(isPresented: $showTools, onDismiss: { phoneAction = nil }) {
                     PhoneTools(room: id, requested: phoneAction)
                 }
@@ -121,15 +121,13 @@ struct ChatScreen: View {
         }
     }
 
-    private func closable<Content: View>(@ViewBuilder _ view: () -> Content) -> some View {
+    private func closable<Content: View>(_ presented: Binding<Bool>, @ViewBuilder _ view: () -> Content)
+        -> some View
+    {
         NavigationStack {
             view().toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        showModels = false
-                        showFiles = false
-                        showRoutines = false
-                    }
+                    Button("Done") { presented.wrappedValue = false }
                 }
             }
         }

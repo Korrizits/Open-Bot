@@ -115,7 +115,8 @@ struct WebResearchView: View {
             }
             .onDisappear { navigator.cancel(browser) }
             .sheet(isPresented: $showWebsites) {
-                WebsiteData(store: WKWebsiteDataStore(forIdentifier: roomID)) { website in
+                WebsiteData(presented: $showWebsites, store: WKWebsiteDataStore(forIdentifier: roomID)) {
+                    website in
                     await clearData(website)
                 }
             }

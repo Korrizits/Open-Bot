@@ -35,9 +35,9 @@ import WebKit
 }
 
 struct WebsiteData: View {
+    @Binding var presented: Bool
     let store: WKWebsiteDataStore
     let clear: @MainActor (StoredWebsite) async -> Void
-    @Environment(\.dismiss) private var dismiss
     @State private var records: [StoredWebsite]?
     @State private var selection: StoredWebsite?
     @State private var busy = false
@@ -85,7 +85,7 @@ struct WebsiteData: View {
             .disabled(busy).interactiveDismissDisabled(busy)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.disabled(busy).accessibilityIdentifier("web.data.done")
+                    Button("Done") { presented = false }.disabled(busy).accessibilityIdentifier("web.data.done")
                 }
             }
             .task { records = await StoredWebsite.list(in: store) }

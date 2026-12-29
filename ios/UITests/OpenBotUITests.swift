@@ -24,6 +24,17 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(view.waitForExistence(timeout: 30), "Missing \(view)")
     }
 
+    // SwiftUI can expose elements from the underlying navigation stack
+    // even while a modal sheet covers them. Check both sides of dismissal.
+    @MainActor private func dismissSheet(_ done: XCUIElement, returningTo destination: XCUIElement) {
+        waitFor(done)
+        XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 20))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 30), "The sheet is still presented.")
+        waitFor(destination)
+        XCTAssertTrue(destination.wait(for: \.isHittable, toEqual: true, timeout: 20))
+    }
+
     // A simulator under memory pressure can lose a touch while the keyboard
     // or a system animation is settling. Retry navigation only while the
     // source control is still active and the destination is still absent.
@@ -388,8 +399,7 @@ final class OpenBotUITests: XCTestCase {
         app.buttons["Remove website data"].tap()
         XCTAssertTrue(first.waitForNonExistence(timeout: 30))
         waitFor(other)
-        open(app.buttons["web.data.done"], expecting: app.buttons["web.settings"])
-        XCTAssertTrue(app.buttons["web.data.done"].waitForNonExistence(timeout: 20))
+        dismissSheet(app.buttons["web.data.done"], returningTo: app.buttons["web.settings"])
         open(app.buttons["web.settings"], expecting: manage)
         open(manage, expecting: other)
         XCTAssertFalse(first.exists)
@@ -495,7 +505,8 @@ final class OpenBotUITests: XCTestCase {
         open(app.buttons["page.attach"], expecting: app.buttons["page.confirmAttach"])
         open(app.buttons["page.confirmAttach"], expecting: app.buttons["library.new"])
         XCTAssertTrue(app.buttons["page.attach"].waitForNonExistence(timeout: 10))
-        open(app.buttons["Done"], expecting: app.buttons["chat.send"])
+        dismissSheet(app.navigationBars["Library"].buttons["Done"], returningTo: app.buttons["chat.send"])
+        XCTAssertFalse(app.buttons["library.new"].exists)
         XCTAssertFalse(app.staticTexts["Ready on device"].exists)
     }
 
@@ -545,13 +556,16 @@ final class OpenBotUITests: XCTestCase {
         capture("Routine overview")
         open(history, expecting: app.navigationBars["Run details"])
         capture("Routine result")
-        if !app.buttons["Done"].exists || !app.buttons["Done"].isHittable {
-            open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["routine.run"])
-        }
-        if !app.buttons["Done"].exists || !app.buttons["Done"].isHittable {
-            open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["routine.add"])
-        }
-        open(app.buttons["Done"], expecting: app.buttons["routine.receipt"])
+        // The Bots navigation stack is still in the accessibility tree
+        // while this sheet presents its own stack.
+        open(
+            app.navigationBars["Run details"].buttons["BackButton"],
+            expecting: app.navigationBars["Quick count"])
+        open(
+            app.navigationBars["Quick count"].buttons["BackButton"],
+            expecting: app.navigationBars["Routines"])
+        dismissSheet(
+            app.navigationBars["Routines"].buttons["Done"], returningTo: app.buttons["routine.receipt"])
         XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Keep this unsent")
         open(app.buttons["routine.receipt"], expecting: app.buttons["routine.run"])
         waitFor(history)
