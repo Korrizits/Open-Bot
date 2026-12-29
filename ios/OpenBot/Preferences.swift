@@ -8,6 +8,8 @@ struct Preferences: View {
     @AppStorage("showActivities") private var showActivities = true
     @AppStorage("allowBackgroundDictation") private var allowBackgroundDictation = false
     @AppStorage("readSpeed") private var readSpeed = 0.5
+    @AppStorage("replyHaptics") private var haptics = true
+    @State private var importing = false
     @State private var problem: String?
 
     var body: some View {
@@ -25,6 +27,13 @@ struct Preferences: View {
                     } label: {
                         Label("Connected apps", systemImage: "link")
                     }.accessibilityIdentifier("settings.connected")
+                    Button {
+                        importing = true
+                    } label: {
+                        Label("Import memory", systemImage: "brain")
+                    }
+                    .accessibilityIdentifier("settings.memory")
+                    .sheet(isPresented: $importing) { ImportMemory() }
                 } footer: {
                     Text(
                         "The built-in Qwen model works offline, even while Apple Intelligence is downloading. Choose a model in each bot’s profile."
@@ -53,6 +62,7 @@ struct Preferences: View {
                     Picker("Appearance", selection: $appearance) {
                         ForEach(AppearanceChoice.allCases, id: \.self) { Text($0.rawValue) }
                     }
+                    Toggle("Haptics", isOn: $haptics)
                     Toggle("Live Activities", isOn: $showActivities)
                     Toggle("Continue dictation in background", isOn: $allowBackgroundDictation)
                         .disabled(!showActivities)

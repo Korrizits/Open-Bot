@@ -24,6 +24,7 @@ struct ThreadView: View {
     @State private var problem: String?
     @Environment(Workshop.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @AppStorage("replyHaptics") private var haptics = true
     @Environment(\.openURL) private var openURL
 
     // A pending answer stays at the bottom in storage. While a helper is
@@ -111,6 +112,10 @@ struct ThreadView: View {
                     .buttonStyle(.plain).padding(12).accessibilityLabel("Jump to latest")
                 }
             }
+        }
+        .sensoryFeedback(.success, trigger: app.running(room.id)) { wasRunning, isRunning in
+            haptics && wasRunning && !isRunning && room.posts.last?.role == .bot
+                && room.posts.last?.status == .done
         }
         .sheet(item: $page) { PageViewer(chat: room.id, route: $0) }
         .sheet(item: $scheduled) { RoutineSheet(route: $0) }

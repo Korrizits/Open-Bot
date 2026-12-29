@@ -4,6 +4,7 @@ struct MemoryList: View {
     let id: UUID
     @Environment(Workshop.self) private var app
     @State private var text = ""
+    @State private var importing = false
     @State private var problem: String?
 
     var body: some View {
@@ -21,6 +22,8 @@ struct MemoryList: View {
                         text = ""
                     } catch { problem = error.localizedDescription }
                 }.disabled(text.trimmed.isEmpty)
+                Button("Import memory", systemImage: "square.and.arrow.down") { importing = true }
+                    .accessibilityIdentifier("memory.import")
             } footer: {
                 Text(
                     "Or say “Remember that…” in chat. These notes are used in private conversations with this bot. Leave passwords and payment information out."
@@ -47,6 +50,7 @@ struct MemoryList: View {
             }
         }
         .navigationTitle("Memory")
+        .sheet(isPresented: $importing) { ImportMemory(fixedBot: id) }
         .problem($problem)
     }
 }
