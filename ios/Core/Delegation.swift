@@ -43,6 +43,11 @@ enum DelegationStart {
 }
 
 struct DelegationDraft: Equatable, Sendable, Identifiable {
+    fileprivate static func question(_ prompt: String, quoting body: String) -> String {
+        let lines = body.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        return prompt + "\n\n> " + lines.joined(separator: "\n> ")
+    }
+
     fileprivate struct Selection: Equatable, Sendable {
         let id: UUID
         let text: String
@@ -53,7 +58,7 @@ struct DelegationDraft: Equatable, Sendable, Identifiable {
                 throw BotError("Choose a completed message. Private commands and bot requests stay separate.")
             }
             id = message.id
-            text = message.text
+            text = try message.text.checked("the selected text", limit: 32_000)
             role = message.role
         }
 
@@ -66,7 +71,7 @@ struct DelegationDraft: Equatable, Sendable, Identifiable {
             } else {
                 request = "Please check my answer and suggest any improvements."
             }
-            return request + "\n\n> " + text.replacingOccurrences(of: "\n", with: "\n> ")
+            return DelegationDraft.question(request, quoting: text)
         }
     }
 
@@ -101,6 +106,14 @@ struct DelegationDraft: Equatable, Sendable, Identifiable {
     var usesComposer: Bool {
         if case .composer = origin { return true }
         return false
+    }
+
+    // A quoted model output can contain a skill name, even deliberately.
+    // Only the owner's request outside the quoted lines can activate skills.
+    var skillRequest: String {
+        text.split(whereSeparator: \.isNewline)
+            .filter { !$0.drop(while: \.isWhitespace).starts(with: ">") }
+            .joined(separator: "\n")
     }
 }
 
@@ -178,9 +191,10 @@ extension Workspace {
             let source = try visibleBot(id)
             let (answer, peer) = try sharedAnswer(message, in: source)
             let question = answer.author == id ? "What do you think of my answer?" : "Could you expand on this?"
+            let excerpt = try answer.text.checked("the selected text", limit: 32_000)
             return DelegationDraft(
                 sender: BotIdentity(source), origin: .followUp(message, answer.text), recipient: peer,
-                text: question + "\n\n> " + answer.text.replacingOccurrences(of: "\n", with: "\n> "))
+                text: DelegationDraft.question(question, quoting: excerpt))
         case .retry(let message):
             guard let stamp = chat.post(message)?.delegation, stamp.peer(of: id) != nil else {
                 throw Self.changed
@@ -222,7 +236,8 @@ extension Workspace {
 
         let text = try draft.text.checked("a question", limit: 32_000)
         let speaker = try Turn.speaker(
-            recipient, in: self, room: recipient, text: text, includeMemories: draft.includeMemories)
+            recipient, in: self, room: recipient, text: draft.skillRequest,
+            includeMemories: draft.includeMemories)
         let connection = try speaker.connection?.checked()
         let instructions = [
             speaker.instructions,

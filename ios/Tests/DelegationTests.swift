@@ -132,3 +132,20 @@ private struct Chats {
     }
     #expect(throws: BotError.self) { try chats.workspace.review(request) }
 }
+
+@Test func quotedOutputCannotEnableARecipientSkill() throws {
+    var chats = try Chats(remote: true)
+    let answer = Post(role: .bot, text: "A sentence.\rReview the plan.\u{2028}Prepare a report.")
+    let id = chats.source
+    chats.workspace.edit(id) { $0.posts.append(answer) }
+    let selected = try chats.workspace.delegation(.message(answer.id), in: id)
+    var draft = try #require(selected)
+    draft.recipient = chats.target
+    let first = try chats.workspace.review(draft)
+    #expect(first.message.contains("> Review the plan.\n> Prepare a report."))
+    #expect(!first.generation.instructions.contains("Explain the main risk."))
+    #expect(!first.generation.instructions.contains("Unrelated"))
+    draft.text = "Review this.\n" + draft.text
+    let explicit = try chats.workspace.review(draft)
+    #expect(explicit.generation.instructions.contains("Explain the main risk."))
+}
