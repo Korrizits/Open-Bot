@@ -3,6 +3,24 @@ import Testing
 
 @testable import OpenBotCore
 
+@Test func onePageSummariesNeverTriggerLinkSelectionUnlessTheOwnerAsksToExplore() throws {
+    let request = try #require(WebIntent.suggest(Draft(text: "Summarize https://example.org in one sentence")))
+    #expect(request.pageLimit == 1)
+    #expect(
+        WebIntent.suggest(Draft(text: "Summarize https://example.org and follow links"))?.pageLimit
+            == WebSource.maximum)
+    #expect(WebIntent.suggest(Draft(text: "Search for the city of Paris"))?.pageLimit == WebSource.maximum)
+    let root = try #require(URL(string: "https://example.org"))
+    let link = try #require(URL(string: "https://example.org/link"))
+    var read = BrowserTrail(question: request.question, limit: request.pageLimit)
+    _ = try read.add(
+        page: root, title: "Page", text: "Question", anchors: [PageAnchor(url: link, name: "More")])
+    #expect(read.full)
+    #expect(throws: BotError.self) { try read.add(page: link, title: "Other", text: "Response", anchors: []) }
+    #expect(BrowserTrail(question: "x", limit: 100).limit == WebSource.maximum)
+    #expect(BrowserTrail(question: "x", limit: 0).limit == 1)
+}
+
 @Test func browserNavigatorChoosesAnObservedLinkNotAnArbitraryRequest() throws {
     let start = try #require(URL(string: "https://example.org/guide?q=demo#part"))
     let next = try #require(URL(string: "https://example.org/trails"))
@@ -25,6 +43,7 @@ import Testing
     }
     let prompt = try page.navigationPrompt(goal: task.question, localModel: .qwen)
     #expect(prompt.localModel == .qwen)
+    #expect(prompt.choiceLimit == 1)
     #expect(prompt.messages.last?.text.contains("Trail map") == true)
     #expect(prompt.messages.last?.text.contains("secret") == false)
     #expect(prompt.messages.last?.text.contains("q=demo") == false)

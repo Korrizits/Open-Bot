@@ -11,6 +11,9 @@ struct Generation: Equatable, Sendable {
     let instructions: String
     let messages: [Exchange]
     var localModel: LocalModel = .automatic
+    // Navigation uses a small integer vocabulary. Zero always means stop.
+    // Only local inference can inspect the page and choose a destination.
+    var choiceLimit: Int?
 
     // Leave space for instructions, tokenization overhead and a useful reply.
     // Never silently truncate the current user message on a small local model.
@@ -49,6 +52,9 @@ struct ModelDriver: Inference {
     func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws -> String {
         try Task.checkCancellation()
         if let model {
+            guard generation.choiceLimit == nil else {
+                throw BotError("Link selection must use an on-device model.")
+            }
             let model = try model.checked()
             let key: String
             if let account = model.accountID, model.gateway == .chatGPT {
@@ -99,7 +105,8 @@ private actor OnDeviceModel {
             let snapshots = LocalResponse.snapshots(startWithin: .seconds(automatic ? 20 : 100)) { emit in
                 let session = LanguageModelSession(
                     model: SystemLanguageModel.default, instructions: generation.instructions)
-                for try await snapshot in session.streamResponse(to: prompt) {
+                let options = GenerationOptions(maximumResponseTokens: generation.choiceLimit == nil ? nil : 8)
+                for try await snapshot in session.streamResponse(to: prompt, options: options) {
                     try Task.checkCancellation()
                     emit(snapshot.content)
                 }

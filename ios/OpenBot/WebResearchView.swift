@@ -11,6 +11,7 @@ struct WebResearchView: View {
     @State private var navigator = BotNavigator()
     @State private var clearing = false
     @State private var goal = ""
+    @State private var limit = WebSource.maximum
     @Environment(\.scenePhase) private var scene
     @State private var input = ""
     @State private var captured: CapturedPage?
@@ -94,6 +95,7 @@ struct WebResearchView: View {
             .task {
                 if original == nil {
                     input = intent.address
+                    limit = intent.pageLimit
                     original = app.room(roomID)?.draft
                     if intent.researcher == nil && app.room(roomID)?.saveWebsiteData == true {
                         browser = ResearchBrowser(profile: roomID)
@@ -172,9 +174,15 @@ struct WebResearchView: View {
                     Portrait(room: bot, size: 62).padding(.top, 22)
                     Text("Browse with \(bot.name)").font(.title2.bold())
                     Text(
-                        "Use \(engine.rawValue) or open a public website. The bot can read up to four pages and follow links. Take over at any time."
+                        "Open a website or search with \(engine.rawValue). Choose how far the bot can follow links. Take over at any time."
                     )
                     .font(.subheadline).foregroundStyle(.secondary)
+                    Picker("Maximum pages", selection: $limit) {
+                        Text("1 page").tag(1)
+                        Text("2 pages").tag(2)
+                        Text("4 pages").tag(WebSource.maximum)
+                    }
+                    .pickerStyle(.segmented).accessibilityIdentifier("web.pageLimit")
                     Button {
                         beginTask(at: target)
                     } label: {
@@ -337,7 +345,8 @@ struct WebResearchView: View {
                 goal = "Summarize the information about \(input.trimmed)."
             }
         }
-        navigator.start(browser: browser, app: app, room: bot, initial: url, question: goal) { trail in
+        navigator.start(browser: browser, app: app, room: bot, initial: url, question: goal, limit: limit) {
+            trail in
             finishTask(trail, answer: url != nil && browser.profile == nil)
         }
     }

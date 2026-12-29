@@ -15,14 +15,14 @@ import WebKit
     @ObservationIgnored private var runID = UUID()
 
     func start(
-        browser: ResearchBrowser, app: Workshop, room: Room, initial: URL?, question: String,
+        browser: ResearchBrowser, app: Workshop, room: Room, initial: URL?, question: String, limit: Int,
         complete: @escaping @MainActor (BrowserTrail) -> Void
     ) {
         guard !running, !app.running(room.id) else {
             status = "Wait for this chat to finish or stop its reply first."
             return
         }
-        if trail == nil { trail = BrowserTrail(question: question) }
+        if trail == nil { trail = BrowserTrail(question: question, limit: limit) }
         let token = UUID()
         runID = token
         paused = false

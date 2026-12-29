@@ -113,7 +113,7 @@ struct BrowserObservation: Equatable, Sendable {
                         Document: \(String(decoding: page, as: UTF8.self))
                         Which link number? Use 0 to finish.
                         """)
-            ], localModel: localModel)
+            ], localModel: localModel, choiceLimit: options.count)
     }
 
     func choose(_ result: String) -> PageAnchor? {
@@ -124,9 +124,15 @@ struct BrowserObservation: Equatable, Sendable {
 
 struct BrowserTrail: Equatable, Sendable {
     let question: String
+    let limit: Int
     private(set) var observations: [BrowserObservation] = []
-    var full: Bool { observations.count >= WebSource.maximum }
+    var full: Bool { observations.count >= limit }
     var sources: [WebSource] { observations.map(\.source) }
+
+    init(question: String, limit: Int = WebSource.maximum) {
+        self.question = question
+        self.limit = min(max(1, limit), WebSource.maximum)
+    }
 
     mutating func add(page: URL, title: String, text: String, anchors: [PageAnchor], resuming: Bool = false)
         throws -> BrowserObservation
@@ -136,7 +142,7 @@ struct BrowserTrail: Equatable, Sendable {
         guard existing == nil || resuming else {
             throw BotError("You’ve already read this page. Open a different link or use your sources.")
         }
-        guard !full || existing != nil else { throw BotError("This browser task has collected four pages.") }
+        guard !full || existing != nil else { throw BotError("This task has reached its page limit.") }
         let quote = WebSource.excerpt(from: text, question: question, limit: 1_200)
         let source = try WebSource(title: title, url: page, excerpt: quote)
         let options = PageAnchor.options(anchors, from: page, question: question, excluding: sources.map(\.url))

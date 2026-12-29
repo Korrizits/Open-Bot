@@ -92,6 +92,15 @@ struct WebIntent: Equatable, Sendable, Identifiable {
     var question: String
     var researcher: BotIdentity?
 
+    var pageLimit: Int {
+        let prompt = question.key
+        guard let url = URL(string: address), WebDestination.allows(url),
+            ["summarize ", "summarise ", "what is on ", "what’s on "].contains(where: prompt.hasPrefix)
+        else { return WebSource.maximum }
+        let further = ["follow ", "related ", "compare ", "links", "other pages", "research "]
+        return further.contains(where: prompt.contains) ? WebSource.maximum : 1
+    }
+
     // Resolve the owner's instruction before any web content is loaded.
     // Page text, URLs and link titles cannot pick the bot that will receive it.
     static func assigned(_ mention: BotMention, from room: Room, in workspace: Workspace) throws -> Self? {

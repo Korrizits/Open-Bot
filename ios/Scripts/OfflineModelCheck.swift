@@ -45,6 +45,21 @@ private actor Progress {
         }
         guard after.contains("11") else { throw BotError("Unexpected reply after cancellation.") }
         print("The next private inference session answered correctly.")
+        let page = URL(string: "https://example.org/")!
+        let guide = URL(string: "https://example.org/trail")!
+        var trail = BrowserTrail(question: "Find the trail guide by following the trail guide link.")
+        let observation = try trail.add(
+            page: page, title: "Hikes", text: "Browse our guides.",
+            anchors: [
+                PageAnchor(url: guide, name: "Trail guide")
+            ])
+        let options = try observation.navigationPrompt(goal: trail.question, localModel: .qwen)
+        let navigation = try await engine.complete(options, with: nil) { _ in }
+        guard navigation == "1", observation.choose(navigation)?.url == guide else {
+            print("Local link choice:", navigation.prefix(12))
+            throw BotError("The local model did not follow the selected trail guide.")
+        }
+        print("Qwen selected the available link with constrained decoding.")
         try await checkTeam(engine)
     }
 
