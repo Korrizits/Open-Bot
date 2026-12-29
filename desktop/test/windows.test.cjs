@@ -67,7 +67,7 @@ test(
     timeout: 600000,
   },
   async (t) => {
-    const { runtime } = require("../windows.cjs");
+    const { runtime, brand } = require("../windows.cjs");
     const { packageApp } = require("../package-app.cjs");
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-win-test-"));
     t.after(() =>
@@ -87,7 +87,35 @@ test(
       { timeout: 100000 },
     );
     const exe = path.join(dir, "Open Bot.exe");
-    fs.renameSync(path.join(dir, "electron.exe"), exe);
+    // Launch the customized binary we ship, including the edited PE resources.
+    await brand(dir);
+    const attributes = JSON.parse(
+      execFileSync(
+        path.join(
+          process.env.SystemRoot,
+          "System32",
+          "WindowsPowerShell",
+          "v1.0",
+          "powershell.exe",
+        ),
+        [
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "[Diagnostics.FileVersionInfo]::GetVersionInfo($env:OPENBOT_EXE) | Select-Object ProductName,FileDescription,OriginalFilename,ProductVersion | ConvertTo-Json -Compress",
+        ],
+        {
+          env: { ...process.env, OPENBOT_EXE: exe },
+          windowsHide: true,
+          timeout: 30000,
+        },
+      ),
+    );
+    assert.equal(attributes.ProductName, "Open Bot");
+    assert.equal(attributes.FileDescription, "Open Bot");
+    assert.equal(attributes.OriginalFilename, "Open Bot.exe");
+    assert.equal(attributes.ProductVersion, require("../package.json").version);
     fs.unlinkSync(path.join(dir, "resources", "default_app.asar"));
     await packageApp(
       path.join(root, "source"),
