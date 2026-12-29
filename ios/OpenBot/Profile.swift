@@ -266,13 +266,18 @@ struct Profile: View {
         Section {
             Picker("Model", selection: $profile.selection) { ModelOptions() }
                 .accessibilityIdentifier("profile.model")
-            NavigationLink("Manage models") { ModelList() }
+            NavigationLink("Manage models") { ModelList() }.accessibilityIdentifier("profile.models")
         } footer: {
             if let model = app.state.model(profile.modelID) {
                 Text("Review each send to \(model.host) before it leaves your phone.")
             } else {
                 Text((profile.localModel ?? .automatic).detail)
             }
+        }
+        .onChange(of: app.room(profile.id)?.selection) { _, selected in
+            // Manage models can commit an assignment while this editor is
+            // open. Preserve all other unsaved profile fields on return.
+            if !creating, let selected { profile.selection = selected }
         }
         .onChange(of: app.state.importedModels) { _, available in
             if case .local(.imported(let file)) = profile.selection, !available.contains(file) {

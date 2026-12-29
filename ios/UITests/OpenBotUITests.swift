@@ -376,7 +376,11 @@ final class OpenBotUITests: XCTestCase {
     @MainActor func testImportRealWeightsAssignTestAndRemoveThePrivateCopy() {
         let app = launch(["--offline-check", "--model-file-source"])
         let files = app.buttons["models.files"]
-        open(app.buttons["welcome.models"], expecting: files)
+        let details = app.buttons["chat.details"]
+        let manage = app.buttons["profile.models"]
+        open(app.buttons["welcome.start"], expecting: details)
+        open(details, expecting: manage)
+        open(manage, expecting: files)
         let choose = app.buttons["model.file.choose"]
         open(files, expecting: choose)
         let start = app.buttons["model.file.import"]
@@ -402,6 +406,17 @@ final class OpenBotUITests: XCTestCase {
         bot.press(forDuration: 0.18)
         XCTAssertTrue(bot.wait(for: \.isSelected, toEqual: true, timeout: 15))
         capture("Local model test and assignment")
+        let back = app.navigationBars.buttons["BackButton"]
+        open(back, expecting: row)
+        open(back, expecting: files)
+        open(back, expecting: manage)
+        open(app.buttons["profile.save"], expecting: details)
+        waitFor(app.staticTexts["qwen · Offline"])
+        open(details, expecting: manage)
+        open(manage, expecting: files)
+        open(files, expecting: row)
+        open(row, expecting: test)
+        XCTAssertTrue(bot.wait(for: \.isSelected, toEqual: true, timeout: 15))
         let remove = app.buttons["model.file.remove"]
         let confirm = app.buttons["Remove and use included Qwen"]
         open(remove, expecting: confirm)
@@ -409,6 +424,10 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(row.waitForNonExistence(timeout: 25))
         waitFor(choose)
         XCTAssertFalse(app.buttons["model.file.test"].exists)
+        open(back, expecting: files)
+        open(back, expecting: manage)
+        open(app.buttons["profile.save"], expecting: details)
+        waitFor(app.staticTexts["Qwen 2.5 · Offline"])
     }
 
     @MainActor func testWorkersAIPinsTheAccountBeforeEnablingCredentials() {
