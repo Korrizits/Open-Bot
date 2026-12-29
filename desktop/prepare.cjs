@@ -81,19 +81,20 @@ function prepare(source = "/Applications/Grok Bot.app") {
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-  execFileSync(
-    "xcrun",
-    [
-      "swiftc",
-      "-parse-as-library",
-      "-target",
-      "arm64-apple-macos26.0",
-      path.join(__dirname, "native/OnDevice.swift"),
-      "-o",
-      path.join(target, "OnDevice"),
-    ],
-    { stdio: "inherit" },
-  );
+  for (const name of ["OnDevice", "Voice"])
+    execFileSync(
+      "xcrun",
+      [
+        "swiftc",
+        "-parse-as-library",
+        "-target",
+        "arm64-apple-macos26.0",
+        path.join(__dirname, "native", name + ".swift"),
+        "-o",
+        path.join(target, name),
+      ],
+      { stdio: "inherit" },
+    );
   console.log(
     "Prepared a private desktop build from Grok Bot " +
       version +

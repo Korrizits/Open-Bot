@@ -90,6 +90,7 @@ async function build() {
       "files.cjs",
       "store.cjs",
       "settings",
+      "voice",
     ])
       copy(join(__dirname, file), join(src, file));
     const archive = join(resources, "app.asar");
@@ -97,7 +98,7 @@ async function build() {
     const hash = createHash("sha256")
       .update(asar.getRawHeader(archive).headerString)
       .digest("hex");
-    for (const file of ["ui", "OnDevice"])
+    for (const file of ["ui", "OnDevice", "Voice"])
       copy(join(target, file), join(resources, file));
     copy(join(dist, "LICENSE"), join(resources, "Electron-LICENSE"));
     copy(
@@ -124,6 +125,10 @@ async function build() {
           "Resources/app.asar": { algorithm: "SHA256", hash },
         },
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+        NSMicrophoneUsageDescription:
+          "Record a message when you choose Start listening. Audio stays on this Mac.",
+        NSSpeechRecognitionUsageDescription:
+          "Transcribe speech on this Mac so you can review it before sending.",
         NSHumanReadableCopyright: "Open Bot contributors · Private local build",
       },
       [
@@ -131,10 +136,10 @@ async function build() {
         "NSBluetoothAlwaysUsageDescription",
         "NSBluetoothPeripheralUsageDescription",
         "NSCameraUsageDescription",
-        "NSMicrophoneUsageDescription",
       ],
     );
     run("codesign", "--force", "--sign", "-", join(resources, "OnDevice"));
+    run("codesign", "--force", "--sign", "-", join(resources, "Voice"));
     run("codesign", "--deep", "--force", "--sign", "-", bundle);
     run("codesign", "--verify", "--deep", "--strict", bundle);
     const previous = join(work, "previous.app");

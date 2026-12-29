@@ -26,9 +26,55 @@
   ipcRenderer.on("openbot:new", () =>
     document.querySelector('button[aria-label="New Bot"]')?.click(),
   );
+  ipcRenderer.on("openbot:dictation", (_, text) => {
+    const field = [...document.querySelectorAll('[aria-label="Prompt"]')].find(
+      (el) => el.offsetWidth,
+    );
+    if (!field) return toast("Open a chat to dictate a message.");
+    field.focus();
+    const selection = getSelection();
+    if (!field.contains(selection.anchorNode)) {
+      selection.selectAllChildren(field);
+      selection.collapseToEnd();
+    }
+    if (!document.execCommand("insertText", false, text))
+      toast("Couldn’t put the transcript in the composer.");
+  });
+  const voiceSelector =
+    'button[aria-label="Start voice input"],button[aria-label="Start voice chat"]';
+  // The desktop composer starts push-to-talk on pointer down. Keep native
+  // button focus and clicks, but never start the hosted recorder.
+  for (const name of [
+    "pointerdown",
+    "pointerup",
+    "mousedown",
+    "mouseup",
+    "touchstart",
+    "touchend",
+    "keydown",
+    "keyup",
+  ])
+    addEventListener(
+      name,
+      (event) => {
+        if (event.target.closest?.(voiceSelector))
+          event.stopImmediatePropagation();
+      },
+      true,
+    );
   addEventListener(
     "click",
     (event) => {
+      const voice = event.target.closest?.(voiceSelector);
+      if (event.isTrusted && voice) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        ipcRenderer.send(
+          "openbot:voice",
+          voice.getAttribute("aria-label").endsWith("chat") ? "chat" : "input",
+        );
+        return;
+      }
       if (
         !event.isTrusted ||
         !event.target.closest?.(

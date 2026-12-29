@@ -13,6 +13,7 @@ const {
 const { Store, string } = require("./store.cjs");
 const { Files } = require("./files.cjs");
 const { Coordinator } = require("./coordinator.cjs");
+const { bindVoice } = require("./voice/main.cjs");
 const { bindShell, isolate, protect, from } = require("./shell.cjs");
 const { validate, listModels, generate, presets } = require("./models.cjs");
 
@@ -314,6 +315,15 @@ async function launch({
       if (from(win, e)) fn();
     });
   bindShell({ win, dir, coordinator: c, store, files, toast, settings, trace });
+  const voice = bindVoice({
+    win,
+    assets,
+    web,
+    coordinator: c,
+    store,
+    send,
+    toast,
+  });
   const newBot = () => {
     reveal();
     send("openbot:new");
@@ -355,6 +365,8 @@ async function launch({
             click: menu,
           },
           { label: "Stop reply", accelerator: "CmdOrCtrl+.", click: stop },
+          { label: "Voice input…", click: () => voice.open("input") },
+          { label: "Voice chat…", click: () => voice.open("chat") },
           { type: "separator" },
           { role: "close" },
         ],
@@ -386,6 +398,7 @@ async function launch({
     if (!quitting) {
       e.preventDefault();
       panel?.close();
+      voice.close();
       win.hide();
     }
   });
@@ -393,6 +406,7 @@ async function launch({
     if (!quitting) {
       quitting = true;
       clearInterval(ticker);
+      voice.close();
       c.close();
       store.close();
     }
