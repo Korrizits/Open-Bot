@@ -1,293 +1,208 @@
-import ContactsUI
 import EventKit
-import EventKitUI
 import MessageUI
 import SwiftUI
 
-private struct ClockEntry: Identifiable {
+private struct PhoneSheet: Identifiable {
+    enum Action {
+        case clock(ClockRequest, Draft?)
+        case location
+        case event(SystemEvent)
+        case reminder(ReminderRoute)
+        case agenda(PhoneAgenda)
+        case contact
+        case search(String)
+        case details(ContactChoice)
+        case mail(String)
+        case message(String)
+    }
     let id = UUID()
-    let request: ClockRequest
-    let original: Draft?
+    let action: Action
 }
 
-// Only explicit menu choices can open a system sheet or request access.
-// No model output is parsed as a command. Read results enter an editable draft.
+// A phone action always starts with the owner. Tool data is kept separate
+// from the editable prompt so a contact name or event title can't act as a
+// bot address, website or device command.
 struct PhoneTools: View {
     let room: UUID
     var requested: PhoneRequest?
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var store = EKEventStore()
-    @State private var working = false
     @State private var problem: String?
-    @State private var event = false
-    @State private var contact = false
-    @State private var mail = false
-    @State private var clockEntry: ClockEntry?
-    @State private var showLocation = false
-    @State private var title = ""
-    @State private var due = Date().addingTimeInterval(3600)
-    @State private var confirm = false
+    @State private var sheet: PhoneSheet?
+    @State private var chosen: ContactChoice?
+    @State private var attached = false
+    @State private var began = false
+    @State private var original: Draft?
+    @State private var result: String?
 
     var body: some View {
         NavigationStack {
             Form {
+                if let result {
+                    Label(result, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        .accessibilityIdentifier("phone.receipt")
+                }
                 Section {
-                    Button {
-                        Task { await calendar() }
-                    } label: {
-                        Label("Today’s calendar", systemImage: "calendar")
+                    action("Calendar", "calendar", "agenda") { show(.agenda(PhoneAgenda(source: .calendar))) }
+                    action("Reminders", "list.bullet", "reminders") {
+                        show(.agenda(PhoneAgenda(source: .reminders)))
                     }
-                    Button {
-                        Task { await reminders() }
-                    } label: {
-                        Label("Open reminders", systemImage: "list.bullet")
-                    }
-                    Button {
-                        contact = true
-                    } label: {
-                        Label("Choose contact", systemImage: "person.crop.circle")
-                    }
-                    Button { showLocation = true } label: {
-                        Label("My location", systemImage: "location")
-                    }
+                    action("Choose one contact", "person.crop.circle", "contact") { show(.contact) }
+                    action("Search contacts", "person.2", "directory") { show(.search("")) }
+                    action("My location", "location", "position") { show(.location) }
                 } header: {
-                    Text("Add to draft")
+                    Text("Choose details")
                 } footer: {
                     Text(
-                        "Choose what to include on this iPhone. You can edit or remove it before sending. These actions never send automatically."
+                        "Select what you want to add to your draft. Choose one contact works without granting address book access. You can edit the selected details before sending."
                     )
                 }
                 Section {
-                    Button {
-                        clockEntry = ClockEntry(request: .defaultTimer, original: nil)
-                    } label: {
-                        Label("Timers & alarms", systemImage: "timer")
-                    }
-                    Button {
-                        event = true
-                    } label: {
-                        Label("New calendar event", systemImage: "calendar.badge.plus")
-                    }
+                    action("Timers & alarms", "timer", "clock") { show(.clock(.defaultTimer, nil)) }
+                    action("New calendar event", "calendar.badge.plus", "newEvent") { show(.event(.new())) }
+                    action("New reminder", "checklist", "newReminder") { show(.reminder(ReminderRoute())) }
                     if MFMailComposeViewController.canSendMail() {
-                        Button {
-                            mail = true
-                        } label: {
-                            Label("Draft in Mail", systemImage: "envelope")
-                        }
+                        action("Draft in Mail", "envelope", "mail") { show(.mail(composeText)) }
                     }
+                    if MFMessageComposeViewController.canSendText() {
+                        action("Draft in Messages", "message", "messages") { show(.message(composeText)) }
+                    }
+                } header: {
+                    Text("Create")
                 } footer: {
-                    Text("You’ll review details in the system editor. Your selected account may sync changes.")
+                    Text(
+                        "You review changes on this iPhone. Selected accounts may sync events and reminders. Only the system composer can send a message."
+                    )
                 }
-                Section("New reminder") {
-                    TextField("What should I remember?", text: $title)
-                    DatePicker("Due", selection: $due, in: Date()...)
-                    Button("Review reminder") { confirm = true }.disabled(title.trimmed.isEmpty)
+                Section {
+                    NavigationLink {
+                        DeviceAccess()
+                    } label: {
+                        Label("Connected apps", systemImage: "link")
+                    }
                 }
-                if working { ProgressView("Waiting for this iPhone…") }
             }
-            .disabled(working)
             .navigationTitle("This iPhone").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", role: .cancel) { dismiss() } }
             }
             .task {
-                switch requested {
-                case .clock(let request):
-                    clockEntry = ClockEntry(request: request, original: originalClockDraft)
-                case .location: showLocation = true
-                case .event: event = true
-                case .today: await calendar()
-                case .reminders: await reminders()
-                case .contact: contact = true
-                case .remind(let text): title = text
-                case .mail:
-                    if MFMailComposeViewController.canSendMail() {
-                        mail = true
-                    } else {
-                        problem = "Configure Mail on this iPhone first."
+                guard !began else { return }
+                began = true
+                guard let current = app.room(room), !current.isGroup, !current.hidden else {
+                    problem = "Choose a private chat first."
+                    return
+                }
+                if requested != nil && PhoneRequest.suggest(current) == requested { original = current.draft }
+                startRequested()
+            }
+            .sheet(item: $sheet, onDismiss: finished) { item in
+                switch item.action {
+                case .clock(let value, let draft): ClockEditor(chat: room, initial: value, original: draft)
+                case .location:
+                    LocationEditor { value in
+                        do { try attach(value) } catch { problem = error.localizedDescription }
+                        sheet = nil
                     }
-                case .routine, nil: break
+                case .event(let event): EventEditor(store: store, selection: event, receipt: record)
+                case .reminder(let route): ReminderEditor(route: route, receipt: record)
+                case .agenda(let agenda): AgendaPicker(agenda, attach: attach, receipt: record)
+                case .contact:
+                    SingleContactPicker { value in
+                        chosen = value
+                        sheet = nil
+                    }
+                case .search(let query): ContactList(search: query, attach: attach)
+                case .details(let value): ChooseContactDetails(contact: value, attach: attach)
+                case .mail(let text): MailEditor(bodyText: text)
+                case .message(let text): MessageEditor(bodyText: text)
                 }
-            }
-            .sheet(item: $clockEntry) { entry in
-                ClockEditor(chat: room, initial: entry.request, original: entry.original)
-            }
-            .sheet(isPresented: $showLocation) {
-                LocationEditor { value in
-                    showLocation = false
-                    append(value)
-                }
-            }
-            .sheet(isPresented: $event) { EventEditor(store: store) }
-            .sheet(isPresented: $mail) {
-                let chat = app.room(room)
-                let text = requested == .mail ? "" : (chat?.draft.text.trimmed ?? "")
-                MailEditor(bodyText: text.isEmpty ? (chat?.posts.last?.text ?? "") : text)
-            }
-            .sheet(isPresented: $contact) {
-                ContactPicker { value in
-                    contact = false
-                    if let value { append(value) }
-                }
-            }
-            .confirmationDialog("Add to Reminders?", isPresented: $confirm, titleVisibility: .visible) {
-                Button("Add reminder") { Task { await addReminder() } }
-            } message: {
-                Text(title.trimmed + "\n" + due.formatted())
             }
             .problem($problem)
         }
     }
 
-    private var originalClockDraft: Draft? {
-        guard case .clock = requested, let current = app.room(room),
-            PhoneRequest.suggest(current) == requested else { return nil }
-        return current.draft
+    private func action(_ title: String, _ icon: String, _ code: String, run: @escaping () -> Void) -> some View
+    {
+        Button(action: run) { Label(title, systemImage: icon) }.accessibilityIdentifier("phone." + code)
     }
 
-    private func append(_ text: String) {
-        guard app.room(room)?.isGroup == false else { return }
-        app.editDraft(room) { $0.text += ($0.text.isEmpty ? "" : "\n\n") + text }
-        dismiss()
+    private func show(_ value: PhoneSheet.Action) { sheet = PhoneSheet(action: value) }
+
+    private var composeText: String {
+        guard let chat = app.room(room) else { return "" }
+        if !chat.draft.text.trimmed.isEmpty { return chat.draft.text }
+        guard let item = chat.posts.last, item.role == .bot, item.partOfHistory else { return "" }
+        return item.text
     }
 
-    private func calendar() async {
-        working = true
-        defer { working = false }
+    private func startRequested() {
+        switch requested {
+        case .clock(let value): show(.clock(value, original))
+        case .location: show(.location)
+        case .event: show(.event(.new()))
+        case .newEvent(let description): show(.event(.new(description)))
+        case .today: show(.agenda(PhoneAgenda(source: .calendar)))
+        case .reminders: show(.agenda(PhoneAgenda(source: .reminders)))
+        case .agenda(let value): show(.agenda(value))
+        case .contact: show(.contact)
+        case .lookup(let query): show(.search(query))
+        case .remind(let text): show(.reminder(ReminderRoute(initial: text)))
+        case .mail:
+            if MFMailComposeViewController.canSendMail() {
+                show(.mail(""))
+            } else {
+                problem = "Configure Mail on this iPhone first."
+            }
+        case .textMessage(let text):
+            if MFMessageComposeViewController.canSendText() {
+                show(.message(text))
+            } else {
+                problem = "Messages is unavailable on this iPhone."
+            }
+        case .routine, nil: break
+        }
+    }
+
+    private func finished() {
+        if let chosen {
+            self.chosen = nil
+            show(.details(chosen))
+        } else if attached {
+            dismiss()
+        } else {
+            original = nil
+        }
+    }
+
+    private func attach(_ value: String) throws {
+        guard let current = app.room(room), !current.isGroup, !current.hidden, !current.draft.hasWebSources
+        else {
+            throw BotError("Use a private chat without web sources to add iPhone details.")
+        }
+        let updated = try SelectedDetails.adding([value], to: current.draft.phoneData ?? "")
+        try app.change { state in state.edit(room) { $0.draft.phoneData = updated } }
+        attached = true
+    }
+
+    private func record(_ text: String) {
+        result = text
         do {
-            guard try await store.requestFullAccessToEvents() else {
-                throw BotError("Allow Calendar access in Settings to add today’s events to a draft.")
-            }
-            guard let day = Calendar.current.dateInterval(of: .day, for: Date()) else { return }
-            let predicate = store.predicateForEvents(withStart: day.start, end: day.end, calendars: nil)
-            let events = store.events(matching: predicate).sorted { $0.startDate < $1.startDate }
-            let list = events.prefix(20).map { value in
-                let when =
-                    value.isAllDay ? "All day" : value.startDate.formatted(date: .omitted, time: .shortened)
-                return "\(when) · \(value.title ?? "Untitled")"
-            }
-            if list.isEmpty {
-                problem = "No events today."
-                return
-            }
-            append("Today’s calendar\n" + list.joined(separator: "\n"))
-        } catch { problem = error.localizedDescription }
-    }
-
-    private func reminders() async {
-        working = true
-        defer { working = false }
-        do {
-            guard try await store.requestFullAccessToReminders() else {
-                throw BotError("Allow Reminders access in Settings.")
-            }
-            let predicate = store.predicateForIncompleteReminders(
-                withDueDateStarting: nil, ending: nil, calendars: nil)
-            let list: [String] = await withCheckedContinuation { next in
-                _ = store.fetchReminders(matching: predicate) { records in
-                    next.resume(returning: (records ?? []).prefix(20).compactMap(\.title))
+            try app.change { state in
+                state.edit(room) { chat in
+                    guard !chat.isGroup else { return }
+                    if let original, chat.draft == original {
+                        chat.posts.append(Post(role: .user, text: original.text, privateCommand: true))
+                        chat.draft = Draft()
+                    }
+                    chat.posts.append(Post(role: .local, text: text, privateCommand: true))
+                    chat.updated = Date()
                 }
             }
-            if list.isEmpty {
-                problem = "No open reminders."
-                return
-            }
-            append("Open reminders\n" + list.map { "• " + $0 }.joined(separator: "\n"))
-        } catch { problem = error.localizedDescription }
-    }
-
-    private func addReminder() async {
-        working = true
-        defer { working = false }
-        do {
-            guard try await store.requestFullAccessToReminders() else {
-                throw BotError("Allow Reminders access in Settings.")
-            }
-            guard let calendar = store.defaultCalendarForNewReminders() else {
-                throw BotError("Choose a default reminders list first.")
-            }
-            let reminder = EKReminder(eventStore: store)
-            reminder.title = try title.checked("a title", limit: 500)
-            reminder.calendar = calendar
-            reminder.dueDateComponents = Calendar.current.dateComponents(
-                [.year, .month, .day, .hour, .minute], from: due)
-            reminder.addAlarm(EKAlarm(absoluteDate: due))
-            try store.save(reminder, commit: true)
-            title = ""
-            if case .remind = requested, let current = app.room(room),
-                PhoneRequest.suggest(current) == requested
-            {
-                app.editDraft(room) { $0.text = "" }
-            }
-            problem = "Added to Reminders."
-        } catch { problem = error.localizedDescription }
-    }
-}
-
-private struct ContactPicker: UIViewControllerRepresentable {
-    let result: (String?) -> Void
-    func makeCoordinator() -> Delegate { Delegate(result) }
-    func makeUIViewController(context: Context) -> CNContactPickerViewController {
-        let view = CNContactPickerViewController()
-        view.delegate = context.coordinator
-        view.displayedPropertyKeys = [CNContactPhoneNumbersKey, CNContactEmailAddressesKey]
-        return view
-    }
-    func updateUIViewController(_ view: CNContactPickerViewController, context: Context) {}
-    final class Delegate: NSObject, CNContactPickerDelegate {
-        let result: (String?) -> Void
-        init(_ result: @escaping (String?) -> Void) { self.result = result }
-        func contactPickerDidCancel(_ picker: CNContactPickerViewController) { result(nil) }
-        func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
-            let full = CNContactFormatter.string(from: contact, style: .fullName) ?? "Contact"
-            let phone = contact.phoneNumbers.first?.value.stringValue
-            let email = contact.emailAddresses.first?.value as String?
-            result([full, phone, email].compactMap { $0 }.joined(separator: "\n"))
+            original = nil
+        } catch {
+            result = text + " The chat receipt could not be saved."
         }
-    }
-}
-
-private struct EventEditor: UIViewControllerRepresentable {
-    let store: EKEventStore
-    @Environment(\.dismiss) private var dismiss
-    func makeCoordinator() -> Delegate { Delegate(dismiss) }
-    func makeUIViewController(context: Context) -> EKEventEditViewController {
-        let editor = EKEventEditViewController()
-        editor.eventStore = store
-        editor.editViewDelegate = context.coordinator
-        editor.event = EKEvent(eventStore: store)
-        return editor
-    }
-    func updateUIViewController(_ editor: EKEventEditViewController, context: Context) {}
-    final class Delegate: NSObject, EKEventEditViewDelegate {
-        let dismiss: DismissAction
-        init(_ dismiss: DismissAction) { self.dismiss = dismiss }
-        func eventEditViewController(
-            _ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction
-        ) {
-            Task { @MainActor [dismiss] in dismiss() }
-        }
-    }
-}
-
-private struct MailEditor: UIViewControllerRepresentable {
-    let bodyText: String
-    @Environment(\.dismiss) private var dismiss
-    func makeCoordinator() -> Delegate { Delegate(dismiss) }
-    func makeUIViewController(context: Context) -> MFMailComposeViewController {
-        let editor = MFMailComposeViewController()
-        editor.mailComposeDelegate = context.coordinator
-        editor.setMessageBody(bodyText, isHTML: false)
-        return editor
-    }
-    func updateUIViewController(_ editor: MFMailComposeViewController, context: Context) {}
-    final class Delegate: NSObject, MFMailComposeViewControllerDelegate {
-        let dismiss: DismissAction
-        init(_ dismiss: DismissAction) { self.dismiss = dismiss }
-        func mailComposeController(
-            _ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult,
-            error: Error?
-        ) { Task { @MainActor [dismiss] in dismiss() } }
     }
 }

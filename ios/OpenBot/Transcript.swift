@@ -202,6 +202,9 @@ struct ThreadView: View {
                     }.buttonStyle(.plain).contextMenu { menu(post) }
                         .accessibilityIdentifier("web.saved.\(index)")
                 }
+                if let details = post.phoneData {
+                    PhoneDataCard(text: details, update: nil)
+                }
                 ForEach(post.attachments.compactMap(room.document)) { file in
                     Button {
                         show(file)
