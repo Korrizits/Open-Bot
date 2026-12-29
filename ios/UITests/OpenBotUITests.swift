@@ -457,6 +457,12 @@ final class OpenBotUITests: XCTestCase {
         capture("Routine overview")
         open(history, expecting: app.navigationBars["Run details"])
         capture("Routine result")
+        if !app.buttons["Done"].exists || !app.buttons["Done"].isHittable {
+            open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["routine.run"])
+        }
+        if !app.buttons["Done"].exists || !app.buttons["Done"].isHittable {
+            open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["routine.add"])
+        }
         open(app.buttons["Done"], expecting: app.buttons["routine.receipt"])
         XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Keep this unsent")
         open(app.buttons["routine.receipt"], expecting: app.buttons["routine.run"])
