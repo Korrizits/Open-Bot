@@ -45,12 +45,17 @@ private struct Controls: View {
                     .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).tint(.red)
+            .accessibilityLabel(label)
+            .accessibilityIdentifier("live.end")
             if context.attributes.mode == .dictation && context.state.canSend && !context.isStale {
                 Button(intent: SendBotDictation(context.attributes.token)) {
                     Label("Send", systemImage: "arrow.up")
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).tint(.blue)
+                .accessibilityLabel("Send")
+                .accessibilityHint("Send the current dictation to the on-device bot")
+                .accessibilityIdentifier("live.send")
             }
         }
     }
@@ -78,6 +83,7 @@ struct OpenBotActivity: Widget {
             .foregroundStyle(.white)
             .activityBackgroundTint(.black)
             .activitySystemActionForegroundColor(.white)
+            .widgetURL(context.attributes.link)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -106,6 +112,7 @@ struct OpenBotActivity: Widget {
                 Meter(context: context)
             }
             .keylineTint(.mint)
+            .widgetURL(context.attributes.link)
         }
     }
 }

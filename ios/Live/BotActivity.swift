@@ -38,6 +38,7 @@ struct BotActivity: ActivityAttributes {
     let token: String
     let mode: Mode
     let since: Date
+    var link: URL? { URL(string: "openbot-live://session/" + token) }
 }
 
 struct EndBotActivity: LiveActivityIntent {

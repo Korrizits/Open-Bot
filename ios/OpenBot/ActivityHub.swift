@@ -6,6 +6,7 @@ import Foundation
     private var live: Activity<BotActivity>?
     private var handler: ((Bool) -> Void)?
     private var latest: BotActivity.ContentState?
+    private var room: UUID?
 
     private init() {
         // A killed process no longer owns a voice session or a generation.
@@ -17,7 +18,8 @@ import Foundation
     }
 
     @discardableResult
-    func begin(_ mode: BotActivity.Mode, phase: BotActivity.Phase, action: @escaping (Bool) -> Void) -> String?
+    func begin(_ mode: BotActivity.Mode, room: UUID, phase: BotActivity.Phase, action: @escaping (Bool) -> Void)
+        -> String?
     {
         guard UserDefaults.standard.object(forKey: "showActivities") as? Bool != false,
             ActivityAuthorizationInfo().areActivitiesEnabled
@@ -30,6 +32,7 @@ import Foundation
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(600))
         do {
             live = try Activity.request(attributes: attributes, content: content, pushType: nil)
+            self.room = room
             latest = state
             handler = action
             return token
@@ -37,6 +40,13 @@ import Foundation
             // The system may refuse Live Activities. The conversation remains functional.
             return nil
         }
+    }
+
+    // The Lock Screen receives a single-use session identifier. Even a valid
+    // link can only navigate. It cannot submit a prompt or start recording.
+    func destination(_ url: URL) -> UUID? {
+        guard let live, url.absoluteString == live.attributes.link?.absoluteString else { return nil }
+        return room
     }
 
     func update(_ token: String?, phase: BotActivity.Phase, canSend: Bool = false) {
@@ -79,7 +89,7 @@ import Foundation
 
     func followReply(_ app: Workshop, room: UUID) {
         guard let operation = app.operation(room) else { return }
-        let token = begin(.reply, phase: .thinking) { [weak app] _ in app?.stop(room) }
+        let token = begin(.reply, room: room, phase: .thinking) { [weak app] _ in app?.stop(room) }
         Task {
             await operation.value
             finish(token)
@@ -89,6 +99,7 @@ import Foundation
     private func end() {
         guard let live else { return }
         self.live = nil
+        room = nil
         handler = nil
         latest = nil
         let key = live.attributes.token

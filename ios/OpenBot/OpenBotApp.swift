@@ -79,6 +79,11 @@ private struct AppScene: View {
             }
         }
         .task { load() }
+        .onOpenURL { url in
+            if let room = ActivityHub.shared.destination(url) {
+                LaunchCenter.shared.request = Launch(room: room, action: .open)
+            }
+        }
         .onChange(of: phase) { _, next in
             if next == .active && workshop == nil { load() }
             if next == .background { workshop?.flush() }

@@ -194,7 +194,7 @@ private final class AudioFeed: @unchecked Sendable {
             phase = .listening
             if sessionKey == nil {
                 sessionKey = ActivityHub.shared.begin(
-                    request.conversation ? .voice : .dictation, phase: .listening
+                    request.conversation ? .voice : .dictation, room: request.id, phase: .listening
                 ) {
                     [weak self] send in
                     if send { self?.send() } else { self?.end() }
