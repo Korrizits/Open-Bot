@@ -62,6 +62,13 @@ struct BrowserTabsSheet: View {
     let read: (Document) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    private func tabTitle(_ tab: ResearchBrowser) -> String {
+        if let title = (tab.pdf?.title ?? tab.page.title)?.trimmed, !title.isEmpty {
+            return String(title.prefix(180))
+        }
+        return tab.address?.host ?? "New tab"
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -75,12 +82,9 @@ struct BrowserTabsSheet: View {
                                     Image(systemName: tab === tabs.selected ? "checkmark.circle.fill" : "globe")
                                         .foregroundStyle(tab === tabs.selected ? Color.accentColor : .secondary)
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(
-                                            verbatim: tab.pdf?.title ?? tab.page.title ?? tab.address?.host
-                                                ?? "New tab"
-                                        )
-                                        .font(.body.weight(.medium)).lineLimit(2)
-                                        if let host = tab.address?.host {
+                                        Text(verbatim: tabTitle(tab))
+                                            .font(.body.weight(.medium)).lineLimit(2)
+                                        if let host = tab.address?.host, host != tabTitle(tab) {
                                             Text(verbatim: host).font(.footnote).foregroundStyle(.secondary)
                                         }
                                     }

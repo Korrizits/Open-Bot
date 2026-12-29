@@ -443,6 +443,7 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(use.exists)
         open(tabs, expecting: add)
         XCTAssertEqual(app.buttons.matching(identifier: "web.tab").count, 2)
+        XCTAssertTrue(app.buttons.matching(identifier: "web.tab").firstMatch.label.contains("New tab"))
         capture("Browser tabs and saved text")
         open(app.buttons.matching(identifier: "web.tab").element(boundBy: 1), expecting: use)
         XCTAssertTrue(use.isEnabled)
