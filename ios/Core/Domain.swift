@@ -78,6 +78,7 @@ struct Document: Codable, Identifiable, Equatable {
     var byteCount: Int
     var text: String
     var date = Date()
+    var webAddress: URL?
     var storageName: String {
         switch kind {
         case .image: return id.uuidString + ".jpg"
