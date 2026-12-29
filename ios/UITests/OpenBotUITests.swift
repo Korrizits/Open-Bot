@@ -744,6 +744,28 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["web.capture"].exists)
     }
 
+    @MainActor func testArticleThumbnailsAppearWithTheirCitationsAndCanBeDisabled() {
+        let app = launch(["--chat-preview", "--test-article-cards"])
+        let first = app.buttons["web.saved.0"].firstMatch
+        let second = app.buttons["web.saved.1"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 80))
+        waitFor(second)
+        XCTAssertTrue(first.label.contains("Birch Loop"))
+        XCTAssertTrue(second.label.contains("Ridge Trail"))
+        XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        capture("Website comparison cards")
+        open(second, expecting: element("web.saved.excerpt", in: app))
+        XCTAssertTrue(element("web.saved.excerpt", in: app).label.contains("steep climb"))
+        capture("Saved website preview")
+        dismissSheet(app.buttons["Done"], returningTo: first)
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
+        open(app.buttons["home.settings"], expecting: app.buttons["settings.browser"])
+        let previews = app.switches["browser.previews"].firstMatch
+        open(app.buttons["settings.browser"], expecting: previews)
+        setSwitch(previews, to: "0")
+        capture("Browser privacy")
+    }
+
     @MainActor func testSharedBrowserHasAnIndependentSessionAndReturnsToPersonalData() {
         let app = launch(["--chat-preview", "--test-shared-browser"])
         let selected = app.switches["web.useShared"].firstMatch

@@ -15,6 +15,25 @@ struct SharedBrowserSettings: View {
     var body: some View {
         Form {
             Section {
+                Toggle(
+                    "Save website previews",
+                    isOn: Binding(
+                        get: { app.state.allowsSourceThumbnails },
+                        set: { enabled in
+                            do { try app.change { $0.saveSourceThumbnails = enabled } } catch {
+                                problem = error.localizedDescription
+                            }
+                        })
+                )
+                .accessibilityIdentifier("browser.previews")
+            } header: {
+                Text("Source cards")
+            } footer: {
+                Text(
+                    "Keep small images from public pages a bot reads in a new private session. Turning this off removes saved images. It keeps the text and links."
+                )
+            }
+            Section {
                 ForEach(bots) { bot in
                     Toggle(
                         isOn: Binding(
@@ -81,7 +100,7 @@ struct SharedBrowserSettings: View {
                 }
             }
         }
-        .navigationTitle("Shared browser")
+        .navigationTitle("Browser")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(busy)
         .confirmationDialog(

@@ -550,6 +550,7 @@ struct WebResearchView: View {
             }
             let turn = try preparedTask(next, in: bot)
             try app.change { state in state.edit(roomID) { $0[draftFor: thread] = next } }
+            app.thumbnails.save(navigator.thumbnails, in: app.state)
             if answer && !needsDraft && turn.remote.isEmpty {
                 try app.send(turn)
                 ActivityHub.shared.followReply(app, room: roomID)
@@ -736,6 +737,7 @@ struct SavedSource: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    SourceArtwork(id: item.id).clipShape(.rect(cornerRadius: 16))
                     Text(verbatim: item.title).font(.title2.bold())
                     Text(item.fetched.formatted()).font(.subheadline).foregroundStyle(.secondary)
                     Text(verbatim: item.url.absoluteString).font(.footnote.monospaced())

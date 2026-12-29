@@ -30,7 +30,7 @@ struct Preferences: View {
                     NavigationLink {
                         SharedBrowserSettings()
                     } label: {
-                        Label("Shared browser", systemImage: "globe.americas")
+                        Label("Browser", systemImage: "globe.americas")
                     }.accessibilityIdentifier("settings.browser")
                     Button {
                         importing = true
