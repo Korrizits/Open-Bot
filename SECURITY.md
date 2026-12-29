@@ -10,6 +10,14 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 
 ## Security boundaries
 
+### Standalone Mac app
+
+The Apple Silicon build verifies the vendor signature and pinned archive before extracting the interface locally. Chat, model settings, voice controls and browser controls use separate sandboxed renderer contexts. The web page runs in a different session without a preload or access to the app's IPC bridge. The local proxy validates public destinations. Model calls originate in the main process and reject redirects. Saved keys are bound to the endpoint and API format.
+
+The personal bundle uses an ad hoc signature. Keep generated applications, interface assets, databases and credentials out of source commits and releases. See [Mac build and data boundaries](desktop/README.md).
+
+### Windows edition
+
 - Private browser seats remain the default. Model requests use exactly the provider selected by the Windows user through CLIProxyAPI, their optional direct OpenAI API key, or a configured loopback-only OpenAI-compatible server, and fail closed instead of falling back to a different provider.
 - CLIProxy connections are limited to the reviewed OpenAI Codex, Anthropic Claude, Google Antigravity, Moonshot Kimi, xAI, and Google Vertex flows exposed by the pinned CLIProxyAPI build. Authorization links are validated against exact HTTPS provider origins before the renderer can open them. Vertex imports require a service-account JSON shape, use a private bounded temporary file, and delete that upload after the local importer finishes.
 - All local bridge services bind to loopback. Their control and data endpoints require fresh, installer-generated random credentials, and the live-view identity check uses a nonce-bound proof.
