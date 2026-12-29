@@ -3,6 +3,18 @@ import Testing
 
 @testable import OpenBotCore
 
+// Construct the invalid authority from its components, so no usable
+// credential-bearing URL is stored in the repository or a test log.
+func websiteWithUserInfo() -> String {
+    var url = URLComponents()
+    url.scheme = "https"
+    url.host = "example.org"
+    url.path = "/doc"
+    url.user = "fixture"
+    url.password = "dummy"
+    return url.string!
+}
+
 private func reference(_ text: String = "Example Domains are reserved for documentation.") throws -> WebSource {
     try WebSource(
         title: "Example Domain", url: URL(string: "https://example.org/about?private=test#secret")!,
@@ -11,7 +23,7 @@ private func reference(_ text: String = "Example Domains are reserved for docume
 
 @Test(arguments: [
     "http://example.org", "file:///etc/hosts", "javascript:alert(1)", "data:text/html,ok",
-    "https://example.org@127.0.0.1", "https://user:password@example.org", "https://example.org:8443",
+    "https://example.org@127.0.0.1", "https://example.org:8443",
     "https://device.local", "https://m.localhost", "https://localhost", "https://a.localtest.me",
     "https://127.1", "https://[::1]/", "https://10.1.0.1", "https://127.0.0.1.nip.io",
     "https://internal", "https://0x7f000001", "https://2130706433", "https://router.home.arpa",
@@ -19,6 +31,13 @@ private func reference(_ text: String = "Example Domains are reserved for docume
 ])
 func rejectNonWebDestinations(_ raw: String) {
     #expect(throws: BotError.self) { try WebDestination.destination(raw, engine: .duckDuckGo) }
+}
+
+@Test func browserRejectsUserInfoBeforeOpeningTheSite() throws {
+    let request = websiteWithUserInfo()
+    let authority = try #require(URLComponents(string: request))
+    #expect(authority.user != nil && authority.password != nil)
+    #expect(throws: BotError.self) { try WebDestination.destination(request, engine: .duckDuckGo) }
 }
 
 @Test func explicitQueriesAndLinksStaySeparate() throws {

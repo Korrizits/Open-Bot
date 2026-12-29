@@ -26,7 +26,7 @@ import Testing
     let next = try #require(URL(string: "https://example.org/trails"))
     let bad = [
         "http://example.org/guide", "https://example.org/profile?token=secret", "https://example.org/sign-out",
-        "https://localhost/admin", "https://user:pass@example.org/doc", "https://example.org/checkout",
+        "https://localhost/admin", websiteWithUserInfo(), "https://example.org/checkout",
         "https://example.org/view?action=delete", "https://example.org/shop/purchase?confirm=true",
         "https://example.org/doc.pdf", "https://example.org/guide#again", "https://example.org/logout",
         "https://example.org/out?url=https://example.net", "https://example.org:8443/tools",
