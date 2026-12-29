@@ -129,7 +129,8 @@ import UniformTypeIdentifiers
             for streaming in [true, false] {
                 let connection = provider.connection(
                     model: "fixture", streams: streaming,
-                    location: provider == .azure ? "fixture-account" : nil)
+                    location: provider == .azure
+                        ? "fixture-account" : provider == .cloudflare ? String(repeating: "c", count: 32) : nil)
                 let request = try connection.request(key: "native-test", generation: generation)
                 try inspectPhoto(connection, input: generation, image: photo)
                 let fields =

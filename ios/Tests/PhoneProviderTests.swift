@@ -12,7 +12,10 @@ private let sampleChat = Generation(
 
 @Test(arguments: PhoneProvider.allCases)
 func phoneProviderKeepsKeysScopedToExactlyOneDestination(_ provider: PhoneProvider) throws {
-    let model = provider.connection(model: "fixture", location: provider == .azure ? "sample-resource" : nil)
+    let model = provider.connection(
+        model: "fixture",
+        location: provider == .azure
+            ? "sample-resource" : provider == .cloudflare ? String(repeating: "1", count: 32) : nil)
     #expect(try model.checked().provider == provider)
     #expect(model.base.hasPrefix("https://"))
     #expect(!model.base.contains("127.0.0.1") && !model.base.contains("localhost"))
@@ -113,4 +116,49 @@ func phoneProviderKeepsKeysScopedToExactlyOneDestination(_ provider: PhoneProvid
     var blocked = StreamDecoder(contentType: "application/json", streaming: false)
     for b in #"{"promptFeedback":{"blockReason":"SAFETY"}}"#.utf8 { try blocked.push(b) }
     #expect(throws: BotError.self) { try blocked.finish() }
+}
+
+@Test func workersAIRequiresAnExactAccountAndNeverMovesTheTokenToANewPath() throws {
+    let id = String(repeating: "ac01", count: 8)
+    let model = PhoneProvider.cloudflare.connection(model: "@cf/model", location: " \(id.uppercased()) ")
+    let request = try model.request(key: "example-token", generation: sampleChat)
+    #expect(
+        request.url?.absoluteString
+            == "https://api.cloudflare.com/client/v4/accounts/\(id)/ai/v1/chat/completions")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer example-token")
+    #expect(model.location == id)
+    var edited = model
+    edited.location = String(repeating: "7", count: 32)
+    #expect(throws: BotError.self) { try edited.request(key: "example", generation: sampleChat) }
+    for bad in [
+        "", id + "0", String(id.dropFirst()), "x" + String(id.dropLast()),
+        "../" + String(id.dropLast(3)), String(repeating: "１", count: 32), id + "/models", id + "?test#",
+    ] {
+        let choice = PhoneProvider.cloudflare.connection(model: "@cf/model", location: bad)
+        #expect(throws: BotError.self) { try choice.checked() }
+    }
+}
+
+@Test func responsesRoutesAndPublicCatalogsUseTheirOwnService() throws {
+    for (provider, endpoint) in [
+        (PhoneProvider.kimiCode, "https://api.kimi.ai/coding/v1"),
+        (.kimiCodeChina, "https://api.kimi.com/coding/v1"),
+        (.perplexityAgent, "https://api.perplexity.ai/v1"),
+    ] {
+        let connection = provider.connection(model: "demo")
+        let request = try connection.request(key: "fixture", generation: sampleChat)
+        #expect(connection.format == .responses)
+        #expect(request.url?.absoluteString == endpoint + "/responses")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture")
+        if provider == .perplexityAgent {
+            #expect(try connection.catalogRequest(key: "fixture").url?.absoluteString == endpoint + "/models")
+        }
+    }
+    let choice = PhoneProvider.deepInfra.connection(model: "fixture")
+    let catalog = try choice.catalogRequest(key: "never-send")
+    #expect(catalog.url?.absoluteString == "https://api.deepinfra.com/v1/openai/models")
+    #expect(catalog.value(forHTTPHeaderField: "Authorization") == nil)
+    #expect(
+        try choice.request(key: "example", generation: sampleChat).url?.absoluteString
+            == "https://api.deepinfra.com/v1/openai/chat/completions")
 }
