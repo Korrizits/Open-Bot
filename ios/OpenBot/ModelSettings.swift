@@ -17,8 +17,13 @@ struct ModelOptions: View {
     @Environment(Workshop.self) private var app
 
     var body: some View {
-        ForEach(LocalModel.allCases, id: \.self) { model in
+        let optionalReady = OfflineModelDownload.shared.ready && !OfflineModelDownload.shared.removing
+        let available = LocalModel.allCases.filter {
+            $0 != .qwen15 || optionalReady || app.state.bots.contains { $0.localModel == .qwen15 }
+        }
+        ForEach(available, id: \.self) { model in
             Text(model.name).tag(ModelSelection.local(model))
+                .disabled(model == .qwen15 && !optionalReady)
         }
         ForEach(app.state.models) { connection in
             Text(connection.name).tag(ModelSelection.connection(connection.id))
@@ -87,6 +92,7 @@ struct ModelList: View {
                     Spacer(minLength: 0)
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 }
+                OfflineModelRow()
             } header: {
                 Text("On this iPhone")
             } footer: {

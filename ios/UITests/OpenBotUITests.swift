@@ -120,6 +120,22 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertEqual(prompt.value as? String, "Unsent follow-up")
     }
 
+    @MainActor func testLargerOfflineModelRequiresExplicitDownloadAndDefaultsToWiFi() {
+        let app = launch()
+        open(app.buttons["welcome.models"], expecting: app.buttons["models.offline"])
+        let download = app.buttons["models.offline.start"]
+        open(app.buttons["models.offline"], expecting: download)
+        let cellular = app.switches["Allow cellular data"].firstMatch
+        waitFor(cellular)
+        XCTAssertEqual(cellular.value as? String, "0")
+        capture("Optional offline model")
+        open(download, expecting: app.buttons["Download over Wi-Fi"])
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Download over Wi-Fi"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(download.isEnabled)
+        XCTAssertFalse(app.buttons["Cancel download"].exists)
+    }
+
     @MainActor func testPrivateConversation() {
         let app = launch()
         let first = app.buttons["welcome.start"]
