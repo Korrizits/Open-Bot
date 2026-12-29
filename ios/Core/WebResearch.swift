@@ -99,7 +99,8 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         }
         let input = original.key.hasPrefix("please ") ? String(original.dropFirst(7)).trimmed : original
         let searches = [
-            "/web", "/search", "/read", "search the web for", "search online for",
+            "/web", "/search", "/read", "/browse", "search the web for", "search online for",
+            "browse for", "use the browser to find", "search the internet for", "research online",
             "search the web", "search for", "web search", "look up", "browse the web for", "google",
         ]
         for prefix in searches where input.key == prefix || input.key.hasPrefix(prefix + " ") {
@@ -111,7 +112,8 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         }
         let actions = [
             "read ", "summarize ", "summarise ", "open ", "get ", "analyze ", "check ",
-            "visit ", "fetch ", "what does ", "what’s on ", "what is on ",
+            "visit ", "fetch ", "what does ", "what’s on ", "what is on ", "go to ", "browse ",
+            "use the browser to ", "use your browser to ",
         ]
         guard
             input.key.hasPrefix("https://") || input.key.hasPrefix("http://")
