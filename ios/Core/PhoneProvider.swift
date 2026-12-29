@@ -66,6 +66,10 @@ enum PhoneProvider: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
+    var publicCatalog: Bool {
+        self == .openRouter || self == .ollama
+    }
+
     func connection(name: String = "", model: String = "", streams: Bool = true) -> Connection {
         Connection(
             name: name.trimmed.isEmpty ? rawValue : name.trimmed, format: format, base: base,

@@ -156,7 +156,12 @@ struct Connection: Identifiable, Equatable, Codable {
         guard let url = URL(string: try normalizedBase() + "/" + suffix) else {
             throw BotError("Check your server URL.")
         }
-        var request = try authenticated(url, key: key, timeout: 25)
+        // Public listings never need a credential, even when a key has
+        // already been entered in the editor.
+        var request =
+            provider?.publicCatalog == true
+            ? URLRequest(url: url, timeoutInterval: 25)
+            : try authenticated(url, key: key, timeout: 25)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request

@@ -33,7 +33,13 @@ func phoneProviderKeepsKeysScopedToExactlyOneDestination(_ provider: PhoneProvid
         let catalog = try model.catalogRequest(key: "sample-credential")
         #expect(catalog.httpMethod == "GET" && catalog.httpBody == nil)
         #expect(catalog.url?.host == request.url?.host)
-        #expect(catalog.value(forHTTPHeaderField: field) == request.value(forHTTPHeaderField: field))
+        if provider.publicCatalog {
+            #expect(catalog.value(forHTTPHeaderField: field) == nil)
+            #expect(try model.catalogRequest(key: "").url == catalog.url)
+        } else {
+            #expect(catalog.value(forHTTPHeaderField: field) == request.value(forHTTPHeaderField: field))
+            #expect(throws: BotError.self) { try model.catalogRequest(key: "") }
+        }
     } else {
         #expect(throws: BotError.self) { try model.catalogRequest(key: "sample-credential") }
     }

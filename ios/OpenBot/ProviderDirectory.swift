@@ -84,8 +84,11 @@ private struct PhoneConnectionEditor: View {
                 TextField("Model ID", text: $model).autocorrectionDisabled()
                     .textInputAutocapitalization(.never).accessibilityIdentifier("provider.model")
                 if provider.catalog {
-                    Button("Browse models", systemImage: "list.bullet") { review = true }
-                        .disabled(key.trimmed.isEmpty).accessibilityIdentifier("provider.browse")
+                    Button("Browse models", systemImage: "list.bullet") {
+                        if provider.publicCatalog { choosing = true } else { review = true }
+                    }
+                    .disabled(!provider.publicCatalog && key.trimmed.isEmpty)
+                    .accessibilityIdentifier("provider.browse")
                 }
                 Toggle("Stream replies", isOn: $streaming)
                 TextField("Connection name", text: $name).accessibilityIdentifier("provider.name")
@@ -97,9 +100,11 @@ private struct PhoneConnectionEditor: View {
                 }
             } footer: {
                 Text(
-                    provider.catalog
-                        ? "Select a model or enter an ID from your provider."
-                        : "Enter the exact model ID from your provider’s console.")
+                    provider.publicCatalog
+                        ? "Browse the public catalog without a key. You’ll need a key to test or save a model."
+                        : provider.catalog
+                            ? "Select a model or enter an ID from your provider."
+                            : "Enter the exact model ID from your provider’s console.")
             }
             Section {
                 if checking {

@@ -330,6 +330,7 @@ struct ModelBrowser: View {
                             }
                             .contentShape(Rectangle())
                         }
+                        .accessibilityIdentifier("catalog.item")
                     }
                     .overlay { if shown.isEmpty { ContentUnavailableView.search(text: search) } }
                     .searchable(text: $search, prompt: "Find a model")
