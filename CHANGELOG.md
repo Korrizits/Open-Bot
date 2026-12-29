@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.4.0 · iPhone
+
+- Let bots message one another directly. Follow the exchange from either conversation, stop the task from either side and return to the original answer. Use a specialist for research without replacing its unsent draft.
+- Open a real WebKit browser on the phone. Search a site, let a bot follow links, take over, resume and save cited excerpts. Optionally keep website data for one chat and clear it by domain.
+- Choose a ChatGPT account, authorize OpenRouter or configure a provider directly. The embedded CLIProxyAPI library handles local translation. The 26 presets and custom connections support five request formats. Hosted inference still requires a network connection and appropriate credentials.
+- Manage phone access from Settings. Find openings, review an event in Calendar, edit reminders, choose contact details, share a location, run an AlarmKit countdown and prepare an editable draft for Mail.
+- Search conversations and saved work, import selected memories and keep editable pages with revision history and Markdown or PDF export.
+- Choose local routine execution while the app is open, review recent runs or use a notification. Missed runs catch up at most once when you return.
+
+The [unsigned iPhone package](ios/README.md#get-it-onto-a-phone) includes the offline model and Live Activity extension. Keep the signing account and app identifier consistent when updating. The [desktop packages](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) remain at 0.3.0.
+
 ## 0.3.0
 
 Open Bot now has standalone applications for Apple Silicon Macs, Windows x64 and iPhones running iOS 26 or newer.
