@@ -30,30 +30,7 @@ enum WebDestination {
     static let invalid = BotError(
         "Use a public HTTPS website without a password, local address or custom port.")
 
-    // This is the top-level browsing policy. The web view additionally uses
-    // an isolated data store and never shares a provider session or API key.
-    static func allows(_ url: URL) -> Bool {
-        guard url.absoluteString.utf8.count <= 8192,
-            let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-            parts.scheme?.lowercased() == "https", parts.user == nil, parts.password == nil,
-            parts.port == nil || parts.port == 443,
-            let host = url.host(percentEncoded: true)?.lowercased(), host.count <= 253,
-            !host.hasSuffix("."), !host.contains(":"), !host.contains("%")
-        else { return false }
-        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard labels.count >= 2, let tld = labels.last, tld.count >= 2,
-            tld.first?.isLetter == true, !(tld.hasPrefix("0x")),
-            labels.allSatisfy({ label in
-                !label.isEmpty && label.count <= 63 && label.first != "-" && label.last != "-"
-                    && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
-            })
-        else { return false }
-        let internalNames = [
-            "localhost", "local", "localdomain", "home", "internal", "intranet", "lan", "corp", "arpa",
-            "onion", "invalid", "test", "example", "nip.io", "sslip.io", "localtest.me", "lvh.me",
-        ]
-        return !internalNames.contains { host == $0 || host.hasSuffix("." + $0) }
-    }
+    static func allows(_ url: URL) -> Bool { PublicWebsite.allows(url) }
 
     static func destination(_ raw: String, engine: SearchEngine) throws -> URL {
         let input = try raw.checked("a website or search", limit: 8192)
