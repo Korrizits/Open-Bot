@@ -284,7 +284,8 @@ final class OpenBotUITests: XCTestCase {
         capture("Connection received reply")
         let toggle = app.switches.matching(identifier: "connection.stream").firstMatch
         waitFor(toggle)
-        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        setSwitch(toggle, to: "0")
         let save = app.buttons.matching(identifier: "connection.save").firstMatch
         waitFor(save)
         XCTAssertFalse(check.isEnabled)
