@@ -8,6 +8,9 @@
             guard CommandLine.arguments.contains("--ui-test") else { return nil }
             let root = URL.temporaryDirectory.appendingPathComponent("ui-" + UUID().uuidString)
             let disk = WorkspaceDisk(directory: root)
+            if CommandLine.arguments.contains("--bot-messages") {
+                return try MessagingTestModel.workspace(disk)
+            }
             if CommandLine.arguments.contains("--offline-check") {
                 let app = try Workshop(disk: disk)
                 if CommandLine.arguments.contains("--apple-check"), let id = app.state.primaryID {
