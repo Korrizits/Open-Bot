@@ -33,6 +33,7 @@ const routes = {
   ],
 };
 const seen = new Set();
+const probes = new Set();
 let redirects = 0;
 let catalogs = 0;
 const fixture = http.createServer(async (req, res) => {
@@ -67,9 +68,14 @@ const fixture = http.createServer(async (req, res) => {
       return;
     }
     assert.equal(req.method, "POST");
-    const [style, value] = routes[req.url];
-    seen.add(style);
-    if (style === "gemini") {
+    const check = req.url.startsWith("/check/");
+    const [style, value] = routes[check ? req.url.slice(6) : req.url];
+    (check ? probes : seen).add(style);
+    if (check) {
+      assert.equal(req.headers.authorization, undefined);
+      assert.equal(req.headers["x-goog-api-key"], undefined);
+      assert.equal(req.headers["x-api-key"], undefined);
+    } else if (style === "gemini") {
       assert.equal(req.headers["x-goog-api-key"], "fixture-only");
       assert.equal(req.headers.authorization, undefined);
     } else if (style === "messages") {
@@ -80,13 +86,23 @@ const fixture = http.createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw);
+    const instruction = check
+      ? "This is a connection test."
+      : "Synthetic prompt";
+    const question = check ? "Reply with OK." : "Hello!";
+    assert.ok(!raw.includes("private marker"));
     if (style === "gemini") {
-      assert.equal(body.systemInstruction.parts[0].text, "Synthetic prompt");
-      assert.equal(body.contents.at(-1).parts[0].text, "Hello!");
+      assert.equal(body.systemInstruction.parts[0].text, instruction);
+      assert.equal(body.contents.length, 1);
+      assert.equal(body.contents.at(-1).parts[0].text, question);
     } else {
       assert.equal(body.model, "fixture");
       assert.equal(body.stream, true);
-      assert.equal((body.messages ?? body.input).at(-1).content, "Hello!");
+      const messages = body.messages ?? body.input;
+      const system = body.system ?? body.instructions;
+      assert.equal(messages.length, system ? 1 : 2);
+      assert.equal(system ?? messages[0].content, instruction);
+      assert.equal(messages.at(-1).content, question);
     }
     const stream = style !== "ollama";
     res.writeHead(200, {
@@ -132,11 +148,17 @@ fixture.listen(0, "127.0.0.1", () => {
   });
   test.on("exit", (code) => {
     fixture.close();
-    if (code || seen.size !== 5 || redirects !== 10 || catalogs !== 5)
+    if (
+      code ||
+      seen.size !== 5 ||
+      probes.size !== 5 ||
+      redirects !== 10 ||
+      catalogs !== 5
+    )
       process.exitCode = 1;
     else if (!process.exitCode)
       console.log(
-        "Model discovery and streaming passed for all five protocols with redirects blocked.",
+        "Discovery, isolated connection checks and streaming passed for all five protocols with redirects blocked.",
       );
   });
 });

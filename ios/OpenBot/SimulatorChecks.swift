@@ -209,6 +209,12 @@
             -> String
         {
             if let model, CommandLine.arguments.contains("--photo-review") {
+                if generation == ConnectionCheck.request {
+                    guard model.host == "example.org", generation.photos.isEmpty,
+                        generation.messages.count == 1
+                    else { throw BotError("Unexpected diagnostic request.") }
+                    return "OK"
+                }
                 let body = try model.request(key: "", generation: generation).httpBody ?? Data()
                 let includesImage = String(decoding: body, as: UTF8.self).contains("base64,")
                 guard generation.messages.last?.text.contains("Color swatch") == true,

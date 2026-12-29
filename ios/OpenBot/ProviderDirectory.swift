@@ -162,7 +162,9 @@ private struct PhoneConnectionEditor: View {
         .confirmationDialog("Test \(provider.rawValue)?", isPresented: $test, titleVisibility: .visible) {
             Button("Send test") { runTest() }
         } message: {
-            Text("Send “Reply with OK” to \(model) at \(connection.host). Provider charges may apply.")
+            Text(
+                "Send “\(ConnectionCheck.instruction)” and “\(ConnectionCheck.message)” to \(model) at \(connection.host)? Provider charges may apply."
+            )
         }
         .sheet(isPresented: $choosing) {
             ModelBrowser(connection: connection, key: key) { value in model = value }
@@ -177,11 +179,7 @@ private struct PhoneConnectionEditor: View {
         checkTask = Task {
             defer { checking = false }
             do {
-                let sample = Generation(
-                    instructions: "Keep the answer short.",
-                    messages: [
-                        Exchange(role: .user, text: "Reply with OK")
-                    ])
+                let sample = ConnectionCheck.request
                 let answer = try await DirectSession().complete(choice, key: key, generation: sample) { _ in }
                 try Task.checkCancellation()
                 verified = !answer.trimmed.isEmpty

@@ -185,6 +185,21 @@ final class Workshop {
         try change { $0.removeModel(id) }
     }
 
+    // Retrieve only the saved model's catalog. Keep the secret in this
+    // method rather than copying a Keychain value into a SwiftUI binding.
+    func catalog(for current: Connection) async throws -> [String] {
+        try Task.checkCancellation()
+        guard state.model(current.id) == current else { throw BotError("Reopen the saved connection.") }
+        let item = try current.checked()
+        guard item.gateway != .chatGPT else { throw BotError("Use Connect GPT to choose a plan model.") }
+        guard item.provider?.catalog != false else { throw BotError("Enter a model ID manually.") }
+        let key = item.hasKey && item.provider?.publicCatalog != true ? try secrets.read(item.id) : ""
+        let models = try await DirectSession().models(item, key: key)
+        try Task.checkCancellation()
+        guard state.model(item.id) == current else { throw BotError("Reopen the saved connection.") }
+        return models
+    }
+
     func disconnectAccount(_ id: UUID) throws {
         let models = Set(state.models.filter { $0.accountID == id && $0.gateway == .chatGPT }.map(\.id))
         guard !models.isEmpty else { return }

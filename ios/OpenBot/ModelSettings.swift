@@ -77,6 +77,7 @@ struct ModelList: View {
     @State private var adding = false
     @State private var gpt = false
     @State private var removing: Connection?
+    @State private var managing: Connection?
     @State private var problem: String?
 
     var body: some View {
@@ -140,16 +141,26 @@ struct ModelList: View {
             Section {
                 ForEach(app.state.models) { model in
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(model.name).font(.headline)
-                            Text(model.model).font(.subheadline)
-                            Text(model.gateway?.label ?? model.host).font(.footnote).foregroundStyle(.secondary)
+                        Button {
+                            managing = model
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(model.name).font(.headline)
+                                    Text(model.model).font(.subheadline)
+                                    Text(model.gateway?.label ?? model.host).font(.footnote).foregroundStyle(
+                                        .secondary)
+                                }.multilineTextAlignment(.leading)
+                                Spacer()
+                                if model.hasKey {
+                                    Image(systemName: "key.fill").font(.caption).foregroundStyle(.secondary)
+                                        .accessibilityLabel("Key saved")
+                                }
+                                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                            }.contentShape(.rect)
                         }
-                        Spacer()
-                        if model.hasKey {
-                            Image(systemName: "key.fill").font(.caption).foregroundStyle(.secondary)
-                                .accessibilityLabel("Key saved")
-                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("models.manage")
                         Button(role: .destructive) {
                             removing = model
                         } label: {
@@ -169,13 +180,14 @@ struct ModelList: View {
                 Text("Direct connections")
             } footer: {
                 Text(
-                    "Choose a connection from a bot’s profile to use it. You’ll review each send. Your phone connects directly to that provider."
+                    "Tap a connection to edit or test it. Choose it in a bot’s profile to use it. You’ll review each send."
                 )
             }
         }
         .navigationTitle("Models")
         .sheet(isPresented: $adding) { NewConnection() }
         .sheet(isPresented: $gpt) { GPTSetup() }
+        .sheet(item: $managing) { ConnectionSettings(connection: $0) }
         .confirmationDialog(
             "Remove \(removing?.name ?? "connection")?", isPresented: .hasValue($removing),
             titleVisibility: .visible, presenting: removing
@@ -298,7 +310,9 @@ struct NewConnection: View {
 struct ModelBrowser: View {
     let connection: Connection
     let key: String
+    var saved = false
     let select: (String) -> Void
+    @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @State private var identifiers: [String]?
@@ -351,7 +365,11 @@ struct ModelBrowser: View {
             .task(id: attempt) {
                 problem = nil
                 do {
-                    identifiers = try await DirectSession().models(connection, key: key)
+                    if saved {
+                        identifiers = try await app.catalog(for: connection)
+                    } else {
+                        identifiers = try await DirectSession().models(connection, key: key)
+                    }
                 } catch {
                     if !Task.isCancelled { problem = error.localizedDescription }
                 }
