@@ -211,7 +211,8 @@ struct Profile: View {
                         Portrait(room: bot, size: 33)
                         VStack(alignment: .leading) {
                             Text(bot.name).foregroundStyle(.primary)
-                            Text(app.state.model(bot.modelID)?.host ?? "On device").font(.caption)
+                            Text(app.state.model(bot.modelID)?.host ?? (bot.localModel ?? .automatic).name)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -231,16 +232,14 @@ struct Profile: View {
 
     private var modelSection: some View {
         Section {
-            Picker("Model", selection: $profile.modelID) {
-                Text("On device").tag(UUID?.none)
-                ForEach(app.state.models) { item in Text(item.name).tag(UUID?.some(item.id)) }
-            }
+            Picker("Model", selection: $profile.selection) { ModelOptions() }
+                .accessibilityIdentifier("profile.model")
             NavigationLink("Manage models") { ModelList() }
         } footer: {
             if let model = app.state.model(profile.modelID) {
                 Text("Review each send to \(model.host) before it leaves your phone.")
             } else {
-                Text("Apple Intelligence runs on this iPhone. There’s no automatic fallback to a server.")
+                Text((profile.localModel ?? .automatic).detail)
             }
         }
         .onChange(of: app.state.models.map(\.id)) { _, ids in

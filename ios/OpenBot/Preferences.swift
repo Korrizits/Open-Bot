@@ -22,7 +22,7 @@ struct Preferences: View {
                     }
                 } footer: {
                     Text(
-                        "On-device chat uses Apple Intelligence. Notes and text tools work offline even while the model downloads."
+                        "The built-in Qwen model works offline, even while Apple Intelligence is downloading. Choose a model in each bot’s profile."
                     )
                 }
                 Section {
@@ -99,6 +99,9 @@ struct Preferences: View {
                     LabeledContent(
                         "Open Bot",
                         value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                    NavigationLink("Model and runtime licenses") {
+                        ModelLicenses()
+                    }
                 } footer: {
                     Text("Independent, open-source software. Not affiliated with xAI or Apple.")
                 }

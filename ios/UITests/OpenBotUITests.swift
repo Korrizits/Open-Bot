@@ -130,8 +130,40 @@ final class OpenBotUITests: XCTestCase {
         message("3 words · 13 characters", in: app)
     }
 
-    @MainActor func testAppleIntelligenceWhenAvailable() throws {
+    @MainActor func testAutomaticLocalChatWithProductionDriver() {
         let app = launch(["--offline-check"])
+        open(app.buttons["welcome.start"], expecting: app.buttons["chat.details"])
+        send("What is 7 plus 4? Reply in digits only.", in: app)
+        let answer = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "message.bot", "11")
+        ).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 100), "A new bot should answer without a server.")
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 45))
+        capture("Automatic on-device answer")
+    }
+
+    @MainActor func testBundledQwenSelectedInBotProfile() {
+        let app = launch(["--offline-check"])
+        let details = app.buttons["chat.details"]
+        open(app.buttons["welcome.start"], expecting: details)
+        open(details, expecting: element("profile.name", in: app))
+        let choice = app.buttons["Qwen 2.5"].firstMatch
+        open(element("profile.model", in: app), expecting: choice)
+        choice.tap()
+        capture("Qwen selected")
+        open(app.buttons["profile.save"], expecting: details)
+        waitFor(app.staticTexts["Qwen 2.5 · Offline"])
+        send("What is the capital of France? Give just one word.", in: app)
+        let answer = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ AND label CONTAINS[c] %@", "message.bot", "Paris")
+        ).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 90), "Missing bundled model result.")
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 45))
+        capture("Offline Qwen reply")
+    }
+
+    @MainActor func testAppleIntelligenceWhenAvailable() throws {
+        let app = launch(["--offline-check", "--apple-check"])
         open(app.buttons["welcome.start"], expecting: app.buttons["chat.details"])
         if app.staticTexts["Available offline"].waitForExistence(timeout: 2) {
             throw XCTSkip("The system reports that its on-device model is unavailable.")

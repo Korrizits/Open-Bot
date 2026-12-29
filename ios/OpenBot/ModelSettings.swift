@@ -13,6 +13,34 @@ enum AppearanceChoice: String, CaseIterable {
     }
 }
 
+struct ModelOptions: View {
+    @Environment(Workshop.self) private var app
+
+    var body: some View {
+        ForEach(LocalModel.allCases, id: \.self) { model in
+            Text(model.name).tag(ModelSelection.local(model))
+        }
+        ForEach(app.state.models) { connection in
+            Text(connection.name).tag(ModelSelection.connection(connection.id))
+        }
+    }
+}
+
+struct ModelLicenses: View {
+    var body: some View {
+        ScrollView {
+            if let url = Bundle.main.url(forResource: "ModelLicenses", withExtension: "txt"),
+                let text = try? String(contentsOf: url, encoding: .utf8)
+            {
+                Text(verbatim: text).font(.footnote).textSelection(.enabled).padding()
+            } else {
+                Text("The license file couldn’t be read.")
+            }
+        }
+        .navigationTitle("Licenses").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct DeviceModelStatus: View {
     @Environment(\.scenePhase) private var scene
     @State private var unavailable = OnDeviceStatus.reason
@@ -41,7 +69,22 @@ struct ModelList: View {
 
     var body: some View {
         Form {
-            Section { DeviceModelStatus() }
+            Section {
+                DeviceModelStatus()
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "cpu").font(.title2).frame(width: 34, height: 34)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Qwen 2.5").font(.headline)
+                        Text("Included • 0.5B Instruct • 491 MB").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+            } header: {
+                Text("On this iPhone")
+            } footer: {
+                Text(LocalModel.automatic.detail)
+            }
             Section {
                 ForEach(app.state.models) { model in
                     HStack(spacing: 12) {

@@ -9,7 +9,11 @@
             let root = URL.temporaryDirectory.appendingPathComponent("ui-" + UUID().uuidString)
             let disk = WorkspaceDisk(directory: root)
             if CommandLine.arguments.contains("--offline-check") {
-                return try Workshop(disk: disk)
+                let app = try Workshop(disk: disk)
+                if CommandLine.arguments.contains("--apple-check"), let id = app.state.primaryID {
+                    try app.selectModel(.local(.apple), for: id)
+                }
+                return app
             }
             let app = try Workshop(disk: disk, engine: TestModel())
             if CommandLine.arguments.contains("--chat-preview") {

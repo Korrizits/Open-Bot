@@ -137,7 +137,7 @@ private final class AudioFeed: @unchecked Sendable {
                 pause("Send or clear your draft and finish the current reply before starting voice chat.")
                 return
             }
-            if let unavailable = OnDeviceStatus.reason {
+            if room.localModel == .apple, let unavailable = OnDeviceStatus.reason {
                 pause(unavailable)
                 return
             }

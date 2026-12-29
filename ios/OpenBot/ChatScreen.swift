@@ -148,12 +148,13 @@ struct ChatScreen: View {
                 if !room.isGroup {
                     Menu {
                         Picker("Model", selection: modelBinding) {
-                            Text("On device").tag(UUID?.none)
-                            ForEach(app.state.models) { Text($0.name).tag(UUID?.some($0.id)) }
+                            ModelOptions()
                         }
                         Button("Manage models") { showModels = true }
                     } label: {
-                        Label(app.state.model(room.modelID)?.name ?? "On device", systemImage: "cpu")
+                        Label(
+                            app.state.model(room.modelID)?.name ?? (room.localModel ?? .automatic).name,
+                            systemImage: "cpu")
                     }
                 }
                 Button {
@@ -181,9 +182,9 @@ struct ChatScreen: View {
         }
     }
 
-    private var modelBinding: Binding<UUID?> {
+    private var modelBinding: Binding<ModelSelection> {
         Binding(
-            get: { app.room(id)?.modelID },
+            get: { app.room(id)?.selection ?? .local(.automatic) },
             set: { next in
                 do { try app.selectModel(next, for: id) } catch { problem = error.localizedDescription }
             })
@@ -488,7 +489,7 @@ private struct EmptyChat: View {
             } else if let server = app.state.model(room.modelID) {
                 Text("Review each message before it goes to \(server.host).")
                     .font(.subheadline).foregroundStyle(.secondary)
-            } else if let unavailable {
+            } else if room.localModel == .apple, let unavailable {
                 Text(unavailable).font(.subheadline).foregroundStyle(.secondary)
                 Text("Available offline").font(.caption.weight(.medium)).foregroundStyle(.secondary).padding(
                     .top, 6)
@@ -499,7 +500,11 @@ private struct EmptyChat: View {
                 }
                 .controlSize(.small).buttonStyle(.bordered).buttonBorderShape(.capsule)
             } else {
-                Label("On this iPhone", systemImage: "lock.fill").font(.subheadline).foregroundStyle(.secondary)
+                let local = room.localModel ?? .automatic
+                let name =
+                    local == .automatic
+                    ? (unavailable == nil ? "On this iPhone" : "Qwen 2.5 · Offline") : local.name + " · Offline"
+                Label(name, systemImage: "lock.fill").font(.subheadline).foregroundStyle(.secondary)
             }
         }
         .multilineTextAlignment(.center)
