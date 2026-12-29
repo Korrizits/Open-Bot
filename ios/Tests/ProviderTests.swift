@@ -171,7 +171,7 @@ func liveAppleIntelligence() async throws {
 }
 
 @Test func catalogFetchIsExplicitAndHasNoPrompt() throws {
-    let initial = Connection.presets[0]
+    let initial = Connection.externalProxy
     #expect(initial.model.isEmpty)
     #expect(throws: BotError.self) { try initial.checked() }
     let first = try initial.catalogRequest(key: "local-demo")

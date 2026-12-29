@@ -245,7 +245,13 @@ final class OpenBotUITests: XCTestCase {
         capture("On-device mode")
         let name = element("model.name", in: app)
         open(app.buttons["models.add"], expecting: name)
-        XCTAssertEqual(name.value as? String, "CLIProxyAPI")
+        XCTAssertEqual(name.value as? String, "Custom")
+        XCTAssertFalse(app.buttons["model.browse"].isEnabled)
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        capture("Custom connection")
+        open(app.buttons["model.preset"], expecting: app.buttons["External CLIProxyAPI"])
+        app.buttons["External CLIProxyAPI"].tap()
+        XCTAssertTrue(app.buttons["model.browse"].wait(for: \.isEnabled, toEqual: true, timeout: 12))
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
         capture("Connection")
         open(app.buttons["model.browse"], expecting: app.buttons["Fetch models"])
@@ -254,7 +260,7 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertNotNil(cancel)
         cancel?.tap()
         XCTAssertTrue(app.buttons["Fetch models"].waitForNonExistence(timeout: 6))
-        XCTAssertEqual(name.value as? String, "CLIProxyAPI")
+        XCTAssertEqual(name.value as? String, "External CLIProxyAPI")
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
     }
 

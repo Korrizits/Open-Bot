@@ -94,7 +94,7 @@ import Testing
     #expect(fresh.state.models.isEmpty)
     #expect(fresh.room(id)?.modelID == nil)
     #expect(!fresh.state.welcomed)
-    var proxy = Connection.presets[0]
+    var proxy = Connection.externalProxy
     proxy.model = "fixture"
     let key = try fresh.addModel(proxy, key: "")
     try fresh.change { $0.welcomed = true }

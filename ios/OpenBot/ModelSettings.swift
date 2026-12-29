@@ -173,7 +173,7 @@ struct ModelList: View {
                 Button {
                     adding = true
                 } label: {
-                    Label("Custom endpoint or external proxy", systemImage: "plus")
+                    Label("Connect a custom model", systemImage: "plus")
                 }
                 .accessibilityIdentifier("models.add")
             } header: {
@@ -216,11 +216,12 @@ struct NewConnection: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Provider", selection: $preset) {
+                    Picker("Preset", selection: $preset) {
                         ForEach(Connection.presets.indices, id: \.self) { index in
                             Text(Connection.presets[index].name).tag(index)
                         }
                     }
+                    .accessibilityIdentifier("model.preset")
                     .onChange(of: preset) { _, next in
                         key = ""
                         connection = Connection.presets[next]
@@ -268,14 +269,19 @@ struct NewConnection: View {
                     )
                 }
                 Section {
-                    Label("Direct to \(connection.host)", systemImage: "network")
+                    Label("Built-in CLIProxyAPI", systemImage: "iphone")
+                    if !connection.base.trimmed.isEmpty {
+                        Label("Direct to \(connection.host)", systemImage: "network")
+                    }
                 } footer: {
-                    if Connection.presets[preset].name == "CLIProxyAPI" {
+                    if Connection.presets[preset] == Connection.externalProxy {
                         Text(
                             "127.0.0.1 means this iPhone. For a proxy on a Mac or PC, enter its trusted HTTPS address ending in /v1. A proxy is optional. Saving makes no request."
                         )
                     } else {
-                        Text("Saving a connection makes no request. The provider may charge for use.")
+                        Text(
+                            "Enter your provider’s HTTPS base URL. The built-in library prepares requests on this iPhone. Saving makes no request. Your provider may charge for use."
+                        )
                     }
                 }
             }

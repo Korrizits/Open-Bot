@@ -4,7 +4,11 @@ import Testing
 @testable import OpenBotCore
 
 @Test func cliProxyPresetIsOptInAndNeverCleartextOnLAN() throws {
-    let model = try #require(Connection.presets.first { $0.name == "CLIProxyAPI" })
+    let model = Connection.externalProxy
+    #expect(Connection.presets.first?.base == "")
+    #expect(Connection.presets.first?.format == .chat)
+    #expect(Connection.presets.last == model)
+    #expect(Connection.presets.filter { $0.base.contains("127.0.0.1") } == [model])
     #expect(model.base == "http://127.0.0.1:8317/v1")
     #expect(Workspace().models.isEmpty)
     #expect(Workspace().bots.allSatisfy { $0.modelID == nil })

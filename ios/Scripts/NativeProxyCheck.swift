@@ -158,6 +158,30 @@ import UniformTypeIdentifiers
                 }
             }
         }
+        // Custom endpoints must exercise the linked translator too. Compare
+        // decoded JSON, since key order isn't part of any provider's contract.
+        let messages =
+            [["role": "system", "content": generation.instructions]]
+            + generation.messages.map { ["role": $0.role.rawValue, "content": $0.text] }
+        for format in WireFormat.allCases {
+            for streams in [true, false] {
+                let custom = Connection(
+                    name: "Custom", format: format,
+                    base: "https://inference.example.org/v1", model: "custom-test", streams: streams)
+                let request = try custom.request(key: "native-test", generation: generation)
+                let expected = try EmbeddedProxy.adapt(
+                    format: format, model: custom.model, messages: messages, streaming: streams)
+                guard request.url?.host == "inference.example.org",
+                    let body = request.httpBody,
+                    let actual = try JSONSerialization.jsonObject(with: body) as? NSDictionary,
+                    let target = try JSONSerialization.jsonObject(with: expected) as? NSDictionary,
+                    actual.isEqual(target),
+                    !String(decoding: body, as: UTF8.self).contains("native-test")
+                else { throw BotError("Custom endpoint lost its local CLIProxyAPI translation.") }
+                try inspectPhoto(custom, input: generation, image: photo)
+            }
+        }
+        print("Verified custom endpoints in both streaming modes across \(WireFormat.allCases.count) formats.")
         if ProcessInfo.processInfo.environment["OPENBOT_IOS_PUBLIC_MODELS"] == "1" {
             for provider in PhoneProvider.allCases where provider.publicCatalog {
                 let connection = provider.connection()
