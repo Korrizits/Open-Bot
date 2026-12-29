@@ -97,6 +97,14 @@ async function smoke() {
     );
     await open();
     console.log("✓ Packaged chat launched in a temporary profile");
+    const original = await app.evaluate(({ BrowserWindow, screen }) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      const bounds = win.getBounds();
+      const width = screen.getDisplayMatching(bounds).workArea.width;
+      win.setSize(...win.getMinimumSize());
+      return { bounds, width, min: win.getMinimumSize()[0] };
+    });
+    await page.waitForFunction((width) => innerWidth === width, original.min);
     await label("View conversation details").click();
     await page
       .locator(
@@ -104,6 +112,8 @@ async function smoke() {
       )
       .first()
       .waitFor();
+    if (original.width > original.min)
+      await page.waitForFunction((width) => innerWidth > width, original.min);
     if (await label("Back to details").isVisible())
       await label("Back to details").click();
     await label("Private browser").waitFor();
@@ -113,8 +123,14 @@ async function smoke() {
       /Couldn't render this|unexpected error/,
     );
     await label("Close").click();
+    await page.waitForFunction((width) => innerWidth === width, original.min);
+    await app.evaluate(
+      ({ BrowserWindow }, bounds) =>
+        BrowserWindow.getAllWindows()[0].setBounds(bounds),
+      original.bounds,
+    );
     console.log(
-      "✓ Bot information panel displays browser and routine controls",
+      "✓ Bot details resize the window, expose local controls and restore its width",
     );
     const voice = async (mode) => {
       const [popup] = await Promise.all([

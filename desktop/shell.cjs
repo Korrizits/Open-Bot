@@ -8,6 +8,7 @@ const {
   nativeTheme,
   dialog,
   shell,
+  screen,
 } = require("electron");
 const version = require("./package.json").version;
 
@@ -191,6 +192,29 @@ function bindShell({
       }
       case "getWindowState":
         return windowState();
+      case "resizeWindowWidth": {
+        // The details pane uses the amount actually added to restore the
+        // window on close, including on a small or secondary display.
+        if (
+          !Number.isFinite(a.deltaWidth) ||
+          win.isFullScreen() ||
+          win.isMaximized()
+        )
+          return 0;
+        const bounds = win.getBounds();
+        const area = screen.getDisplayMatching(bounds).workArea;
+        const width = Math.max(
+          win.getMinimumSize()[0],
+          Math.min(area.width, bounds.width + Math.round(a.deltaWidth)),
+        );
+        if (width === bounds.width) return 0;
+        const x = Math.max(
+          area.x,
+          Math.min(bounds.x, area.x + area.width - width),
+        );
+        win.setBounds({ ...bounds, x, width });
+        return win.getBounds().width - bounds.width;
+      }
       case "isWindowShown":
         return win.isVisible();
       case "minimizeWindow":

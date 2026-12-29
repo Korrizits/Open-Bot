@@ -3,13 +3,14 @@
 (() => {
   const { ipcRenderer } = require("electron");
   let snapshot = {};
-  let button, stop, bar, banner, hideTimer;
+  let button, stop, bar, banner, hideTimer, layout;
   function render() {
     if (!bar) return;
     const label = snapshot.model || "Models";
     button.textContent = label + "  ⌄";
     button.title = "Choose model · " + label + " (⇧⌘M)";
     stop.hidden = !snapshot.busy;
+    layout?.();
   }
   function toast(message) {
     if (!banner) return;
@@ -244,21 +245,10 @@
         const header = document.querySelector(
           '[aria-label="View conversation details"]',
         );
-        const side = [
-          ...document.querySelectorAll(
-            'button[aria-label="Bot settings"],button[aria-label="Close"]',
-          ),
-        ]
-          .map((b) => b.getBoundingClientRect())
-          .find(
-            (r) =>
-              r.y >= 0 &&
-              r.y < 40 &&
-              r.width > 0 &&
-              r.x > innerWidth - 125 &&
-              r.x < innerWidth,
-          );
-        const space = side ? innerWidth - 334 : innerWidth - 18;
+        const side =
+          document.querySelector(".sand-info-pane:not([inert])")?.offsetWidth ??
+          0;
+        const space = innerWidth - (side ? side + 14 : 18);
         const width =
           space -
           (header?.getBoundingClientRect().right ?? innerWidth / 2) -
@@ -267,6 +257,7 @@
           width < 85 || !!document.querySelector('[aria-modal="true"]');
         bar.style.display = bar.hidden ? "none" : "flex";
         bar.style.right = innerWidth - space + "px";
+        button.hidden = !stop.hidden && width < 170;
         button.style.maxWidth =
           Math.min(230, Math.max(80, width - (stop.hidden ? 0 : 80))) + "px";
       }
@@ -279,8 +270,11 @@
       new MutationObserver(schedule).observe(document.body, {
         childList: true,
         subtree: true,
+        attributeFilter: ["inert", "aria-modal"],
       });
       addEventListener("resize", schedule);
+      addEventListener("transitionend", schedule);
+      layout = schedule;
       render();
       schedule();
       ipcRenderer.send("openbot:ready");
