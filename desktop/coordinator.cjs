@@ -280,7 +280,13 @@ class Coordinator {
       case "clearGeneratedRoomNameStamps":
         return { rooms: [] };
       case "getAgentAvatar":
-        return { dataUrl: null, version: s.bot(id).avatarVersion };
+        return s.avatar(id);
+      case "setAgentAvatarBytes": {
+        if (!Object.hasOwn(a, "pngBase64")) throw Error("Choose an avatar.");
+        const updated = s.transaction(() => s.setAvatar(id, a.pngBase64));
+        this.publish();
+        return updated;
+      }
       case "getBotTemplateExportPolicy":
         return { allowed: false };
       case "getTeachRecordingStatus":

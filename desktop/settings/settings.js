@@ -51,6 +51,12 @@ function scopes() {
     $("scope").value = "default";
   if (current && current === state.override) $("scope").value = "bot";
 }
+function imageOptions() {
+  $("imageOptions").hidden = !["chat", "responses"].includes(
+    $("protocol").value,
+  );
+}
+$("protocol").onchange = imageOptions;
 function edit(id) {
   for (const item of document.querySelectorAll("[data-page]"))
     item.removeAttribute("aria-current");
@@ -87,6 +93,9 @@ function edit(id) {
     $("base").value = m?.base ?? presets[k][1];
     $("model").value = m?.model ?? "";
     $("name").value = m?.name ?? "";
+    $("imageModel").value = m?.imageModel || "";
+    $("imageOptions").open = false;
+    imageOptions();
     $("stream").checked = m?.stream ?? true;
     $("images").checked = !!m?.images;
   }
@@ -107,7 +116,7 @@ function input() {
     botId: $("scope").value === "bot" ? state.selected : null,
     scope: $("scope").value,
   };
-  for (const id of ["name", "base", "model", "key", "protocol"])
+  for (const id of ["name", "base", "model", "imageModel", "key", "protocol"])
     r[id] = $(id).value.trim();
   for (const id of ["clearKey", "stream", "images"]) r[id] = $(id).checked;
   return r;
@@ -200,6 +209,8 @@ $("provider").onchange = () => {
   const [, base, format] = presets[$("provider").value];
   $("base").value = base;
   $("protocol").value = format;
+  $("imageModel").value = "";
+  imageOptions();
   $("key").value = "";
   $("model").value = "";
   $("catalog").replaceChildren();
@@ -213,6 +224,7 @@ $("key").oninput = () => {
 };
 $("base").oninput = () => {
   $("key").value = "";
+  $("imageModel").value = "";
   $("catalog").replaceChildren();
   $("choose").hidden = true;
 };

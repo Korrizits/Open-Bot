@@ -413,3 +413,14 @@ textarea {
     margin-top: 12px;
   }
 }
+details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 500;
+}
+details[open] summary {
+  margin-bottom: 12px;
+}
+details p {
+  margin-top: 8px;
+}

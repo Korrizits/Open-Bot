@@ -69,6 +69,11 @@ function validate(input, listing = false) {
     name: listing ? "" : clean(input.name || model, 300),
     stream: input.stream !== false,
     images: !!input.images,
+    ...(!listing &&
+    ["chat", "responses"].includes(protocol) &&
+    input.imageModel?.trim()
+      ? { imageModel: clean(input.imageModel, 300) }
+      : {}),
   };
 }
 function headers(c) {
@@ -385,7 +390,27 @@ async function onDevice(helper, instructions, messages, signal, onText) {
   if (!text.trim()) throw Error("Apple Intelligence returned an empty reply.");
   return text;
 }
+async function generateImage(connection, description, signal) {
+  if (
+    !connection.imageModel ||
+    !["chat", "responses"].includes(connection.protocol)
+  )
+    throw Error(
+      "Set an image model on this bot’s Chat Completions or Responses connection in Models.",
+    );
+  const response = await request(connection, "/images/generations", signal, {
+    model: connection.imageModel,
+    prompt: clean(description, 4000),
+    n: 1,
+  });
+  // Fetching arbitrary response URLs can forward personal data to another host.
+  const encoded = (await json(response))?.data?.[0]?.b64_json;
+  if (typeof encoded !== "string" || encoded.length > 11200000)
+    throw Error("This image model must return base64 image data up to 8 MB.");
+  return Buffer.from(encoded, "base64");
+}
 module.exports = {
+  generateImage,
   generate,
   validate,
   listModels,

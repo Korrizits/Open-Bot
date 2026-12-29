@@ -10,6 +10,8 @@ const {
   shell,
   screen,
 } = require("electron");
+const { mime } = require("./files.cjs");
+const { generateImage } = require("./models.cjs");
 const version = require("./package.json").version;
 
 const isolated = new WeakSet();
@@ -47,6 +49,12 @@ function from(win, e) {
     e.sender === win.webContents &&
     e.senderFrame === win.webContents.mainFrame
   );
+}
+function imageData(bytes) {
+  const type = mime(bytes);
+  if (!type?.startsWith("image/") || bytes.length > 8388608)
+    throw Error("Choose a PNG, JPEG or WebP image up to 8 MB.");
+  return "data:" + type + ";base64," + bytes.toString("base64");
 }
 function bindShell({
   win,
@@ -156,6 +164,59 @@ function bindShell({
     )
       return s.ui(method, a);
     switch (method) {
+      case "pickAvatarFile": {
+        const result = await dialog.showOpenDialog(win, {
+          title: "Choose an avatar",
+          properties: ["openFile"],
+          filters: [
+            { name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] },
+          ],
+        });
+        if (result.canceled || !result.filePaths.length) return null;
+        const file = result.filePaths[0];
+        const stat = await fs.promises.stat(file);
+        if (!stat.isFile() || stat.size > 8388608)
+          throw Error("Choose an image up to 8 MB.");
+        const bytes = await fs.promises.readFile(file);
+        return { fileName: path.basename(file), dataUrl: imageData(bytes) };
+      }
+      case "generateAgentAvatarImage": {
+        const id = s.get("selected");
+        const connection = s.connection(id);
+        if (!connection.imageModel) {
+          settings("models");
+          throw Error(
+            "Set an image model in your bot’s model connection first.",
+          );
+        }
+        const { response } = await dialog.showMessageBox(win, {
+          type: "question",
+          buttons: ["Cancel", "Generate"],
+          cancelId: 0,
+          defaultId: 0,
+          message: "Generate an avatar with " + connection.imageModel + "?",
+          detail:
+            "Only the description goes to " +
+            new URL(connection.base).host +
+            ". Your provider may charge for this image.",
+        });
+        if (response !== 1) throw Error("Image request canceled.");
+        const current = s.connection(id);
+        if (
+          id !== s.get("selected") ||
+          current.id !== connection.id ||
+          current.base !== connection.base ||
+          current.key !== connection.key ||
+          current.imageModel !== connection.imageModel
+        )
+          throw Error("The selected model changed. Try again.");
+        const bytes = await generateImage(
+          current,
+          a.description,
+          AbortSignal.timeout(180000),
+        );
+        return imageData(bytes);
+      }
       case "getServerPinnedAgents":
         return s.pins();
       case "synthesizeSpeech":

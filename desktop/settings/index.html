@@ -114,6 +114,21 @@
           >Display name <span>Optional</span
           ><input id="name" placeholder="Same as model ID" maxlength="180"
         /></label>
+        <details id="imageOptions">
+          <summary>Image generation</summary>
+          <label
+            >Image model ID <span>Optional, on the same server</span>
+            <input
+              id="imageModel"
+              placeholder="Your image model"
+              maxlength="300"
+            />
+          </label>
+          <p>
+            For the avatar generator. Your provider must support
+            OpenAI-compatible image generation and return image data.
+          </p>
+        </details>
         <div class="flags">
           <label class="flag"
             ><input type="checkbox" id="stream" checked />Stream replies</label

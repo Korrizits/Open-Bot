@@ -704,3 +704,25 @@ test("group recipients follow stable mention IDs, replies, mention order and @ev
   c.call("setGroupMembers", { id: room, memberIds: [id, third] });
   await assert.rejects(ask("More", { replyToId }), /no longer/);
 });
+test("profile photos stay out of the roster payload and are cleared on reset and deletion", (t) => {
+  const { id, store: s, c } = setup(t);
+  const image =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4//8/AwAI/AL+KDvzeAAAAABJRU5ErkJggg==";
+  const update = (pngBase64) =>
+    c.call("setAgentAvatarBytes", { id, pngBase64 });
+  const get = () => c.call("getAgentAvatar", { id });
+  assert.equal(get().dataUrl, null);
+  update(image);
+  assert.ok(get().version);
+  assert.equal(get().dataUrl, "data:image/png;base64," + image);
+  assert.ok(!JSON.stringify(c.rows()).includes(image));
+  assert.throws(() => update(image.slice(0, 46)));
+  assert.throws(() => update("not-a-picture"));
+  assert.throws(() => update(Buffer.from("<svg></svg>").toString("base64")));
+  assert.ok(get().version);
+  update(null);
+  assert.deepEqual(get(), { version: null, dataUrl: null });
+  update(image);
+  c.call("deleteAgents", { ids: [id] });
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM avatars").get().n, 0);
+});

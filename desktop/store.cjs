@@ -25,6 +25,7 @@ class Store {
         "CREATE TABLE IF NOT EXISTS ui(key TEXT PRIMARY KEY,value TEXT);" +
         "CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY, body TEXT NOT NULL,secret BLOB);" +
         "CREATE TABLE IF NOT EXISTS bots(id TEXT PRIMARY KEY, body TEXT NOT NULL);" +
+        "CREATE TABLE IF NOT EXISTS avatars(bot TEXT PRIMARY KEY REFERENCES bots(id) ON DELETE CASCADE,bytes BLOB NOT NULL);" +
         "CREATE TABLE IF NOT EXISTS entries(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE,bot TEXT REFERENCES bots(id) ON DELETE CASCADE,nonce TEXT,body TEXT NOT NULL,UNIQUE(bot,nonce));" +
         "CREATE INDEX IF NOT EXISTS conversation ON entries(bot,seq);",
     );
@@ -310,6 +311,47 @@ class Store {
       .prepare("UPDATE bots SET body=? WHERE id=?")
       .run(JSON.stringify(bot), id);
     return bot;
+  }
+  avatar(id) {
+    const version = this.bot(id).avatarVersion;
+    const bytes =
+      version &&
+      this.db.prepare("SELECT bytes FROM avatars WHERE bot=?").get(id)?.bytes;
+    return {
+      version,
+      dataUrl: bytes
+        ? "data:image/png;base64," + Buffer.from(bytes).toString("base64")
+        : null,
+    };
+  }
+  setAvatar(id, base64) {
+    this.bot(id);
+    if (base64 == null) {
+      this.db.prepare("DELETE FROM avatars WHERE bot=?").run(id);
+      return this.update(id, { avatarVersion: null });
+    }
+    const data = Buffer.from(string(base64, 1024 * 1024), "base64");
+    if (
+      data.toString("base64") !== base64 ||
+      data.length < 45 ||
+      data.toString("hex", 0, 16) !== "89504e470d0a1a0a0000000d49484452" ||
+      data.readUInt32BE(16) !== data.readUInt32BE(20) ||
+      !data.readUInt32BE(16) ||
+      data.readUInt32BE(16) > 512 ||
+      data.toString("hex", data.length - 8) !== "49454e44ae426082"
+    )
+      throw Error("Choose a square PNG avatar up to 512 pixels.");
+    this.db
+      .prepare(
+        "INSERT INTO avatars VALUES(?,?) ON CONFLICT(bot) DO UPDATE SET bytes=excluded.bytes",
+      )
+      .run(id, data);
+    return this.update(id, {
+      avatarVersion: Math.max(
+        (this.bot(id).avatarVersion || 0) + 1,
+        Date.now(),
+      ),
+    });
   }
   deleteBots(ids) {
     this.transaction(() => {

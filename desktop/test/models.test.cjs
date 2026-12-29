@@ -341,3 +341,42 @@ for (const protocol of ["chat", "messages", "responses", "ollama"]) {
     },
   );
 }
+test("an image connection sends only the prompt and selected image model to its own generation route", async (t) => {
+  const { generateImage } = require("../models.cjs");
+  const calls = [];
+  const bytes = fs.readFileSync(
+    path.resolve(__dirname, "../../assets/provider-icons/xai.png"),
+  );
+  const base = await fixture(t, (req, res, data) => {
+    calls.push({ route: req.url, data });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        data: [
+          calls.length === 1
+            ? { b64_json: bytes.toString("base64") }
+            : { url: "https://elsewhere.invalid/image.png" },
+        ],
+      }),
+    );
+  });
+  const c = validate({
+    base,
+    model: "chatbot",
+    protocol: "chat",
+    imageModel: "illustrator",
+  });
+  const signal = AbortSignal.timeout(12000);
+  await assert.rejects(
+    generateImage({ ...c, imageModel: null }, "Sunny", signal),
+  );
+  assert.deepEqual(await generateImage(c, "Sunny", signal), bytes);
+  assert.deepEqual(calls, [
+    {
+      route: "/v1/images/generations",
+      data: { model: "illustrator", prompt: "Sunny", n: 1 },
+    },
+  ]);
+  await assert.rejects(generateImage(c, "A second test", signal), /base64/);
+  assert.equal(calls.length, 2);
+});

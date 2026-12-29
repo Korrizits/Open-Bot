@@ -182,4 +182,4 @@ class Files {
     };
   }
 }
-module.exports = { Files };
+module.exports = { Files, mime };
