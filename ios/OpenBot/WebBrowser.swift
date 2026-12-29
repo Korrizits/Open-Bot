@@ -108,9 +108,12 @@ struct CapturedPage: Identifiable {
         #if DEBUG && targetEnvironment(simulator)
             if CommandLine.arguments.contains("--ui-test"),
                 CommandLine.arguments.contains("--test-page-sample"),
-                url.absoluteString == PageControlChecks.address
+                [PageControlChecks.address, PageControlChecks.second].contains(url.absoluteString)
             {
-                page.loadHTMLString(PageControlChecks.html, baseURL: url)
+                let html =
+                    url.absoluteString == PageControlChecks.address
+                    ? PageControlChecks.html : PageControlChecks.otherHTML
+                page.loadHTMLString(html, baseURL: url)
                 return
             }
         #endif

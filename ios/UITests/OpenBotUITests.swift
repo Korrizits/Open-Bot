@@ -862,6 +862,42 @@ final class OpenBotUITests: XCTestCase {
         return app
     }
 
+    @MainActor func testChooseTwoLiveTabsAndReturnOnlyTheirReviewedExcerptsToMyDraft() {
+        let question = "Read example.org/cedar-trail"
+        let app = openTrailRequest(question)
+        let visit = app.buttons["web.open"]
+        let controls = app.buttons["web.controls"]
+        open(visit, expecting: controls)
+        let tabs = app.buttons["web.tabs"]
+        let add = app.buttons["web.tab.add"]
+        open(tabs, expecting: add)
+        open(add, expecting: visit)
+        type("example.net/birch-hill", into: element("web.address", in: app), in: app)
+        open(visit, expecting: controls)
+        let compare = app.buttons["web.tabs.compare"]
+        open(tabs, expecting: compare)
+        let choices = app.buttons.matching(identifier: "web.compare.choice")
+        let preview = app.buttons["web.compare.preview"]
+        open(compare, expecting: preview)
+        XCTAssertEqual(choices.count, 2)
+        XCTAssertFalse(preview.isEnabled)
+        choices.element(boundBy: 1).press(forDuration: 0.18)
+        XCTAssertTrue(preview.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        let attach = app.buttons["web.compare.add"]
+        open(preview, expecting: attach)
+        let quotes = app.textViews.matching(identifier: "web.compare.excerpt")
+        XCTAssertEqual(quotes.count, 2)
+        let first = quotes.firstMatch.value as? String ?? ""
+        XCTAssertTrue(first.contains("Birch Hill"))
+        XCTAssertFalse(first.contains("exclude private input"))
+        capture("Review two open tabs")
+        open(attach, expecting: app.buttons["web.draft.1"])
+        waitFor(app.buttons["web.draft.0"])
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, question)
+        XCTAssertFalse(element("message.user", in: app).exists)
+        capture("Two tabs back in chat")
+    }
+
     @MainActor func testSavedTabsReopenOnDemandAndKeepTheUnsentDraft() {
         let question = "Read example.org/cedar-trail"
         let app = openTrailRequest(question)

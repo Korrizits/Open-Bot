@@ -3,6 +3,14 @@
 
     @MainActor enum PageControlChecks {
         static let address = "https://example.org/cedar-trail"
+        static let second = "https://example.net/birch-hill"
+        static let otherHTML = """
+            <!DOCTYPE html>
+            <html><head><title>Birch Hill nature walk</title></head>
+            <body><main><h1>Birch Hill</h1><p>This easy loop takes one hour.</p>
+            <form><input value="exclude private input"></form>
+            <p>The old gate closes at sunset. Dogs are allowed on a leash.</p></main></body></html>
+            """
         static let html = """
             <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
             <title>Cedar trail guide</title>
