@@ -65,6 +65,9 @@ for target in "$app" "$widget"; do
     test "$(readkey "$target" DTPlatformName)" = iphoneos || fail "Expected device platform."
     test "$(xcrun lipo -archs "$executable")" = arm64 || fail "Expected arm64."
     xcrun vtool -show-build "$executable" | grep -Eq 'platform[[:space:]]+IOS$' || fail "Expected device binary."
+    if LC_ALL=C grep -aEq '/Users/[^/]+/|/var/folders/|DerivedData/Build/Intermediates' "$executable"; then
+        fail "Local build path in distribution executable."
+    fi
     if strings "$executable" | grep -Eq -- '--ui-test|--test-island|--test-handoff|--chat-preview|--reply-cards|--offline-check|--qwen-check|--apple-check|TestModel'; then
         fail "Simulator fixture in distribution build."
     fi
