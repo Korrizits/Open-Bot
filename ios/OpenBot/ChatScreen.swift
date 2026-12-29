@@ -15,6 +15,7 @@ struct ChatScreen: View {
     @State private var routineDraft: Routine?
     @State private var showRoutines = false
     @State private var reviewing: Turn?
+    @State private var botRequest: DelegationDraft?
     @State private var preview: Document?
     @State private var camera = false
     @State private var picker = false
@@ -62,6 +63,7 @@ struct ChatScreen: View {
                     Text(request.explanation)
                 }
                 .sheet(item: $preview) { FilePreview(room: id, file: $0) }
+                .sheet(item: $botRequest) { BotRequest($0, in: id) }
                 .fileImporter(
                     isPresented: $importFile, allowedContentTypes: LocalFile.types,
                     allowsMultipleSelection: false
@@ -196,6 +198,7 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             ThreadView(
                 room: room, startAt: route.message, show: { preview = $0 },
+                consult: { openRequest($0) }, navigate: navigate,
                 reply: { message in
                     app.editDraft(id) { $0.quote = message.id }
                     keyboard = true
@@ -206,9 +209,13 @@ struct ChatScreen: View {
                     keyboard = true
                 },
                 retry: { post in
+                    if post.delegation != nil {
+                        openRequest(.retry(post.id))
+                        return
+                    }
                     guard
                         let source = room.posts.prefix(while: { $0.id != post.id }).last(where: {
-                            $0.role == .user
+                            $0.role == .user && $0.delegation == nil
                         }
                         )
                     else { return }
@@ -258,7 +265,14 @@ struct ChatScreen: View {
                     .regularMaterial, in: .rect(cornerRadius: 18))
             }
             if !room.draft.attachments.isEmpty || loading { draftFiles(room) }
-            if room.isGroup { mentions(room) }
+            if room.isGroup {
+                mentions(room)
+            } else {
+                PrivateMentions(room: room) { text in
+                    draft.wrappedValue = text
+                    keyboard = true
+                }
+            }
             HStack(alignment: .bottom, spacing: 8) {
                 attachMenu(room)
                 HStack(alignment: .bottom, spacing: 3) {
@@ -350,6 +364,13 @@ struct ChatScreen: View {
                 Label("Offline tools", systemImage: "iphone")
             }
             if !room.isGroup {
+                if !room.hidden {
+                    Button {
+                        openRequest(.compose)
+                    } label: {
+                        Label("Message another bot", systemImage: "at")
+                    }
+                }
                 Button {
                     showTools = true
                 } label: {
@@ -458,10 +479,22 @@ struct ChatScreen: View {
     }
 
     private func submitMessage() {
+        guard !openRequest(.mention) else { return }
         do {
             let turn = try app.prepare(id)
             if !turn.remote.isEmpty { reviewing = turn } else { accept(turn, approved: false) }
         } catch { problem = error.localizedDescription }
+    }
+
+    // Invalid addresses also consume the action. Never fall through and
+    // accidentally submit an intended bot message to this chat's provider.
+    @discardableResult private func openRequest(_ start: DelegationStart) -> Bool {
+        do {
+            guard let request = try app.state.delegation(start, in: id) else { return false }
+            keyboard = false
+            botRequest = request
+        } catch { problem = error.localizedDescription }
+        return true
     }
 
     private func accept(_ turn: Turn, approved: Bool) {

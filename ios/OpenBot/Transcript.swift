@@ -4,6 +4,8 @@ struct ThreadView: View {
     let room: Room
     let startAt: UUID?
     let show: (Document) -> Void
+    let consult: (DelegationStart) -> Void
+    let navigate: (UUID?, UUID?) -> Void
     let reply: (Post) -> Void
     let insert: (String) -> Void
     let retry: (Post) -> Void
@@ -146,7 +148,9 @@ struct ThreadView: View {
         return HStack(alignment: .bottom, spacing: 0) {
             if outgoing { Spacer(minLength: 55) }
             VStack(alignment: outgoing ? .trailing : .leading, spacing: 6) {
-                if room.isGroup, let name = post.authorName {
+                if let stamp = post.delegation {
+                    BotMessageLink(chat: room.id, post: post, stamp: stamp, navigate: navigate)
+                } else if room.isGroup, let name = post.authorName {
                     HStack(spacing: 5) {
                         if let author = app.room(post.author) { Portrait(room: author, size: 18) }
                         Text(name).font(.caption.weight(.medium)).foregroundStyle(.secondary)
@@ -177,8 +181,9 @@ struct ThreadView: View {
                 if post.status == .interrupted && post.text != "Stopped" {
                     Text("Stopped").font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
                 }
-                if post.status == .failed {
-                    Button("Try again") { retry(post) }.font(.subheadline.weight(.medium)).padding(.leading, 8)
+                if post.status == .failed || (post.status == .interrupted && post.delegation != nil) {
+                    Button(post.delegation == nil ? "Try again" : "Review again") { retry(post) }
+                        .font(.subheadline.weight(.medium)).padding(.leading, 8)
                 }
                 if let reaction = post.reaction {
                     Button(reaction) { app.react(reaction, to: post.id, in: room.id) }
@@ -233,10 +238,27 @@ struct ThreadView: View {
                 Button(symbol) { app.react(symbol, to: post.id, in: room.id) }
             }
         }
-        Button {
-            reply(post)
-        } label: {
-            Label("Reply", systemImage: "arrowshape.turn.up.left")
+        if post.delegation == nil {
+            Button {
+                reply(post)
+            } label: {
+                Label("Reply", systemImage: "arrowshape.turn.up.left")
+            }
+            if !room.isGroup, !room.hidden, post.canAskAnotherBot {
+                Button {
+                    consult(.message(post.id))
+                } label: {
+                    Label("Ask another bot", systemImage: "at")
+                }
+            }
+        } else if post.role == .bot, post.status == .done,
+            let peer = post.delegation?.peer(of: room.id)
+        {
+            Button {
+                consult(.followUp(post.id))
+            } label: {
+                Label("Follow up with \(peer.name)", systemImage: "arrowshape.turn.up.left")
+            }
         }
         if !post.text.isEmpty {
             Button {
@@ -265,7 +287,7 @@ struct ThreadView: View {
             Button {
                 retry(post)
             } label: {
-                Label("Try again", systemImage: "arrow.clockwise")
+                Label(post.delegation == nil ? "Try again" : "Review again", systemImage: "arrow.clockwise")
             }
         }
     }
