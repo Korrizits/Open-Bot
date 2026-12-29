@@ -108,14 +108,16 @@ struct ShareEditor: View {
                             }
                         }
                         if let problem {
+                            Section { Text(problem).foregroundStyle(.red) }
+                        }
+                        if inbox != nil {
                             Section {
-                                Text(problem).foregroundStyle(.red)
-                                if !copy {
-                                    Button("Use clipboard instead") {
-                                        self.problem = nil
-                                        copy = true
-                                    }
+                                Button(copy ? "Use shared inbox instead" : "Use clipboard instead") {
+                                    problem = nil
+                                    copy.toggle()
                                 }
+                                .accessibilityIdentifier("share.copyMode")
+                                .disabled(saving)
                             }
                         }
                     }

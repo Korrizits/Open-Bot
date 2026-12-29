@@ -63,5 +63,49 @@
                 ).firstMatch.exists)
             capture("Shared reply from host")
         }
+
+        @MainActor func testShareSheetLinkWaitsForTheBrowser() throws {
+            let (app, host) = try share("Share example link")
+            let save = host.buttons["share.confirm"].firstMatch
+            XCTAssertTrue(host.staticTexts["example.org"].firstMatch.waitForExistence(timeout: 40))
+            XCTAssertEqual(save.label, "Save")
+            capture("Save shared link")
+            tap(save)
+            XCTAssertTrue(host.staticTexts["Shared"].waitForExistence(timeout: 25))
+            app.activate()
+            tap(app.buttons["shares.item"].firstMatch)
+            tap(app.buttons["Attach to Scout"])
+            XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+            tap(app.buttons["chat.send"])
+            XCTAssertTrue(app.buttons["web.run"].waitForExistence(timeout: 25))
+            XCTAssertTrue(app.buttons["web.open"].label.contains("example.org"))
+            capture("Review shared website from host")
+        }
+
+        @MainActor func testPhotoFromAnotherApplicationViaDeviceOnlyClipboard() throws {
+            let (app, host) = try share("Share blue swatch")
+            let confirm = host.buttons["share.confirm"].firstMatch
+            XCTAssertTrue(host.staticTexts["Shared photo.jpg"].firstMatch.waitForExistence(timeout: 40))
+            tap(host.buttons["share.copyMode"].firstMatch)
+            XCTAssertTrue(confirm.wait(for: \.label, toEqual: "Copy", timeout: 10))
+            capture("Share photo with clipboard")
+            tap(confirm)
+            XCTAssertTrue(host.staticTexts["Shared"].waitForExistence(timeout: 25))
+            app.activate()
+            tap(app.navigationBars.buttons["BackButton"])
+            tap(app.buttons["home.add"])
+            tap(app.buttons["Shared items"])
+            XCTAssertFalse(app.buttons["shares.item"].firstMatch.exists)
+            let paste = app.buttons["shares.paste"].firstMatch
+            XCTAssertTrue(paste.wait(for: \.isEnabled, toEqual: true, timeout: 15))
+            tap(paste)
+            let attach = app.buttons["Attach to Scout"]
+            XCTAssertTrue(attach.waitForExistence(timeout: 30))
+            capture("Review photo from clipboard")
+            tap(attach)
+            XCTAssertTrue(app.buttons["Remove Shared photo.jpg"].waitForExistence(timeout: 25))
+            XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+            capture("Photo from share sheet in draft")
+        }
     }
 #endif

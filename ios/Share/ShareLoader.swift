@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import UIKit
 import UniformTypeIdentifiers
 
 // Only consume representations supplied by the host app. This extension
@@ -11,8 +12,10 @@ enum ShareLoader {
             throw ShareFailure("Share one photo, PDF, text file, link or selection at a time.")
         }
         let offered = source.registeredTypeIdentifiers.compactMap { UTType($0) }
-        if let type = offered.first(where: { $0.conforms(to: .image) }) {
-            return try await file(source, type: type, kind: .image)
+        let types = offered.filter { $0.conforms(to: .image) }
+        if let type = types.first(where: { $0 != .image }) ?? types.first {
+            do { return try await file(source, type: type, kind: .image) } catch RepresentationIssue.objectImage
+            { return try await objectImage(source, type: type) }
         }
         if offered.contains(where: { $0.conforms(to: .pdf) }) {
             return try await file(source, type: .pdf, kind: .pdf)
@@ -86,6 +89,52 @@ enum ShareLoader {
         return text
     }
 
+    private enum RepresentationIssue: Error { case objectImage }
+
+    // A UIKit host can offer a UIImage under public.image. The temporary
+    // “file” may be an object representation, not bytes recognized by
+    // ImageIO. Ask the provider for its object. Never unarchive arbitrary
+    // incoming data or retain the source metadata.
+    @MainActor private static func objectImage(_ source: NSItemProvider, type: UTType) async throws
+        -> SharePackage
+    {
+        var bytes: Data?
+        if source.canLoadObject(ofClass: UIImage.self) {
+            bytes = await withCheckedContinuation { result in
+                source.loadObject(ofClass: UIImage.self) { @Sendable item, _ in
+                    result.resume(returning: thumbnail(item as? UIImage))
+                }
+            }
+        }
+        if bytes == nil {
+            bytes = await withCheckedContinuation { result in
+                source.loadItem(forTypeIdentifier: type.identifier, options: nil) { @Sendable item, _ in
+                    if let data = item as? Data, data.count <= SharePackage.limit {
+                        result.resume(returning: data)
+                    } else {
+                        result.resume(returning: thumbnail(item as? UIImage))
+                    }
+                }
+            }
+        }
+        guard let bytes, bytes.count <= SharePackage.limit else {
+            throw ShareFailure("Couldn’t prepare this photo. Try a smaller image or share a JPEG file.")
+        }
+        do {
+            return try SharePackage(kind: .image, name: "Shared photo.jpg", bytes: try jpeg(bytes)).checked()
+        } catch RepresentationIssue.objectImage {
+            throw ShareFailure("Couldn’t read the image pixels. Share the photo as a JPEG or PNG.")
+        }
+    }
+
+    private static func thumbnail(_ image: UIImage?) -> Data? {
+        guard let image, let pixels = image.cgImage, pixels.width > 0, pixels.height > 0,
+            pixels.width <= 16_000_000 / pixels.height
+        else { return nil }
+        let preview = image.preparingThumbnail(of: CGSize(width: 2048, height: 2048))
+        return (preview ?? image).jpegData(compressionQuality: 0.96)
+    }
+
     @MainActor private static func file(
         _ source: NSItemProvider, type: UTType, kind: SharePackage.Kind
     ) async throws -> SharePackage {
@@ -96,7 +145,10 @@ enum ShareLoader {
             // returns. Finish the bounded read inside that callback.
             source.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
                 do {
-                    guard let url, url.isFileURL else { throw ShareFailure("Couldn’t load this file.") }
+                    guard let url, url.isFileURL else {
+                        if kind == .image { throw RepresentationIssue.objectImage }
+                        throw ShareFailure("Couldn’t load this file.")
+                    }
                     let values = try url.resourceValues(forKeys: [
                         .fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey,
                     ])
@@ -135,9 +187,11 @@ enum ShareLoader {
         ]
         let output = NSMutableData()
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-            let writer = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil)
-        else { throw ShareFailure("Choose a different photo.") }
+            CGImageSourceGetCount(source) > 0,
+            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { throw RepresentationIssue.objectImage }
+        guard let writer = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil)
+        else { throw ShareFailure("Couldn’t create a JPEG copy of this photo.") }
         CGImageDestinationAddImage(
             writer, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
         guard CGImageDestinationFinalize(writer) else { throw ShareFailure("Couldn’t prepare this photo.") }
