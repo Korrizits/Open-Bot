@@ -16,9 +16,10 @@ struct WorkspaceHome: View {
     @State private var path: [ChatRoute] = []
     @State private var query = ""
     @State private var editor: Editor?
+    @State private var adding = false
     @State private var settings = false
     @State private var models = false
-    @State private var search = false
+    @FocusState private var search: Bool
     @State private var problem: String?
     @State private var voice: VoiceRequest?
     @State private var launcher = LaunchCenter.shared
@@ -72,30 +73,33 @@ struct WorkspaceHome: View {
 
     private var navigation: some View {
         NavigationStack(path: $path) {
-            List {
-                if query.trimmed.isEmpty {
-                    let rooms = app.state.visible
-                    let pinned = rooms.filter(\.pinned)
-                    if !pinned.isEmpty { pins(pinned) }
-                    ForEach(rooms.filter { !$0.pinned }) { room in row(room) }
-                } else {
-                    SearchResults(query: query.trimmed, open: open)
-                }
-            }
-            .overlay {
-                if app.state.visible.isEmpty && query.trimmed.isEmpty {
-                    ContentUnavailableView {
-                        Label("No visible chats", systemImage: "bubble.left.and.bubble.right")
-                    } description: {
-                        Text("Create a bot or find a hidden conversation in Settings.")
-                    } actions: {
-                        Button("New Bot") { newRoom(false) }.buttonStyle(.bordered)
+            VStack(spacing: 0) {
+                List {
+                    if query.trimmed.isEmpty {
+                        let rooms = app.state.visible
+                        let pinned = rooms.filter(\.pinned)
+                        if !pinned.isEmpty { pins(pinned) }
+                        ForEach(rooms.filter { !$0.pinned }) { room in row(room) }
+                    } else {
+                        SearchResults(query: query.trimmed, open: open)
                     }
                 }
+                .overlay {
+                    if app.state.visible.isEmpty && query.trimmed.isEmpty {
+                        ContentUnavailableView {
+                            Label("No visible chats", systemImage: "bubble.left.and.bubble.right")
+                        } description: {
+                            Text("Create a bot or find a hidden conversation in Settings.")
+                        } actions: {
+                            Button("New Bot") { newRoom(false) }.buttonStyle(.bordered)
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollDismissesKeyboard(.interactively)
+                queryField
             }
-            .listStyle(.plain)
             .navigationTitle("Bots")
-            .searchable(text: $query, isPresented: $search, prompt: "Search bots, messages, and files")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -106,27 +110,55 @@ struct WorkspaceHome: View {
                     .accessibilityLabel("Settings").accessibilityIdentifier("home.settings")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            newRoom(false)
-                        } label: {
-                            Label("New Bot", systemImage: "plus.bubble")
-                        }
-                        Button {
-                            newRoom(true)
-                        } label: {
-                            Label("New group chat", systemImage: "person.2")
-                        }
+                    Button {
+                        adding = true
                     } label: {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel("New chat").accessibilityIdentifier("home.add")
+                    .confirmationDialog("New chat", isPresented: $adding) {
+                        Button("New Bot") { newRoom(false) }
+                        Button("New group chat") { newRoom(true) }
+                        Button("Cancel", role: .cancel) {}
+                    }
                 }
             }
             .navigationDestination(for: ChatRoute.self) { route in
                 ChatScreen(route: route, voice: $voice, navigate: open)
             }
         }
+    }
+
+    // Keep search in a stable bottom row. A collapsing system search bar can
+    // repeatedly invalidate the list's offsets while popping back from a chat.
+    private var queryField: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search bots, messages, and files", text: $query)
+                    .focused($search).submitLabel(.search)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .onSubmit { search = false }
+                    .accessibilityIdentifier("home.search")
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 16).frame(minHeight: 46)
+            .glassEffect(.regular, in: .capsule)
+            if search {
+                Button("Cancel") {
+                    query = ""
+                    search = false
+                }
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 8)
     }
 
     private func begin(models: Bool) {

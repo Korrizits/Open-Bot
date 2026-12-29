@@ -190,38 +190,44 @@ struct ChatScreen: View {
     }
 
     private func transcript(_ room: Room) -> some View {
-        ThreadView(
-            room: room, startAt: route.message, show: { preview = $0 },
-            reply: { message in
-                app.editDraft(id) { $0.quote = message.id }
-                keyboard = true
-            },
-            insert: { snippet in
-                let quote = "> " + snippet.replacingOccurrences(of: "\n", with: "\n> ")
-                app.editDraft(id) { $0.text += ($0.text.isEmpty ? "" : "\n\n") + quote + "\n" }
-                keyboard = true
-            },
-            retry: { post in
-                guard
-                    let source = room.posts.prefix(while: { $0.id != post.id }).last(where: { $0.role == .user }
-                    )
-                else { return }
-                if room.draft.ready {
-                    problem = "Send or clear your draft before retrying."
-                    return
+        // Keep the composer outside the scroll view so the interactive
+        // keyboard-dismiss gesture cannot consume touches on Send.
+        VStack(spacing: 0) {
+            ThreadView(
+                room: room, startAt: route.message, show: { preview = $0 },
+                reply: { message in
+                    app.editDraft(id) { $0.quote = message.id }
+                    keyboard = true
+                },
+                insert: { snippet in
+                    let quote = "> " + snippet.replacingOccurrences(of: "\n", with: "\n> ")
+                    app.editDraft(id) { $0.text += ($0.text.isEmpty ? "" : "\n\n") + quote + "\n" }
+                    keyboard = true
+                },
+                retry: { post in
+                    guard
+                        let source = room.posts.prefix(while: { $0.id != post.id }).last(where: {
+                            $0.role == .user
+                        }
+                        )
+                    else { return }
+                    if room.draft.ready {
+                        problem = "Send or clear your draft before retrying."
+                        return
+                    }
+                    app.editDraft(id) {
+                        $0 = Draft(text: source.text, attachments: source.attachments, quote: source.quote)
+                    }
+                    submit()
                 }
-                app.editDraft(id) {
-                    $0 = Draft(text: source.text, attachments: source.attachments, quote: source.quote)
+            )
+            .overlay {
+                if room.posts.isEmpty && !keyboard && room.draft.text.isEmpty {
+                    EmptyChat(room: room) { value in insertTool(value) }
                 }
-                submit()
             }
-        )
-        .overlay {
-            if room.posts.isEmpty && !keyboard && room.draft.text.isEmpty {
-                EmptyChat(room: room) { value in insertTool(value) }
-            }
+            composer(room)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer(room) }
         .background(Color(uiColor: .systemBackground))
     }
 
@@ -261,8 +267,19 @@ struct ChatScreen: View {
                         .padding(.leading, 16).padding(.vertical, 11)
                         .accessibilityIdentifier("chat.prompt")
                     if room.draft.ready {
-                        roundButton("arrow.up", title: "Send", action: submit)
-                            .accessibilityIdentifier("chat.send").disabled(loading)
+                        Button {
+                            submit()
+                        } label: {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .resizable().scaledToFit().frame(width: 36, height: 36)
+                                .symbolRenderingMode(.monochrome)
+                                .foregroundStyle(Color(uiColor: .label))
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain).disabled(loading)
+                        .accessibilityLabel("Send").accessibilityIdentifier("chat.send")
+                        .zIndex(2)
                     } else if app.running(id) {
                         roundButton("stop.fill", title: "Stop reply") { app.stop(id) }
                     } else {

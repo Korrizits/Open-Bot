@@ -30,7 +30,7 @@ struct ThreadView: View {
                         }
                         .id(post.id)
                     }
-                    Spacer().frame(height: 1).id("latest")
+                    Color.clear.frame(height: 1).id("latest")
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
@@ -44,7 +44,13 @@ struct ThreadView: View {
                 nearBottom = next
             }
             .onChange(of: room.posts.last?.id) { _, _ in
-                if nearBottom || room.posts.last?.role == .user {
+                // An offline command inserts its user message and result
+                // together. The extra height can put both below the keyboard
+                // before the scroll geometry reports the new bottom.
+                guard let latest = room.posts.last else { return }
+                if nearBottom || latest.role == .user || latest.role == .local
+                    || (latest.status == .streaming && room.posts.dropLast().last?.role == .user)
+                {
                     withAnimation(reduced ? nil : .snappy) { scroll.scrollTo("latest", anchor: .bottom) }
                 }
             }
@@ -89,6 +95,7 @@ struct ThreadView: View {
             "Open this link?", isPresented: .hasValue($link), titleVisibility: .visible, presenting: link
         ) { url in
             Button("Open in browser") { openURL(url) }
+            Button("Keep chatting") { link = nil }
         } message: { url in
             Text(url.absoluteString)
         }
