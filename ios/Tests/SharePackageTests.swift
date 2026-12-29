@@ -175,6 +175,15 @@ private actor ShareService: Inference {
     #expect(app.state.rooms[0].posts.isEmpty)
     #expect(await service.requests.isEmpty)
     #expect(try inbox.item(share.id) == share)
+    try inbox.holdForReview(share)
+    try app.change { $0.rooms[0].modelID = nil }
+    let waiting = try inbox.item(share.id)
+    #expect(waiting.needsReview == true && !waiting.sendLocally)
+    #expect(app.state.localRecipient(for: waiting) == nil)
+    #expect(throws: BotError.self) {
+        try app.sendLocalShare(share, from: inbox, document: file, bytes: share.bytes)
+    }
+    #expect(await service.requests.isEmpty)
 }
 
 @Test @MainActor func sharedLinksOpenAWebsiteRequestAndNeverReplaceAnExistingDraft() throws {

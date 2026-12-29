@@ -57,6 +57,7 @@ struct SharePackage: Codable, Equatable, Identifiable, Sendable {
     var note = ""
     var recipient: ShareRecipient?
     var sendLocally = false
+    var needsReview: Bool?
 
     var preview: String? {
         guard kind == .text || kind == .link else { return nil }
@@ -91,7 +92,7 @@ struct SharePackage: Codable, Equatable, Identifiable, Sendable {
             note.count <= 2000, note.utf8.count <= 12_000, !note.contains("\0"),
             (recipient?.name.utf8.count ?? 0) <= 1024
         else { throw ShareFailure("Choose a simpler filename and a note of up to 2,000 characters.") }
-        if sendLocally && (recipient?.local != true || kind == .link) {
+        if sendLocally && (needsReview == true || recipient?.local != true || kind == .link) {
             throw ShareFailure("Open this item in Open Bot to choose where to send it.")
         }
         switch kind {
@@ -131,6 +132,7 @@ struct SharePackage: Codable, Equatable, Identifiable, Sendable {
         var item = try decode(data)
         item.id = UUID()
         item.sendLocally = false
+        item.needsReview = nil
         item.recipient = nil
         return try item.checked(now: now)
     }
@@ -260,6 +262,16 @@ struct ShareInbox: Sendable {
         let share = try SharePackage.stored(read(url(id), limit: SharePackage.encodedLimit))
         guard share.id == id else { throw ShareFailure("This share is incomplete.") }
         return try share.checked(now: now)
+    }
+
+    // Once the owner has seen this item fall back to review, a later
+    // foreground transition must not silently retry delivery.
+    func holdForReview(_ share: SharePackage) throws {
+        guard share.sendLocally, try item(share.id) == share else { return }
+        var held = share
+        held.sendLocally = false
+        held.needsReview = true
+        try write(held.encoded(), to: url(share.id))
     }
 
     func remove(_ id: UUID) throws {

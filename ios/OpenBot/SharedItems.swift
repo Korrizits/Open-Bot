@@ -65,6 +65,7 @@ final class SharedItems {
                             // failure leaves the original available for review.
                         }
                     }
+                    if item.sendLocally { try inbox.holdForReview(item) }
                     let recipient = item.recipient.flatMap { target -> String? in
                         guard let current = app.room(target.id), !current.hidden, current.name == target.name
                         else { return nil }
@@ -73,7 +74,7 @@ final class SharedItems {
                     entries.append(
                         Entry(
                             id: id, name: item.name, kind: item.kind,
-                            detail: item.sendLocally
+                            detail: item.sendLocally || item.needsReview == true
                                 ? "Couldn’t send automatically · Review draft" : recipient ?? "Choose a chat"))
                 } catch is CancellationError {
                     return
