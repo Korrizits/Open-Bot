@@ -93,6 +93,8 @@ struct WebIntent: Equatable, Sendable, Identifiable {
     var researcher: BotIdentity?
     var siteSearch: WebsiteSearch?
     var reviewFirst = false
+    var readingOrder: ReadingOrder?
+    var invalidLinks: String?
 
     // Following an older citation is independent of the message the
     // owner has been writing. Never send or replace that draft on return.
@@ -107,6 +109,7 @@ struct WebIntent: Equatable, Sendable, Identifiable {
     }
 
     var pageLimit: Int {
+        if let readingOrder { return readingOrder.pages.count }
         if siteSearch != nil { return 2 }
         let prompt = question.key
         guard let url = URL(string: address), WebDestination.allows(url),
@@ -132,7 +135,8 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         }
         return Self(
             address: request.address, question: request.question, researcher: BotIdentity(bot),
-            siteSearch: request.siteSearch)
+            siteSearch: request.siteSearch, reviewFirst: request.reviewFirst,
+            readingOrder: request.readingOrder, invalidLinks: request.invalidLinks)
     }
 
     func addressQuestion(_ question: String) -> String {
@@ -145,10 +149,18 @@ struct WebIntent: Equatable, Sendable, Identifiable {
             return nil
         }
         let original = draft.text.trimmed
-        guard !original.isEmpty, !original.contains(where: \.isNewline), original.count <= 8192 else {
-            return nil
-        }
+        guard !original.isEmpty, original.count <= 8192 else { return nil }
         let input = original.key.hasPrefix("please ") ? String(original.dropFirst(7)).trimmed : original
+        do {
+            if let order = try ReadingOrder.parse(input), let first = order.pages.first {
+                return WebIntent(address: first.absoluteString, question: order.question, readingOrder: order)
+            }
+        } catch {
+            return WebIntent(
+                address: "", question: "Compare these sources.", reviewFirst: true,
+                invalidLinks: error.localizedDescription)
+        }
+        guard !original.contains(where: \.isNewline) else { return nil }
         if let search = WebsiteSearch.parse(input) {
             return WebIntent(
                 address: search.site.absoluteString,
@@ -171,7 +183,7 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         }
         let actions = [
             "read ", "summarize ", "summarise ", "open ", "get ", "analyze ", "check ",
-            "visit ", "fetch ", "what does ", "what’s on ", "what is on ", "go to ", "browse ",
+            "visit ", "fetch ", "what does ", "what’s on ", "what is on ", "go to ", "browse ", "compare ",
             "use the browser to ", "use your browser to ",
         ]
         guard
