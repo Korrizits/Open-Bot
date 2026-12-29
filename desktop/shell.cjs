@@ -1,7 +1,7 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
-const { pathToFileURL } = require("node:url");
+const { fileURLToPath } = require("node:url");
 const {
   ipcMain,
   MessageChannelMain,
@@ -18,16 +18,45 @@ const isolated = new WeakSet();
 function isolate(session, directory) {
   if (isolated.has(session)) return;
   isolated.add(session);
-  const root = pathToFileURL(directory + path.sep).href;
+  const roots = [path.resolve(directory)];
+  if (process.platform === "win32") {
+    // Chromium expands short Windows path components before dispatch. Resolve
+    // the known disk directory only; never probe an arbitrary requested path.
+    const match = /^(.+?)\\[^\\]+\.asar(?:\\|$)/i.exec(directory);
+    const ancestor = match?.[1] || directory;
+    roots.push(
+      path.join(
+        fs.realpathSync.native(ancestor),
+        path.relative(ancestor, directory),
+      ),
+    );
+  }
+  function inside(url) {
+    if (!url.startsWith("file:")) return false;
+    try {
+      const parsed = new URL(url);
+      if (parsed.hostname) return false;
+      const file = fileURLToPath(parsed);
+      return roots.some((root) => {
+        const rel = path.relative(root, file);
+        return (
+          !!rel &&
+          rel !== ".." &&
+          !rel.startsWith(".." + path.sep) &&
+          !path.isAbsolute(rel)
+        );
+      });
+    } catch {
+      return false;
+    }
+  }
   // Model calls run in the main process. Neither renderer can send network
   // requests, load remote pixels, or navigate to neighboring files.
   session.webRequest.onBeforeRequest((details, callback) => {
     const url = details.url;
     callback({
       cancel:
-        !url.startsWith(root) &&
-        !url.startsWith("blob:") &&
-        !url.startsWith("data:"),
+        !inside(url) && !url.startsWith("blob:") && !url.startsWith("data:"),
     });
   });
   session.setPermissionCheckHandler(() => false);
