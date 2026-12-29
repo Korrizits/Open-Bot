@@ -389,6 +389,9 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(result.label.localizedCaseInsensitiveContains("Results"))
         XCTAssertGreaterThan(result.label.count, 120, "A page heading alone is not a list of results.")
         capture("Website search result")
+        open(app.buttons["web.saved.browse"], expecting: app.buttons["web.open"])
+        XCTAssertTrue(app.buttons["web.open"].label.contains("python.org"))
+        XCTAssertFalse(app.buttons["web.capture"].exists)
     }
 
     @MainActor func testSavedWebsiteDataSeparatedClearedAndReopened() {

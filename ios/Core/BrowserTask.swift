@@ -155,11 +155,11 @@ struct BrowserTrail: Equatable, Sendable {
         return observation
     }
 
-    func draft(updating original: Draft) throws -> Draft {
+    func draft(updating original: Draft, preserveText: Bool = false) throws -> Draft {
         guard !sources.isEmpty else { throw BotError("Read a website before adding sources.") }
         var result = original
         for source in sources { try result.addSource(source) }
-        if WebIntent.suggest(original) != nil || original.text.trimmed.isEmpty {
+        if (!preserveText && WebIntent.suggest(original) != nil) || original.text.trimmed.isEmpty {
             result.text = question.trimmed.isEmpty ? "Summarize the attached sources." : question
         }
         return result

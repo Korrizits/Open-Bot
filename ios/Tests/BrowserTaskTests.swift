@@ -3,6 +3,26 @@ import Testing
 
 @testable import OpenBotCore
 
+@Test func readingAnOlderSourcePreservesEvenARecognizedWebRequest() throws {
+    let older = try #require(URL(string: "https://example.org/article"))
+    let revisit = WebIntent.revisiting(older)
+    let unrelated = Draft(text: "Search www.python.org for asyncio")
+    let task = try #require(WebIntent.suggest(unrelated))
+    #expect(!task.requiresDraft(unrelated))
+    #expect(revisit.requiresDraft(unrelated))
+    #expect(revisit.requiresDraft(Draft()))
+    #expect(task.requiresDraft(Draft(text: "Keep this note")))
+    #expect(task.requiresDraft(Draft(text: "Don’t send my reply yet", quote: UUID())))
+    #expect(task.requiresDraft(Draft(attachments: [UUID()])))
+
+    var pages = BrowserTrail(question: "Summarize a previous source")
+    _ = try pages.add(page: older, title: "Example", text: "Earlier page", anchors: [])
+    let result = try pages.draft(updating: unrelated, preserveText: revisit.reviewFirst)
+    #expect(result.text == unrelated.text)
+    #expect(result.webSources?.first?.url == older)
+    #expect(unrelated.webSources == nil)
+}
+
 @Test func onePageSummariesNeverTriggerLinkSelectionUnlessTheOwnerAsksToExplore() throws {
     let request = try #require(WebIntent.suggest(Draft(text: "Summarize https://example.org in one sentence")))
     #expect(request.pageLimit == 1)

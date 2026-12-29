@@ -91,7 +91,7 @@ struct BotLibrary: View {
         }
         .sheet(item: $page) { PageViewer(chat: id, route: $0) }
         .sheet(item: $file) { FilePreview(room: id, file: $0) }
-        .sheet(item: $source) { SavedSource(item: $0) }
+        .sheet(item: $source) { SavedSource(item: $0, roomID: id) }
         .sheet(item: $site) { destination in LibraryLink(chat: id, item: destination) }
         .confirmationDialog(
             "Delete this page and its saved versions?", isPresented: .hasValue($removing),
@@ -173,7 +173,7 @@ private struct LibraryLink: View {
                 }
                 if WebDestination.allows(item.url) {
                     Button("Read in Open Bot") {
-                        browse = WebIntent(address: item.url.absoluteString, question: "")
+                        browse = .revisiting(item.url)
                     }
                 }
                 Button("Open in browser") { open(item.url) }

@@ -138,7 +138,7 @@ struct ThreadView: View {
                 return .handled
             }
         )
-        .sheet(item: $source) { SavedSource(item: $0) }
+        .sheet(item: $source) { SavedSource(item: $0, roomID: room.id) }
         .sheet(
             item: $link,
             onDismiss: {

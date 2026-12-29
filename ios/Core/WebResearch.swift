@@ -92,6 +92,19 @@ struct WebIntent: Equatable, Sendable, Identifiable {
     var question: String
     var researcher: BotIdentity?
     var siteSearch: WebsiteSearch?
+    var reviewFirst = false
+
+    // Following an older citation is independent of the message the
+    // owner has been writing. Never send or replace that draft on return.
+    static func revisiting(_ url: URL) -> Self {
+        Self(address: url.absoluteString, question: "", reviewFirst: true)
+    }
+
+    func requiresDraft(_ original: Draft) -> Bool {
+        if reviewFirst { return true }
+        if original.quote != nil || !original.attachments.isEmpty || original.phoneData != nil { return true }
+        return !original.text.trimmed.isEmpty && researcher == nil && Self.suggest(original) == nil
+    }
 
     var pageLimit: Int {
         if siteSearch != nil { return 2 }

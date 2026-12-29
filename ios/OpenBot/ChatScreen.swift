@@ -68,7 +68,7 @@ struct ChatScreen: View {
                 }
                 .sheet(item: $preview) { FilePreview(room: id, file: $0) }
                 .sheet(item: $web) { WebResearchView(roomID: id, intent: $0) }
-                .sheet(item: $savedSource) { SavedSource(item: $0) }
+                .sheet(item: $savedSource) { SavedSource(item: $0, roomID: id) }
                 .sheet(item: $botRequest) { BotRequest($0, in: id) }
                 .fileImporter(
                     isPresented: $importFile, allowedContentTypes: LocalFile.types,
@@ -217,7 +217,7 @@ struct ChatScreen: View {
                 consult: { openRequest($0) }, navigate: navigate,
                 read: { source in
                     keyboard = false
-                    web = WebIntent(address: source.absoluteString, question: room.draft.text)
+                    web = .revisiting(source)
                 },
                 reply: { message in
                     app.editDraft(id) { $0.quote = message.id }

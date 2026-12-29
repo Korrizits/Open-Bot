@@ -31,7 +31,8 @@ struct WebResearchView: View {
         return bot
     }
     private var needsDraft: Bool {
-        app.room(roomID)?.isGroup != false || app.room(roomID)?.modelID != nil || reader?.modelID != nil
+        original.map(intent.requiresDraft) != false || app.room(roomID)?.isGroup != false
+            || app.room(roomID)?.modelID != nil || reader?.modelID != nil
             || browser.profile != nil
     }
     private var mayRead: Bool {
@@ -386,7 +387,7 @@ struct WebResearchView: View {
             return
         }
         do {
-            var next = try trail.draft(updating: original)
+            var next = try trail.draft(updating: original, preserveText: intent.reviewFirst)
             if intent.researcher != nil {
                 next.text = intent.addressQuestion(trail.question)
             }
@@ -431,7 +432,9 @@ struct WebResearchView: View {
         }
         var draft = original
         try draft.addSource(source)
-        if WebIntent.suggest(original) != nil || draft.text.trimmed.isEmpty || intent.researcher != nil {
+        if (!intent.reviewFirst && WebIntent.suggest(original) != nil) || draft.text.trimmed.isEmpty
+            || intent.researcher != nil
+        {
             draft.text = intent.addressQuestion(
                 intent.question.trimmed.isEmpty ? "Summarize the attached sources." : intent.question)
         }
@@ -532,9 +535,11 @@ struct SourceCard: View {
 
 struct SavedSource: View {
     let item: WebSource
+    let roomID: UUID
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var open
     @State private var confirm = false
+    @State private var browse: WebIntent?
 
     var body: some View {
         NavigationStack {
@@ -558,16 +563,29 @@ struct SavedSource: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button("Open website") { confirm = true }.buttonStyle(.bordered).padding()
-                    .confirmationDialog(
-                        "Visit \(item.url.host ?? "website")?", isPresented: $confirm, titleVisibility: .visible
-                    ) {
-                        Button("Open in browser") {
-                            guard WebDestination.allows(item.url) else { return }
-                            open(item.url)
+                HStack(spacing: 12) {
+                    Button {
+                        browse = .revisiting(item.url)
+                    } label: {
+                        Label("Read in Open Bot", systemImage: "globe").frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent).accessibilityIdentifier("web.saved.browse")
+                    Button("Open in browser", systemImage: "safari") { confirm = true }
+                        .labelStyle(.iconOnly).buttonStyle(.bordered)
+                        .confirmationDialog(
+                            "Visit \(item.url.host ?? "website")?", isPresented: $confirm,
+                            titleVisibility: .visible
+                        ) {
+                            Button("Open in browser") {
+                                guard WebDestination.allows(item.url) else { return }
+                                open(item.url)
+                            }
                         }
-                    }
+                }
+                .controlSize(.large).padding(.horizontal).padding(.vertical, 10)
+                .background(.bar)
+                .disabled(!WebDestination.allows(item.url))
             }
+            .sheet(item: $browse) { WebResearchView(roomID: roomID, intent: $0) }
         }
     }
 }
