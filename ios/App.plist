@@ -77,6 +77,10 @@
             </dict>
         </dict>
     </dict>
+    <key>NSHomeKitUsageDescription</key>
+    <string>Connect Apple Home to check accessories you select and send changes you confirm on this iPhone.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Confirm a change to a lock, garage door or security system you selected in Apple Home.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Connect to the model endpoint you selected on your local network after you confirm a message.</string>
     <key>NSSupportsLiveActivities</key>

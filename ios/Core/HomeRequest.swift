@@ -236,9 +236,11 @@ enum HomeProperty: String, Sendable, Equatable {
         }
         switch self {
         case .temperature, .setPoint:
-            return value.formatted(.number.precision(.fractionLength(0...1))) + " °C"
+            let celsius = value.formatted(.number.precision(.fractionLength(0...2)))
+            let fahrenheit = (value * 9 / 5 + 32).formatted(.number.precision(.fractionLength(0...2)))
+            return "\(celsius) °C (\(fahrenheit) °F)"
         case .humidity, .brightness, .speed, .position:
-            return value.formatted(.number.precision(.fractionLength(0...1))) + "%"
+            return value.formatted(.number.precision(.fractionLength(0...2))) + "%"
         case .lock: return value == 2 ? "Jammed" : "Unknown"
         case .garage:
             return value == 2 ? "Opening" : value == 3 ? "Closing" : value == 4 ? "Stopped" : "Unknown"

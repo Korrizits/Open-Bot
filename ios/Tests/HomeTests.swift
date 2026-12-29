@@ -93,6 +93,9 @@ private func accessory(_ category: HomeRequest.Category = .light, room: String =
         }
         let request = try value(0).change(to: 1, for: item)
         try request.validate(for: item, reading: value(0), authenticated: true)
+        #expect(request.receipt(after: [value(0)]).contains("accepted the request"))
+        #expect(request.receipt(after: []).contains("latest status"))
+        #expect(!request.receipt(after: [value(1)]).contains("accepted the request"))
         #expect(throws: BotError.self) {
             try request.validate(for: item, reading: value(0), authenticated: false)
         }
@@ -107,6 +110,7 @@ private func accessory(_ category: HomeRequest.Category = .light, room: String =
             try request.validate(for: item, reading: different, authenticated: true)
         }
     }
+    #expect(HomeProperty.temperature.display(20).contains("68 °F"))
     #expect(HomeProperty.lock.display(2) == "Jammed")
     #expect(HomeProperty.security.display(4) == "Alarm triggered")
     #expect(HomeProperty.garage.display(2) == "Opening")

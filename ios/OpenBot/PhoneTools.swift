@@ -6,6 +6,7 @@ private struct PhoneSheet: Identifiable {
     enum Action {
         case clock(ClockRequest, Draft?)
         case location
+        case home(HomeRequest)
         case event(SystemEvent)
         case reminder(ReminderRoute)
         case agenda(PhoneAgenda)
@@ -60,6 +61,7 @@ struct PhoneTools: View {
                     )
                 }
                 Section {
+                    action("Apple Home", "house", "home") { show(.home(HomeRequest())) }
                     action("Timers & alarms", "timer", "clock") { show(.clock(.defaultTimer, nil)) }
                     action("New calendar event", "calendar.badge.plus", "newEvent") { show(.event(.new())) }
                     action("New reminder", "checklist", "newReminder") { show(.reminder(ReminderRoute())) }
@@ -70,7 +72,7 @@ struct PhoneTools: View {
                         action("Draft in Messages", "message", "messages") { show(.message(composeText)) }
                     }
                 } header: {
-                    Text("Create")
+                    Text("Actions")
                 } footer: {
                     Text(
                         "You review changes on this iPhone. Selected accounts may sync events and reminders. Only the system composer can send a message."
@@ -117,6 +119,7 @@ struct PhoneTools: View {
                 switch item.action {
                 case .clock(let value, let draft):
                     ClockEditor(chat: room, initial: value, original: draft, thread: thread)
+                case .home(let request): HomePanel(request: request, receipt: record)
                 case .location:
                     LocationEditor { value in
                         do { try attach(value) } catch { problem = error.localizedDescription }
@@ -157,6 +160,7 @@ struct PhoneTools: View {
     private func startRequested() {
         switch requested {
         case .clock(let value): show(.clock(value, original))
+        case .home(let request): show(.home(request))
         case .location: show(.location)
         case .event: show(.event(.new()))
         case .newEvent(let description): show(.event(.new(description)))

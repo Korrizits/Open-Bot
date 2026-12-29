@@ -119,6 +119,22 @@ struct HomeChange: Equatable, Sendable {
         }
     }
 
+    func receipt(after latest: [HomeReading]) -> String {
+        let property = reading.property
+        let text = property.display(target)
+        let verified = latest.first { $0.id == reading.id && $0.property == property }?.value == target
+        if !verified {
+            return
+                "Apple Home accepted the request for \(item.title) (\(property.rawValue.lowercased()) · \(text)). Check the accessory for its latest status."
+        }
+        switch property {
+        case .power, .lock, .garage:
+            return "\(item.title) is \(text.lowercased())."
+        default:
+            return "\(item.title) · \(property.rawValue) is now \(text)."
+        }
+    }
+
     var summary: String {
         "\(item.title) · \(item.location)\n\(reading.property.rawValue) from \(reading.text) to \(reading.property.display(target))"
     }

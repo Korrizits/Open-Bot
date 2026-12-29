@@ -485,6 +485,74 @@ final class OpenBotUITests: XCTestCase {
     }
 
     #if targetEnvironment(simulator)
+        @MainActor private func homeRequest(_ text: String) -> XCUIApplication {
+            let app = launch(["--test-home"])
+            let prompt = element("chat.prompt", in: app)
+            open(app.buttons["welcome.start"], expecting: prompt)
+            type(text, into: prompt, in: app)
+            open(app.buttons["chat.send"], expecting: app.buttons["Open Apple Home controls"])
+            open(app.buttons["Open Apple Home controls"], expecting: app.buttons["homeKit.connect"])
+            capture("Connect Apple Home")
+            XCTAssertFalse(element("homeKit.receipt", in: app).exists)
+            return app
+        }
+
+        @MainActor func testAppleHomeControlNeedsExplicitConfirmationAndKeepsAPrivateReceipt() {
+            let app = homeRequest("Turn on the study lamp")
+            let item = element("homeKit.item.Reading lamp", in: app)
+            open(app.buttons["homeKit.connect"], expecting: item)
+            XCTAssertFalse(element("homeKit.item.Front door", in: app).exists)
+            capture("Apple Home filter")
+            let turnOn = app.buttons["homeKit.set.On"]
+            open(item, expecting: turnOn)
+            let confirm = app.alerts.buttons["Confirm change"].firstMatch
+            open(turnOn, expecting: confirm)
+            capture("Review accessory change")
+            app.alerts.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 12))
+            XCTAssertFalse(element("homeKit.receipt", in: app).exists)
+            open(turnOn, expecting: confirm)
+            confirm.tap()
+            waitFor(element("homeKit.receipt", in: app))
+            waitFor(app.buttons["homeKit.set.Off"])
+            XCTAssertFalse(turnOn.exists)
+            capture("Updated Apple Home accessory")
+            open(
+                app.navigationBars["Reading lamp"].buttons["BackButton"].firstMatch,
+                expecting: app.buttons["homeKit.done"])
+            dismissSheet(app.buttons["homeKit.done"], returningTo: app.buttons["Close"])
+            waitFor(element("phone.receipt", in: app))
+            dismissSheet(app.buttons["Close"], returningTo: element("chat.prompt", in: app))
+            message("Reading lamp is on.", in: app)
+            XCTAssertFalse(app.buttons["chat.send"].exists)
+            XCTAssertNotEqual(element("chat.prompt", in: app).value as? String, "Turn on the study lamp")
+            capture("Private Apple Home receipt")
+            XCTAssertFalse(element("message.bot", in: app).exists)
+        }
+
+        @MainActor func testSecurityAccessoryRequiresDeviceAuthenticationAndLeavesDraftAlone() {
+            let request = "Unlock the front door"
+            let app = homeRequest(request)
+            let item = element("homeKit.item.Front door", in: app)
+            open(app.buttons["homeKit.connect"], expecting: item)
+            open(item, expecting: app.buttons["homeKit.set.Unlocked"])
+            let confirm = app.alerts.buttons["Authenticate and change"].firstMatch
+            open(app.buttons["homeKit.set.Unlocked"], expecting: confirm)
+            capture("Security confirmation")
+            // The fixture never prompts the OS or approves authentication.
+            confirm.tap()
+            waitFor(element("homeKit.issue", in: app))
+            XCTAssertFalse(element("homeKit.receipt", in: app).exists)
+            open(app.buttons["homeKit.refresh"], expecting: app.buttons["homeKit.set.Unlocked"])
+            open(
+                app.navigationBars["Front door"].buttons["BackButton"].firstMatch,
+                expecting: app.buttons["homeKit.done"])
+            dismissSheet(app.buttons["homeKit.done"], returningTo: app.buttons["Close"])
+            dismissSheet(app.buttons["Close"], returningTo: app.buttons["chat.send"])
+            XCTAssertEqual(element("chat.prompt", in: app).value as? String, request)
+            XCTAssertFalse(element("message.user", in: app).exists)
+        }
+
         @MainActor func testSystemTimerCanPauseResumeAndCancel() throws {
             try XCTSkipUnless(
                 ProcessInfo.processInfo.environment["OPENBOT_ALARM"] == "1",
