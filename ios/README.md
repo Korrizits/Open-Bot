@@ -67,6 +67,17 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - Voice chat pauses when you leave the app. Dictation normally stops for review. With **Settings → Continue dictation in background** enabled and a Live Activity active, a dictation you start can continue for up to 56 seconds total. You can cancel from the Live Activity. iOS controls [background audio](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/playandrecord) and widget presentation.
 - Shortcuts include List Bots, Send Message, Start Dictation and Start Voice Chat. The primary bot is the default. Send Message opens a draft for review if a destination is external, work is ongoing or the chat already has a draft. Siri itself follows your Apple settings.
 
+## Messaging another bot
+
+In a private chat, type **@** and choose a bot, tap **+ → Message another bot**, or try “Have Robin review my outline”. Long-press a completed question or answer and choose **Ask another bot** to start from just that text. You can create a recipient from the picker.
+
+1. Edit the question. **Rewrite on iPhone** uses only the current text and both bot names, even when either chat normally uses an external model. You can undo the rewrite.
+2. The recipient uses its own model, instructions and matching skills. A quoted passage alone cannot activate a skill. Saved memories are off for each new request. Turn them on only if you want the recipient’s preferences to inform the shared answer.
+3. Tap **Review message** to inspect the exact text, instructions and model. An external connection also shows its endpoint. **Send once** allows one reply. No other messages, files or sender preferences are forwarded. Cancel to leave the original draft intact.
+4. Tap the names above a message to switch to its copy in the other chat. Stop from either side. Long-press a completed reply to ask a follow-up, or choose **Review again** after a failure. Each requires fresh approval.
+
+Both chats keep their own copy of the question and reply. Neither copy enters later model context automatically. Resetting or deleting one chat leaves the other copy in place and removes the link. To remove both copies, clear both chats.
+
 ## Optional direct models and CLIProxyAPI
 
 Open **Settings → Models → Connect a model**. Choose Chat Completions, Responses, Messages or Ollama, enter the provider’s base URL and optional key, then type a model ID or tap **Browse models → Fetch models**. This sends only a list request and any entered key to the selected host. Some providers list only part of their catalog or require a manual model ID. Choosing an ID fills the field. Tap **Save** to finish. Select that connection from the bot’s profile. There is no automatic switch on save. Confirming a send allows the named provider to receive the message, recent conversation, instructions, applicable memories and current file excerpts. A provider may charge for use or retain data.
