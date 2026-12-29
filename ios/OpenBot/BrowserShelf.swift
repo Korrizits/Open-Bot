@@ -52,7 +52,7 @@ struct BrowserDraft: View {
     private var title: String {
         if session.running { return "\(session.bot) is browsing" }
         if session.paused { return "Browsing paused" }
-        return session.loading ? "Opening website" : "Open in browser"
+        return session.loading ? "Opening website" : "Viewing website"
     }
 
     private var detail: String {

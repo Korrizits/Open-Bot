@@ -199,9 +199,8 @@ struct ChatScreen: View {
                 }
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(minHeight: 42).padding(.leading, 7).padding(.trailing, 14)
-                .background(.background, in: .capsule)
-                .overlay { Capsule().strokeBorder(.primary.opacity(0.045)) }
-                .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
+                .background(Color(uiColor: .systemBackground), in: .capsule)
+                .shadow(color: .black.opacity(0.065), radius: 12, y: 3)
                 .contentShape(.capsule)
             }
             .buttonStyle(.plain).labelStyle(.titleAndIcon)
