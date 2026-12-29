@@ -5,6 +5,7 @@ set -eu
 # a phone even when both builds happen to use the arm64 CPU architecture.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 "$root/ios/Scripts/prepare-model.sh"
+"$root/ios/Scripts/prepare-proxy.sh"
 out="$root/build/ios-work"
 derived="$out/DerivedData"
 mkdir -p "$out/release"

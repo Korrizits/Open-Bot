@@ -1,4 +1,8 @@
 module OpenBotProxy {
     header "OpenBotProxy.h"
+    link framework "SystemConfiguration"
+    link framework "Security"
+    link framework "CoreFoundation"
+    link "resolv"
     export *
 }

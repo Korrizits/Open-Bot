@@ -51,7 +51,7 @@ func validClient(c string) bool {
 
 func startLogin(op operation) result {
 	host, err := uuid.Parse(op.Host)
-	if err != nil || host == uuid.Nil || (op.Client != "" && !validClient(op.Client)) {
+	if err != nil || host.Version() != 4 || host.Variant() != uuid.RFC4122 || (op.Client != "" && !validClient(op.Client)) {
 		return result{"error": "registration"}
 	}
 	logins.Lock()
@@ -76,7 +76,7 @@ func startLogin(op operation) result {
 	config := oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: issuer + "/api/accounts/authorize"},
 		ClientID: client, RedirectURL: a.redirect, Scopes: strings.Fields(scope)}
 	authURL := config.AuthCodeURL(a.state, oauth2.S256ChallengeOption(a.verifier),
-		oauth2.SetAuthURLParam("ext_agent_host_id", host.String()),
+		oauth2.SetAuthURLParam("ext_agent_host_id", host.URN()),
 		oauth2.SetAuthURLParam("resource", resource), oauth2.SetAuthURLParam("nonce", a.nonce))
 	if op.Client == "" {
 		authURL += "&agent_name_hint=" + url.QueryEscape("Open Bot")

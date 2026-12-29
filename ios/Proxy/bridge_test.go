@@ -42,7 +42,8 @@ func TestConversion(t *testing.T) {
 
 func newLogin(t *testing.T, client string) (string, *url.URL) {
 	t.Helper()
-	data := dispatch(operation{Op: "begin", Host: uuid.NewString(), Client: client})
+	host := uuid.New()
+	data := dispatch(operation{Op: "begin", Host: host.String(), Client: client})
 	if data["error"] != nil {
 		t.Fatal("Couldn’t start callback")
 	}
@@ -53,7 +54,7 @@ func newLogin(t *testing.T, client string) (string, *url.URL) {
 		t.Fatal("Unexpected issuer")
 	}
 	q := u.Query()
-	if q.Get("scope") != scope || q.Get("resource") != resource || q.Get("code_challenge_method") != "S256" || len(q.Get("nonce")) < 40 || len(q.Get("state")) < 40 {
+	if q.Get("ext_agent_host_id") != host.URN() || q.Get("scope") != scope || q.Get("resource") != resource || q.Get("code_challenge_method") != "S256" || len(q.Get("nonce")) < 40 || len(q.Get("state")) < 40 {
 		t.Fatal("Invalid authorization parameters")
 	}
 	if (client == "") != (q.Get("agent_name_hint") == "Open Bot") {

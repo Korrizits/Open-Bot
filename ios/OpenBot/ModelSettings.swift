@@ -28,13 +28,19 @@ struct ModelOptions: View {
 
 struct ModelLicenses: View {
     var body: some View {
-        ScrollView {
-            if let url = Bundle.main.url(forResource: "ModelLicenses", withExtension: "txt"),
-                let text = try? String(contentsOf: url, encoding: .utf8)
-            {
-                Text(verbatim: text).font(.footnote).textSelection(.enabled).padding()
-            } else {
-                Text("The license file couldn’t be read.")
+        List {
+            ForEach(["ModelLicenses", "ProxyLicenses"], id: \.self) { resource in
+                NavigationLink(resource == "ModelLicenses" ? "Qwen and llama.cpp" : "CLIProxyAPI and Go") {
+                    ScrollView {
+                        if let url = Bundle.main.url(forResource: resource, withExtension: "txt"),
+                            let text = try? String(contentsOf: url, encoding: .utf8)
+                        {
+                            Text(verbatim: text).font(.footnote).textSelection(.enabled).padding()
+                        } else {
+                            Text("The license file couldn’t be read.")
+                        }
+                    }
+                }
             }
         }
         .navigationTitle("Licenses").navigationBarTitleDisplayMode(.inline)
