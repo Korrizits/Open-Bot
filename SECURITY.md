@@ -16,7 +16,7 @@ The public desktop shells include an isolated first-run window. Download size an
 
 The desktop renderer, model settings, voice and browser controls run in separate sandboxed contexts. Browser pages have no app preload or model IPC. The public web proxy restricts destinations. Model calls originate in the main process and reject redirects. A saved key is bound to the provider endpoint and format. External content can contain misleading instructions. Review the excerpt and destination before sending it. Desktop routines can contact providers without a fresh confirmation while Open Bot is running.
 
-The phone ships with no configured destination. On-device tools and Apple Intelligence require no API key. Optional model connections use HTTPS or loopback and reject redirects. Keychain records are device-only. A user-selected proxy can relay requests to other providers. The [phone guide](ios/README.md) covers file protection, system permissions and signing.
+The phone ships with no configured destination. On-device tools, Apple Intelligence and Qwen require no API key. The phone loads only the model packaged in the app. The build verifies SHA-256 digests for the weights and native runtime. Optional model connections use HTTPS or loopback and reject redirects. Keychain records are device-only. A user-selected proxy can relay requests to other providers. The [phone guide](ios/README.md) covers file protection, system permissions and signing.
 
 Unsigned Windows and iPhone packages and ad hoc Mac builds lack verified publisher identity. Verify the source, compare release digests and follow platform signing requirements. A checksum alone cannot establish who built a package.
 

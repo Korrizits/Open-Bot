@@ -6,13 +6,13 @@ Open Bot now has standalone applications for Apple Silicon Macs, Windows x64 and
 
 ### iPhone
 
-- Start offline, without an app server or account. Use the on-device Apple model when available, or work with local notes, text tools and files.
+- Start offline with no app server or account. Use Apple Intelligence, the bundled Qwen 2.5 0.5B model or built-in text tools. Choose separately for each bot.
 - Create bots, set roles, chat in groups, mention members, save memories and enable skills. Share an individual reply through the system sheet.
 - Try on-device dictation and voice chat. Follow progress and return to a conversation from a Live Activity on the Lock Screen or supported Dynamic Island.
 - Review contacts, calendar and reminder actions on the phone. Use local notification reminders and Shortcuts.
-- Add an optional model connection with device-only Keychain storage. CLIProxyAPI is one of the supported endpoints.
+- Connect a provider or CLIProxyAPI and browse model IDs on request. Save credentials in the device-only Keychain.
 
-The [device archive](ios/README.md#get-it-onto-a-phone) is unsigned. Both the app and its embedded Live Activity extension require Apple signing and provisioning.
+The [device archive](ios/README.md#get-it-onto-a-phone) is unsigned. Sign the app, its model framework and the embedded Live Activity extension. The app and extension require provisioning.
 
 ### Mac and Windows
 

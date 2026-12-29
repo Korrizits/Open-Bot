@@ -2,20 +2,43 @@
 
 Open Bot is a native SwiftUI app for iOS 26 and newer. It has its own workspace, icon and controls. The chat layout and workflows take cues from the [Grok Bot iPhone app](https://apps.apple.com/us/app/grok-bot/id6794501026) and [mobile guide](https://docs.grok.com/grok-bot/mobile). It runs independently of the desktop app.
 
-**Start with Use on device.** There is no Open Bot sign-in, relay or required server. Generative chat uses Apple's [on-device Foundation Models framework](https://developer.apple.com/documentation/foundationmodels) on a [compatible iPhone with Apple Intelligence enabled](https://support.apple.com/en-us/121115). The system model must finish downloading first. If it is unavailable, the app still supports local notes, text tools, memory, files, search and routines. It never switches to a remote model automatically.
+**Choose Use on device.** A fresh install can answer in airplane mode. No Open Bot account, application server, proxy or computer is required to chat. Open the bot’s profile to change its model.
+
+| On-device choice | Behavior |
+| --- | --- |
+| **On device** (default) | Uses Apple Intelligence when ready. If the model is disabled, unsupported, missing its assets or silent for the first 20 seconds, the built-in Qwen model can answer locally. A refusal or a partially generated response never triggers a switch. |
+| **Apple Intelligence** | Uses only Apple’s [on-device Foundation Models framework](https://developer.apple.com/documentation/foundationmodels) on a [supported iPhone](https://support.apple.com/en-us/121115) with the system model enabled and downloaded. |
+| **Qwen 2.5** | Uses only the included [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) Q4_K_M weights and [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13791) in the app. The weights take about 491 MB. No additional model download is required. |
+
+Qwen works best with short requests. It can make mistakes. This build reserves 512 of its 4,096 context tokens for the answer, drops older history when needed and asks for a shorter message if the current input cannot fit. It does not load arbitrary models from attachments. You can use the local tools, notes, files, search and routines without invoking either language model. See [model and runtime licenses](OpenBot/ModelLicenses.txt).
 
 ## Get it onto a phone
 
-The GitHub release includes an **unsigned device IPA**. A stock iPhone requires an Apple signature and provisioning for both the app and its embedded Live Activity extension. An unsigned IPA cannot be installed by opening it in Files.
+The GitHub release includes an **unsigned device IPA**. A stock iPhone requires an Apple signature and provisioning for both the app and its embedded Live Activity extension. The embedded model framework must be signed too. An unsigned IPA cannot be installed by opening it in Files.
 
-The simplest path from source uses a Mac with Xcode 26 or later.
+### Install a release
 
-1. Open `OpenBot.xcodeproj` in this directory. Select the OpenBot scheme.
+Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.3.0-iPhone-unsigned.ipa`.
+
+If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load the IPA and use Apple ID signing. Keep the embedded extension enabled so Live Activities and Dynamic Island work. Leave file sharing off to keep the workspace private. A paired phone with Wi-Fi sync enabled can install over the local network. Unlock it if prompted. With a free Apple account the signature lasts seven days, so refresh the same app with the same account before it expires.
+
+On first launch, tap **Use on device**. For a quick offline check, select **Qwen 2.5** under the bot's name, save, disconnect from the network and ask a short question. The weights are included in the app.
+
+### Build from source with Xcode
+
+Use a Mac with Xcode 26 or later. Run these commands at the repository root. The first command downloads and verifies the weights and runtime into the ignored build directory. The app requires no runtime connection to GitHub or Hugging Face.
+
+```sh
+ios/Scripts/prepare-model.sh
+open ios/OpenBot.xcodeproj
+```
+
+1. Select the OpenBot scheme.
 2. Add your Apple Account in Xcode Settings. Under Signing & Capabilities select your team for both OpenBot and OpenBotActivity. Leave automatic signing enabled.
 3. If Xcode requests a unique identifier, set the project’s `OPENBOT_BUNDLE_ID` build setting to your own reverse-DNS identifier for Debug and Release. The widget ID inherits it with an `.activity` suffix.
 4. Choose your paired iPhone, enable Developer Mode when prompted, and run with ⌘R. Apple documents [running on devices](https://developer.apple.com/documentation/xcode/running-your-app-in-simulator-or-on-a-device) and [signed distribution](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases).
 
-No signing material is checked in. For an independently signed export, archive the OpenBot scheme in Xcode and export using a distribution method available to your team. Keep the Live Activity extension embedded and signed.
+No signing material is checked in. For an independently signed export, archive the OpenBot scheme in Xcode and export using a distribution method available to your team. Keep the Live Activity extension and llama framework embedded and signed.
 
 If both targets already have working local signing profiles, you can use the archive script from the repository root. Supply your Apple Team ID and your own bundle identifier. A third argument can point to an existing Xcode export options plist for a local signed IPA.
 
@@ -36,6 +59,7 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - Try “Remember that Friday is free”, “What do you remember?” and “Forget Friday”. Personal memories stay out of group instructions. Resetting a chat preserves its profile, memory, files and routines.
 - Try “Save a skill called Brief: List the decision and next steps.” Mention Brief in a message to load that skill’s instructions. Skills do not execute code.
 - Use **+ → Offline tools** for local summary excerpts, possible action items, word counts and notes. Commands work on typed text, quoted messages or attached excerpts. `/help` lists them. `/note` and `/notes` save and list notes within the current conversation.
+- In Files or another app that offers **Open in**, choose **Open Bot** for a supported photo, PDF or text file. Pick a conversation to add a copy to its unsent draft. Cloud file providers may download the original on demand.
 - Add photos, camera images, UTF-8 text or readable PDFs with **+**. Tap a file to review the extracted text. Each message accepts four files, up to 12 MB each. Vision reads image text and suggests labels locally. Each excerpt is capped at 4,000 characters. Apple Intelligence can require a shorter total prompt.
 - In an individual chat, **+ → This iPhone** can add selected contacts, today’s events and open reminders to a draft. Try “Show my calendar today” or “Remind me to pack water”. Confirm the suggestion to use iPhone tools. Calendar edits, reminder creation and Mail drafts require user action. System apps can sync changes to the accounts configured on your phone.
 - Routines are reusable prompts with optional local notification reminders. Try “Every weekday at 8am, plan my morning”. Choose **Set up a routine** to edit the prompt and enable reminders. Open a reminder to review and send the prompt. There is no remote scheduler, hosted browser, shared cloud computer, cloud account sync or unattended execution after iOS suspends the app.
@@ -45,7 +69,7 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 
 ## Optional direct models and CLIProxyAPI
 
-Open **Settings → Models → Connect a model**. Choose Chat Completions, Responses, Messages or Ollama, enter the provider’s base URL and exact model ID, and save. Select that connection from the bot’s profile. There is no automatic switch on save. Confirming a send allows the named provider to receive the message, recent conversation, instructions, applicable memories and current file excerpts. A provider may charge for use or retain data.
+Open **Settings → Models → Connect a model**. Choose Chat Completions, Responses, Messages or Ollama, enter the provider’s base URL and optional key, then type a model ID or tap **Browse models → Fetch models**. This sends only a list request and any entered key to the selected host. Some providers list only part of their catalog or require a manual model ID. Choosing an ID fills the field. Tap **Save** to finish. Select that connection from the bot’s profile. There is no automatic switch on save. Confirming a send allows the named provider to receive the message, recent conversation, instructions, applicable memories and current file excerpts. A provider may charge for use or retain data.
 
 The CLIProxyAPI preset uses Chat Completions at `http://127.0.0.1:8317/v1`. The [default proxy port is 8317](https://help.router-for.me/configuration/options). On a physical iPhone, loopback means **that iPhone**. A proxy running on a Mac or PC needs its own trusted HTTPS URL, such as `https://proxy.example.org/v1`. Cleartext LAN endpoints, embedded credentials and redirects are rejected. Open Bot has no bundled proxy and needs none for local operation. A selected proxy can forward requests to other providers.
 
@@ -57,19 +81,22 @@ Delete a bot to remove its local chat, files, notes and routines. Delete a model
 
 ## Developer checks
 
-Run from the repository root on a Mac with Xcode selected.
+Run from the repository root on a Mac with Xcode selected. The Swift package covers core logic and protocol handling without downloading a model. The packaging script prepares the offline dependencies automatically. The first device build needs about 575 MB of downloads.
 
 ```sh
 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --jobs 2
 OPENBOT_IOS_APPLE=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --jobs 2
 node ios/Scripts/test-proxy.cjs
 OPENBOT_IOS_APPLE=1 node ios/Scripts/test-proxy.cjs --all
+ios/Scripts/test-offline-model.sh
 ios/Scripts/package.sh
 ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.3.0-iPhone-unsigned.ipa
 ```
 
-The second command opts into one real arithmetic request to the Mac’s on-device model through the same Swift driver. The optional Node test uses a temporary loopback endpoint with synthetic data to exercise all four wire formats and reject redirects. The fourth command runs both checks together with the full Swift suite. Node is only a test tool. Neither Node nor a companion app is part of the IPA.
+The second command opts into one real arithmetic request to the Mac’s on-device model through the same Swift driver. The optional Node test uses a temporary loopback endpoint with synthetic data to exercise all four wire formats and reject redirects. The fourth command runs both checks together with the full Swift suite. The offline model script verifies real Qwen generation, streaming, cancellation, input limits and a fresh reply after stopping. Node is only a test tool. Neither Node nor a companion app is part of the IPA.
 
-Run scheme tests on an iPhone 17 Pro simulator using ⌘U. UI tests use disposable storage. The Apple Intelligence test sends a synthetic arithmetic question to the system model when available. The offline tool test also exercises the production driver. Other generated chat tests use deterministic replies. The activity test publishes real ActivityKit state and verifies both intent handlers with synthetic input. Tests never request the microphone or use provider accounts. Use a paired iPhone for audio routing, speech, Lock Screen authentication and device-specific model availability.
+For an Apple Silicon iPhone simulator build, install CMake 3.28 or newer, then run `ios/Scripts/prepare-model.sh --simulator` once. This adds a simulator slice built from the same pinned source as the device runtime. Run the OpenBot scheme tests on an iPhone 17 Pro simulator using ⌘U.
 
-The release packaging script checks both arm64 iPhone binaries and the extension metadata, rejects simulator fixtures and signing materials, and writes the unsigned IPA to `build/ios-work/release/`.
+The tests use disposable storage. The default chat and explicit Qwen tests request real offline generation. A separate Apple Intelligence test checks the system model and reports a skip if the device lacks its assets. Other chat interaction tests use deterministic replies. The activity test publishes real ActivityKit state and verifies both intent handlers with synthetic input. Tests never request the microphone or use provider accounts. Use a paired iPhone for audio routing, speech, Lock Screen authentication and device-specific model availability.
+
+The release packaging script checks both arm64 iPhone binaries, model and runtime digests, notices and extension metadata. It rejects simulator fixtures and signing materials and writes the unsigned IPA to `build/ios-work/release/`.

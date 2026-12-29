@@ -2,9 +2,11 @@
 
 ## iPhone · 0.3.0
 
-**Use on device** starts without an account or server. When available, Apple Intelligence processes generative requests on the phone. Explicit local tools and memory commands run without a model. The app has no analytics endpoint. Chat data and file copies use iOS file protection, with app backup exclusion. API keys use non-synchronizing, device-only Keychain items.
+**Use on device** starts without an account or server. Apple Intelligence and the included Qwen model process generative requests on the phone. No model download is needed to use Qwen. Explicit local tools and memory commands run without a model. The app has no analytics endpoint. Chat data and file copies use iOS file protection, with app backup exclusion. API keys use non-synchronizing, device-only Keychain items.
 
-Connecting an optional endpoint is a separate decision from selecting it for a bot. A provider or proxy can receive instructions, saved memories, recent context and submitted excerpts. It may charge, retain data or relay a request. The loopback address on iPhone refers to the phone itself. Review the destination before sending.
+When another app opens a file in Open Bot, you choose a conversation before the file is read into a draft. This makes a local copy and does not send a message. Opening a cloud file can cause its provider to download it.
+
+Connecting an optional endpoint is a separate decision from selecting it for a bot. Choosing **Browse models → Fetch models** makes a direct request with the entered key, if any. That request includes no chat or file contents. When you approve a message, the provider or proxy can receive instructions, saved memories, recent context and submitted excerpts. It may charge, retain data or relay a request. The loopback address on iPhone refers to the phone itself. Review the destination before sending.
 
 Local dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time can appear on the Lock Screen and Dynamic Island. When using voice, consider who can hear the reply. Shortcuts, Siri and system apps follow your Apple settings. Contacts, Calendar and Reminders require separate permission. Content you add to a draft can reach the chosen model if you send it. Calendar entries, reminders, Mail drafts and exports can sync through accounts or destinations you choose. [Read the phone guide](ios/README.md).
 
