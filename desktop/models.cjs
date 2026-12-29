@@ -225,10 +225,17 @@ function formatMessage(c, m) {
   }
   return { role, content };
 }
+let localQueue = Promise.resolve();
 async function generate(c, { instructions, messages, signal, onText, helper }) {
   signal.throwIfAborted();
-  if (c.protocol === "apple")
-    return onDevice(helper, instructions, messages, signal, onText);
+  if (c.protocol === "apple") {
+    const turn = localQueue.then(() => {
+      signal.throwIfAborted();
+      return onDevice(helper, instructions, messages, signal, onText);
+    });
+    localQueue = turn.catch(() => {});
+    return turn;
+  }
   const input = messages.map((m) => formatMessage(c, m));
   const data = { model: c.model, stream: c.stream !== false };
   let route = "/chat/completions";
@@ -268,11 +275,15 @@ async function onDevice(helper, instructions, messages, signal, onText) {
   if (messages.some((m) => m.images?.length))
     throw Error("Select a vision model to send pictures.");
   const last = messages.at(-1).content;
-  const context = messages
-    .slice(0, -1)
-    .map((m) => m.role + ": " + m.content)
-    .join("\n")
-    .slice(-Math.max(0, 6900 - last.length - instructions.length) || Infinity);
+  const budget = 6900 - last.length - instructions.length;
+  const context =
+    budget <= 0
+      ? ""
+      : messages
+          .slice(0, -1)
+          .map((m) => m.role + ": " + m.content)
+          .join("\n")
+          .slice(-budget);
   const prompt = context
     ? "Previous conversation:\n" + context + "\n\nCurrent request:\n" + last
     : last;
