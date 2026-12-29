@@ -248,6 +248,47 @@ async function smoke() {
     console.log(
       "✓ Reviewed voice text and reply appear in the original conversation",
     );
+    const [browser] = await Promise.all([
+      app.waitForEvent("window", { timeout: 45000 }),
+      clickMenu("Private browser…"),
+    ]);
+    testWindow(browser);
+    await browser.locator("#address").fill("http://127.0.0.1/");
+    await browser.locator("#go").click();
+    await browser
+      .locator("#error")
+      .filter({ hasText: "Only public web pages" })
+      .waitFor();
+    assert.equal(await browser.locator("#ask").isEnabled(), false);
+    console.log("✓ The private browser blocks loopback navigation");
+    if (process.env.OPENBOT_TEST_WEB === "1") {
+      await browser
+        .locator("#address")
+        .fill("https://www.iana.org/help/example-domains");
+      await browser.locator("#go").click();
+      await browser.locator("#ask:enabled").waitFor({ timeout: 40000 });
+      await browser.locator("#ask").click();
+      await browser.locator("#review").waitFor();
+      const original = await browser.locator("#excerpt").inputValue();
+      assert.ok(
+        original.trim().length > 30,
+        "Expected visible text to review.",
+      );
+      await browser.locator("#cancel").click();
+      assert.equal(requests.length, 7);
+      await browser.locator("#ask").click();
+      await browser.locator("#excerpt").fill("Reviewed text only");
+      await browser.locator("#send").click();
+      await visible("Studio response number 8");
+      const last = requests.at(-1).messages.at(-1).content;
+      assert.match(last, /Reviewed text only/);
+      assert.match(last, /https:\/\/www\.iana\.org/);
+      assert.ok(!last.includes(original.trim().slice(0, 30)));
+      console.log(
+        "✓ Public website loads, cancel sends nothing, only edited text reaches the provider",
+      );
+    }
+    await browser.close();
     await label("Nova").click({ button: "right" });
     await exact("Delete").click();
     await page
