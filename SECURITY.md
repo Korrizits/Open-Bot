@@ -2,7 +2,7 @@
 
 ## Supported release
 
-Security fixes are provided for the latest tagged Open Bot release and the exact Grok Bot version and archive hash listed in the README.
+Report the affected version, platform and setup path. The latest release uses the exact desktop pins recorded in [compatibility.cjs](desktop/compatibility.cjs). The older Windows workflow has separate runtime and installer manifests.
 
 ## Reporting a vulnerability
 
@@ -10,13 +10,18 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 
 ## Security boundaries
 
-### Standalone Mac app
+### Desktop and iPhone · 0.3.0
 
-The Apple Silicon build verifies the vendor signature and pinned archive before extracting the interface locally. Chat, model settings, voice controls and browser controls use separate sandboxed renderer contexts. The web page runs in a different session without a preload or access to the app's IPC bridge. The local proxy validates public destinations. Model calls originate in the main process and reject redirects. Saved keys are bound to the endpoint and API format.
+The public desktop shells include an isolated first-run window. Download size and digest, archive digest, renderer digest and version are pinned per platform in [compatibility.cjs](desktop/compatibility.cjs). Mac imports require the reviewed application signature. Windows imports read a specific, verified installer payload or a matching archive. Setup does not execute the installer. The cache is checked on launch. Keep the local cache, private builds, user data, device profiles and signing material out of public packages.
 
-The personal bundle uses an ad hoc signature. Keep generated applications, interface assets, databases and credentials out of source commits and releases. See [Mac build and data boundaries](desktop/README.md).
+The desktop renderer, model settings, voice and browser controls run in separate sandboxed contexts. Browser pages have no app preload or model IPC. The public web proxy restricts destinations. Model calls originate in the main process and reject redirects. A saved key is bound to the provider endpoint and format. External content can contain misleading instructions. Review the excerpt and destination before sending it. Desktop routines can contact providers without a fresh confirmation while Open Bot is running.
 
-### Windows edition
+The phone ships with no configured destination. On-device tools and Apple Intelligence require no API key. Optional model connections use HTTPS or loopback and reject redirects. Keychain records are device-only. A user-selected proxy can relay requests to other providers. The [phone guide](ios/README.md) covers file protection, system permissions and signing.
+
+Unsigned Windows and iPhone packages and ad hoc Mac builds lack verified publisher identity. Verify the source, compare release digests and follow platform signing requirements. A checksum alone cannot establish who built a package.
+
+### Earlier Windows edition · 0.1.11
+
 
 - Private browser seats remain the default. Model requests use exactly the provider selected by the Windows user through CLIProxyAPI, their optional direct OpenAI API key, or a configured loopback-only OpenAI-compatible server, and fail closed instead of falling back to a different provider.
 - CLIProxy connections are limited to the reviewed OpenAI Codex, Anthropic Claude, Google Antigravity, Moonshot Kimi, xAI, and Google Vertex flows exposed by the pinned CLIProxyAPI build. Authorization links are validated against exact HTTPS provider origins before the renderer can open them. Vertex imports require a service-account JSON shape, use a private bounded temporary file, and delete that upload after the local importer finishes.

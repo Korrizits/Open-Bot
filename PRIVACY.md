@@ -1,18 +1,26 @@
 # Privacy
 
-## Standalone Mac app
+## iPhone · 0.3.0
 
-The optional `desktop:build:vendor` command contacts `downloads.cursor.com` to fetch the pinned Apple Silicon disk image. Building from an installed app skips that request. The finished app does not need a vendor sign-in or an active connection to the download host.
+**Use on device** starts without an account or server. When available, Apple Intelligence processes generative requests on the phone. Explicit local tools and memory commands run without a model. The app has no analytics endpoint. Chat data and file copies use iOS file protection, with app backup exclusion. API keys use non-synchronizing, device-only Keychain items.
 
-Chats, drafts, bot instructions, routine prompts and attachments live in the current user's Open Bot Desktop profile as ordinary local files. API keys are encrypted with Electron safeStorage using macOS Keychain protection. The workspace does not import another app's accounts, conversations or cookies.
+Connecting an optional endpoint is a separate decision from selecting it for a bot. A provider or proxy can receive instructions, saved memories, recent context and submitted excerpts. It may charge, retain data or relay a request. The loopback address on iPhone refers to the phone itself. Review the destination before sending.
 
-Apple Intelligence handles text locally. When you choose a provider, it receives your instructions, recent conversation context and submitted files. For PDFs, the original stays on this Mac. The provider receives the file name and text extracted locally, which may include hidden text. Group members use their own providers in turn. Recurring prompts can run while the window is hidden. Switching providers can share prior chat history with the new provider. A loopback server may forward requests elsewhere.
+Local dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time can appear on the Lock Screen and Dynamic Island. When using voice, consider who can hear the reply. Shortcuts, Siri and system apps follow your Apple settings. Contacts, Calendar and Reminders require separate permission. Content you add to a draft can reach the chosen model if you send it. Calendar entries, reminders, Mail drafts and exports can sync through accounts or destinations you choose. [Read the phone guide](ios/README.md).
 
-Voice input uses on-device recognition when available. You can edit text before sending. The private browser uses a temporary session and a local proxy. Websites see normal browser traffic. The selected model receives a page excerpt only after you review and send it. [Read the complete Mac guide](desktop/README.md#your-data).
+## Mac and Windows desktop · 0.3.0
 
-Open **Privacy & data** to review the current recipients or export a chat. Text exports include messages and attachment names. They remain on disk after the original chat is deleted. Reactions, speech synthesis and optional completion alerts stay local. Alerts omit chat contents and bot names. Scheduled prompts pause if the selected model, endpoint, image permission or group changes. Removing a model resets affected selections to Apple Intelligence.
+First launch offers a direct download from the vendor or a verified local copy. With a local copy, interface setup works offline. The manual update check contacts GitHub and the vendor’s update service after approval. It sends no chat, account or provider details.
 
-## Windows edition
+Chat history, drafts, bot instructions, memories, skills, routine prompts and attachments live as ordinary files in the current user's Open Bot Desktop profile. API keys use Electron safeStorage with OS protection. The app has its own profile and account settings. It does not import conversations, credentials or cookies from the vendor app or earlier Windows workflow.
+
+Mac users can run the built-in Apple Intelligence model. Windows users choose their own endpoint. Each external model receives the applicable instructions, recent messages, submitted images and document excerpts. Local text extraction can include text hidden in a document. Group members use their selected providers in turn. A handoff shares the approved task and quote, plus the receiving bot’s instructions. The result is visible in both conversations. A model change can send prior messages to the new provider. Deleting a message or memory cannot recall information already sent.
+
+The private browser uses a temporary session and a local proxy. Websites see normal browser traffic after navigation. You decide which page excerpts to send. Speech recognition and read-aloud use local system engines. Optional completion notifications omit bot names and chat contents. Scheduled prompts may send while Open Bot is open and hidden. Check the recipients under **Routines** and **Privacy & data**.
+
+Files you save stay at your chosen destination after the conversation is deleted. The [desktop guide](desktop/README.md#your-data) lists data locations and the contents of each kind of export.
+
+## Earlier Windows edition · 0.1.11
 
 Open Bot is local-first. Private browser seats remain the default. Its services listen only on `127.0.0.1`, use fresh random local credentials, and store each bot's browser profile separately under the current Windows user's Local AppData folder.
 

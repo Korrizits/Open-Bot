@@ -18,7 +18,9 @@ npm audit --omit=dev
 
 5. Open a pull request that explains the user-visible result, security impact, and verification performed.
 
-The root test command includes the standalone model, storage, scheduling and browser tests. For changes to the macOS app, also run `npm run desktop:check`, build the private bundle and run `npm run desktop:smoke` on Apple Silicon. [The Mac guide](desktop/README.md#testing) describes the disposable profile and optional live checks.
+The root suite includes desktop storage, provider, document, routine and browser tests. For desktop changes also install `npm --prefix desktop ci` and run `npm run desktop:check`. Exercise the packaged app and the public first-run flow separately. The [desktop guide](desktop/README.md#testing) lists live checks that require consent or external software. Windows CI runs native speech and startup checks.
+
+For phone changes follow [the iPhone test guide](ios/README.md#developer-checks). Keep private keys, identity certificates, provisioning profiles, device state and signed archives local. A simulator build cannot serve as a device IPA. Run the device-package verification script against the release candidate.
 
 ## Safety rules
 
