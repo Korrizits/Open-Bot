@@ -57,6 +57,8 @@ private struct WebTableRows: View {
     @State private var filter = ""
     @State private var export: TableCSV?
     @State private var problem: String?
+    @State private var showReport = false
+    @State private var report: String?
 
     var body: some View {
         let visible = table.matching(filter)
@@ -84,6 +86,17 @@ private struct WebTableRows: View {
                     Label("Save selected rows as CSV", systemImage: "square.and.arrow.down")
                 }
                 .buttonStyle(.borderless).disabled(!canExport).accessibilityIdentifier("web.table.csv")
+                Button {
+                    guard !visible.isEmpty, hidden == 0 else { return }
+                    showReport = true
+                } label: {
+                    Label(
+                        selection.isEmpty ? "Analyze visible rows" : "Analyze selected rows",
+                        systemImage: "chart.bar")
+                }
+                .buttonStyle(.borderless)
+                .disabled(visible.isEmpty || hidden > 0)
+                .accessibilityIdentifier("web.table.analyze")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(selection.count) selected · \(visible.count) shown")
@@ -127,6 +140,17 @@ private struct WebTableRows: View {
                 .disabled(!canUse)
                 .accessibilityIdentifier("web.table.use")
             }
+        }
+        .sheet(
+            isPresented: $showReport,
+            onDismiss: {
+                if let report {
+                    use(report)
+                    dismiss()
+                }
+            }
+        ) {
+            WebTableInspector(table: table, rows: selection.isEmpty ? Set(visible) : selection) { report = $0 }
         }
         .fileExporter(
             isPresented: .hasValue($export), document: export, contentType: .commaSeparatedText,
