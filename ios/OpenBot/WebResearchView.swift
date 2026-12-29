@@ -10,6 +10,7 @@ struct WebResearchView: View {
     @State private var browser = ResearchBrowser()
     @State private var navigator = BotNavigator()
     @State private var clearing = false
+    @State private var showWebsites = false
     @State private var goal = ""
     @State private var limit = WebSource.maximum
     @Environment(\.scenePhase) private var scene
@@ -75,12 +76,21 @@ struct WebResearchView: View {
                         Picker("Search engine", selection: $engine) {
                             ForEach(SearchEngine.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
+                        if browser.readable && !browser.loading {
+                            Button("Find on page", systemImage: "magnifyingglass") {
+                                typing = false
+                                browser.page.findInteraction?.presentFindNavigator(showingReplace: false)
+                            }.accessibilityIdentifier("web.find")
+                        }
                         if browser.address != nil && !navigator.running && !browser.manualInteraction {
                             Button("Take over", systemImage: "hand.tap") {
                                 navigator.takeOver(browser)
                             }
                         }
                         if browser.profile != nil {
+                            Button("Website data", systemImage: "externaldrive") {
+                                showWebsites = true
+                            }.accessibilityIdentifier("web.siteData")
                             Button("Clear website data", systemImage: "trash", role: .destructive) {
                                 clearing = true
                             }
@@ -88,7 +98,7 @@ struct WebResearchView: View {
                     } label: {
                         Label("Browser settings", systemImage: "slider.horizontal.3")
                     }
-                    .disabled(navigator.running)
+                    .disabled(navigator.running || busy)
                     .accessibilityIdentifier("web.settings")
                 }
             }
@@ -104,6 +114,11 @@ struct WebResearchView: View {
                 }
             }
             .onDisappear { navigator.cancel(browser) }
+            .sheet(isPresented: $showWebsites) {
+                WebsiteData(store: WKWebsiteDataStore(forIdentifier: roomID)) { website in
+                    await clearData(website)
+                }
+            }
             .onChange(of: scene) { _, phase in
                 if phase != .active, navigator.running { navigator.takeOver(browser, user: false) }
             }
@@ -177,6 +192,13 @@ struct WebResearchView: View {
                         "Open a website or search with \(engine.rawValue). Choose how far the bot can follow links. Take over at any time."
                     )
                     .font(.subheadline).foregroundStyle(.secondary)
+                    if let search = intent.siteSearch, target == search.site {
+                        Label(
+                            "Search \(search.site.host ?? "this website") for “\(search.terms)”",
+                            systemImage: "text.magnifyingglass"
+                        )
+                        .font(.subheadline.weight(.medium)).accessibilityIdentifier("web.siteQuery")
+                    }
                     Picker("Maximum pages", selection: $limit) {
                         Text("1 page").tag(1)
                         Text("2 pages").tag(2)
@@ -189,7 +211,10 @@ struct WebResearchView: View {
                         Label("Let \(bot.name) browse", systemImage: "globe")
                             .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .disabled(target == nil || !mayRead)
+                    .disabled(
+                        target == nil || !mayRead
+                            || (intent.siteSearch != nil && target != intent.siteSearch?.site)
+                    )
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .accessibilityIdentifier("web.run")
                     Text(
@@ -345,7 +370,10 @@ struct WebResearchView: View {
                 goal = "Summarize the information about \(input.trimmed)."
             }
         }
-        navigator.start(browser: browser, app: app, room: bot, initial: url, question: goal, limit: limit) {
+        navigator.start(
+            browser: browser, app: app, room: bot, initial: url, question: goal, limit: limit,
+            search: intent.siteSearch
+        ) {
             trail in
             finishTask(trail, answer: url != nil && browser.profile == nil)
         }
@@ -379,14 +407,19 @@ struct WebResearchView: View {
         return turn
     }
 
-    private func clearData() async {
+    private func clearData(_ website: StoredWebsite? = nil) async {
         guard let profile = browser.profile else { return }
         busy = true
         defer { busy = false }
         navigator.cancel(browser)
         let store = browser.page.configuration.websiteDataStore
         browser = ResearchBrowser()
-        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        if let website {
+            await website.remove(from: store)
+        } else {
+            await store.removeData(
+                ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        }
         browser = ResearchBrowser(profile: profile)
         input = ""
     }

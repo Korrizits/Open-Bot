@@ -91,8 +91,10 @@ struct WebIntent: Equatable, Sendable, Identifiable {
     var address: String
     var question: String
     var researcher: BotIdentity?
+    var siteSearch: WebsiteSearch?
 
     var pageLimit: Int {
+        if siteSearch != nil { return 2 }
         let prompt = question.key
         guard let url = URL(string: address), WebDestination.allows(url),
             ["summarize ", "summarise ", "what is on ", "what’s on "].contains(where: prompt.hasPrefix)
@@ -115,7 +117,9 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         else {
             throw BotError("Choose a bot that can work with you on this page.")
         }
-        return Self(address: request.address, question: request.question, researcher: BotIdentity(bot))
+        return Self(
+            address: request.address, question: request.question, researcher: BotIdentity(bot),
+            siteSearch: request.siteSearch)
     }
 
     func addressQuestion(_ question: String) -> String {
@@ -132,6 +136,13 @@ struct WebIntent: Equatable, Sendable, Identifiable {
             return nil
         }
         let input = original.key.hasPrefix("please ") ? String(original.dropFirst(7)).trimmed : original
+        if let search = WebsiteSearch.parse(input) {
+            return WebIntent(
+                address: search.site.absoluteString,
+                question:
+                    "What do the results on \(search.site.host ?? "this site") say about \(search.terms)?",
+                siteSearch: search)
+        }
         let searches = [
             "/web", "/search", "/read", "/browse", "search the web for", "search online for",
             "browse for", "use the browser to find", "search the internet for", "research online",

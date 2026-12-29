@@ -16,6 +16,7 @@ import WebKit
 
     func start(
         browser: ResearchBrowser, app: Workshop, room: Room, initial: URL?, question: String, limit: Int,
+        search: WebsiteSearch? = nil,
         complete: @escaping @MainActor (BrowserTrail) -> Void
     ) {
         guard !running, !app.running(room.id) else {
@@ -46,6 +47,14 @@ import WebKit
             }
             do {
                 var resuming = initial == nil
+                if let search, let initial, initial == search.site {
+                    try await browser.waitUntilReadable()
+                    try self.validate(token, app: app, room: room)
+                    let results = try await browser.findSearch(search)
+                    try self.validate(token, app: app, room: room)
+                    self.status = "Searching " + (initial.host ?? "site")
+                    browser.visit(results)
+                }
                 while var progress = self.trail, !progress.full {
                     try await browser.waitUntilReadable()
                     try self.validate(token, app: app, room: room)

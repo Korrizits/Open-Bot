@@ -44,6 +44,7 @@ struct CapturedPage: Identifiable {
         page.uiDelegate = self
         page.allowsBackForwardNavigationGestures = true
         page.allowsLinkPreview = false
+        page.isFindInteractionEnabled = true
         page.accessibilityIdentifier = "web.browser"
     }
 
@@ -87,6 +88,47 @@ struct CapturedPage: Identifiable {
         loading = false
         canGoBack = page.canGoBack
         canGoForward = page.canGoForward
+    }
+
+    // Read structure only from an isolated content world. Neither hidden
+    // fields nor existing form values enter the search or the bot's prompt.
+    func findSearch(_ search: WebsiteSearch) async throws -> URL {
+        let stamp = epoch
+        guard controlled, readable, !loading, let url = page.url, WebDestination.allows(url) else {
+            throw BotError("Wait for the website to finish loading.")
+        }
+        let script = #"""
+            const visible = element => {
+                const rect = element.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility === "visible";
+            };
+            const protectedFields = 'input[type=password],input[autocomplete=one-time-code],input[autocomplete=cc-number],iframe[src*="captcha"]';
+            if (Array.from(document.querySelectorAll(protectedFields)).some(visible)) return [];
+            const candidates = [];
+            for (const field of document.querySelectorAll('input[type=search],form[role=search] input[type=text],form.search input[name=q]')) {
+                const form = field.form;
+                if (!form || !visible(field) || field.disabled || field.readOnly) continue;
+                if (form.querySelector('textarea, input[type=password], input[type=file], input[type=email], input[type=submit][formaction]')) continue;
+                if (form.action.length > 2048 || field.name.length > 32) continue;
+                candidates.push({action: form.action, method: form.method, field: field.name});
+                if (candidates.length >= 8) break;
+            }
+            return candidates;
+            """#
+        let output = try await page.callAsyncJavaScript(
+            script, arguments: [:], in: nil, contentWorld: .defaultClient)
+        try Task.checkCancellation()
+        guard controlled, stamp == epoch, page.url == url, readable, !loading else {
+            throw BotError("The page changed. Check the website before searching.")
+        }
+        for row in output as? [[String: String]] ?? [] {
+            guard let target = row["action"], let action = URL(string: target),
+                let field = row["field"], let method = row["method"]
+            else { continue }
+            let form = SearchForm(action: action, method: method, field: field)
+            if let result = try? search.resultURL(page: url, form: form) { return result }
+        }
+        throw BotError("No supported search box here. Take over to search this site, then tap Resume.")
     }
 
     func capture(forTask: Bool = false) async throws -> CapturedPage {
