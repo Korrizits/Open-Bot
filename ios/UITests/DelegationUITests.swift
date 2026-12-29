@@ -39,8 +39,13 @@ final class DelegationUITests: XCTestCase {
     @MainActor private func enter(_ text: String, in app: XCUIApplication) -> XCUIElement {
         let field = element("chat.prompt", in: app)
         waitFor(field)
-        field.tap()
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 6) { field.tap() }
+        let keyboard = app.keyboards.firstMatch
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.5)).press(forDuration: 0.16)
+        if !keyboard.waitForExistence(timeout: 8) {
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap()
+        }
+        if !keyboard.waitForExistence(timeout: 7) { field.press(forDuration: 0.19) }
+        waitFor(keyboard)
         field.typeText(text)
         return field
     }
@@ -88,8 +93,10 @@ final class DelegationUITests: XCTestCase {
         XCTAssertEqual(memory.value as? String, "Excluded")
         memory.tap()
         let optedIn = NSPredicate(format: "value == 'Included'")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: optedIn, object: memory)],
-            timeout: 5), .completed)
+        XCTAssertEqual(
+            XCTWaiter.wait(
+                for: [XCTNSPredicateExpectation(predicate: optedIn, object: memory)],
+                timeout: 5), .completed)
         capture("Choose recipient memory")
         open(app.buttons["bot.review"], showing: app.buttons["bot.send"])
         waitFor(element("bot.local", in: app))

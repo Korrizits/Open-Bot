@@ -15,38 +15,40 @@ struct BotRequestReview: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                BotRoute(sender: review.stamp.sender, recipient: review.stamp.recipient)
-                    .listRowBackground(Color.clear)
-            }
-            if let connection = review.connection {
-                external(connection)
-            } else {
-                let local = review.generation.localModel
+        VStack(spacing: 0) {
+            Form {
                 Section {
-                    Label(local.name, systemImage: "lock.fill").font(.headline)
-                        .accessibilityIdentifier("bot.local")
-                    Text(local.detail).font(.subheadline).foregroundStyle(.secondary)
+                    BotRoute(sender: review.stamp.sender, recipient: review.stamp.recipient)
+                        .listRowBackground(Color.clear)
+                }
+                if let connection = review.connection {
+                    external(connection)
+                } else {
+                    let local = review.generation.localModel
+                    Section {
+                        Label(local.name, systemImage: "lock.fill").font(.headline)
+                            .accessibilityIdentifier("bot.local")
+                        Text(local.detail).font(.subheadline).foregroundStyle(.secondary)
+                    } header: {
+                        Text("On this iPhone")
+                    }
+                }
+                Section("Message") {
+                    Text(verbatim: review.message)
+                        .textSelection(.enabled).accessibilityIdentifier("bot.message")
+                }
+                Section {
+                    Text(verbatim: review.generation.instructions)
+                        .font(.footnote).textSelection(.enabled)
+                        .accessibilityIdentifier("bot.instructions")
                 } header: {
-                    Text("On this iPhone")
+                    Text("Instructions for \(review.stamp.recipient.name)")
+                } footer: {
+                    Text("No other chat history, files or sender preferences are included.")
                 }
             }
-            Section("Message") {
-                Text(verbatim: review.message)
-                    .textSelection(.enabled).accessibilityIdentifier("bot.message")
-            }
-            Section {
-                Text(verbatim: review.generation.instructions)
-                    .font(.footnote).textSelection(.enabled)
-                    .accessibilityIdentifier("bot.instructions")
-            } header: {
-                Text("Instructions for \(review.stamp.recipient.name)")
-            } footer: {
-                Text("No other chat history, files or sender preferences are included.")
-            }
+            confirmation
         }
-        .safeAreaInset(edge: .bottom) { confirmation }
         .navigationTitle("Review message")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

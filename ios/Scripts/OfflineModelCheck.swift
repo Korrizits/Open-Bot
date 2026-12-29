@@ -45,5 +45,38 @@ private actor Progress {
         }
         guard after.contains("11") else { throw BotError("Unexpected reply after cancellation.") }
         print("The next private inference session answered correctly.")
+        try await checkTeam(engine)
+    }
+
+    @MainActor private static func checkTeam(_ engine: ModelDriver) async throws {
+        let disk = WorkspaceDisk(directory: URL.temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: disk.directory) }
+        let owner = Room(name: "Scout", localModel: .qwen)
+        let helper = Room(
+            name: "Robin", localModel: .qwen, draft: Draft(text: "Unsent"), specialty: "Geography")
+        var workspace = Workspace()
+        workspace.rooms = [owner, helper]
+        workspace.primaryID = owner.id
+        try disk.save(workspace)
+        let app = try Workshop(disk: disk, engine: engine)
+        app.editDraft(owner.id) { $0.text = "Ask Robin to name the capital of France in one word." }
+        let turn = try app.prepare(owner.id, interactive: true)
+        guard turn.remote.isEmpty, turn.team?.opening?.recipient == helper.id else {
+            throw BotError("The local question was not routed to Robin.")
+        }
+        try app.send(turn)
+        await app.operation(owner.id)?.value
+        guard let lead = app.room(owner.id), let teammate = app.room(helper.id),
+            lead.posts.count == 4, teammate.posts.count == 2, teammate.draft == helper.draft,
+            lead.posts[1].delegation == teammate.posts[0].delegation, lead.posts[1].author == owner.id,
+            lead.posts[2].id == teammate.posts[1].id, teammate.posts[1].author == helper.id,
+            lead.posts[3].author == owner.id, lead.posts[3].delegation == nil,
+            lead.posts.suffix(2).allSatisfy({ $0.status == .done && $0.text.key.contains("paris") }),
+            !app.running(owner.id), !app.running(helper.id)
+        else {
+            print("Team replies:", app.room(owner.id)?.posts.map { String($0.text.prefix(120)) } ?? [])
+            throw BotError("The two local models didn’t return a complete answer.")
+        }
+        print("Two real on-device bot generations, mirrored question, answer and preserved draft passed.")
     }
 }

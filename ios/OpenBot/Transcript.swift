@@ -23,11 +23,23 @@ struct ThreadView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.openURL) private var openURL
 
+    // A pending answer stays at the bottom in storage. While a helper is
+    // speaking above it, follow the helper instead of showing two spinners.
+    private var visiblePosts: ArraySlice<Post> {
+        var posts = room.posts[...]
+        while let waiting = posts.last, waiting.status == .streaming && waiting.text.isEmpty,
+            posts.dropLast().last?.status == .streaming
+        {
+            posts = posts.dropLast()
+        }
+        return posts
+    }
+
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
                 LazyVStack(spacing: 15) {
-                    ForEach(room.posts) { post in
+                    ForEach(visiblePosts) { post in
                         VStack(spacing: 14) {
                             if showsTime(post) {
                                 Text(stamp(post.date)).font(.caption).foregroundStyle(.secondary)
@@ -49,19 +61,19 @@ struct ThreadView: View {
             } action: { _, next in
                 nearBottom = next
             }
-            .onChange(of: room.posts.last?.id) { _, _ in
+            .onChange(of: visiblePosts.last?.id) { _, _ in
                 // An offline command inserts its user message and result
                 // together. The extra height can put both below the keyboard
                 // before the scroll geometry reports the new bottom.
-                guard let latest = room.posts.last else { return }
+                guard let latest = visiblePosts.last else { return }
                 if nearBottom || latest.role == .user || latest.role == .local
-                    || (latest.status == .streaming && room.posts.dropLast().last?.role == .user)
+                    || (latest.status == .streaming && visiblePosts.dropLast().last?.role == .user)
                 {
                     withAnimation(reduced ? nil : .snappy) { scroll.scrollTo("latest", anchor: .bottom) }
                 }
             }
-            .onChange(of: room.posts.last?.text) { _, _ in
-                if nearBottom && room.posts.last?.role == .bot { scroll.scrollTo("latest", anchor: .bottom) }
+            .onChange(of: visiblePosts.last?.text) { _, _ in
+                if nearBottom && visiblePosts.last?.role == .bot { scroll.scrollTo("latest", anchor: .bottom) }
             }
             .onChange(of: startAt, initial: true) { _, message in
                 if let message { scroll.scrollTo(message, anchor: .center) }

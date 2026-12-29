@@ -18,10 +18,11 @@ struct BotRequest: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
                 if let bot = app.room(draft.recipient), !bot.hidden, !bot.isGroup {
                     editor(bot)
                         .navigationTitle(draft.isRetry ? "Ask again" : "Message a bot")
+                    reviewButton
                 } else if draft.recipientLocked {
                     ContentUnavailableView("Conversation unavailable", systemImage: "bubble.left")
                 } else {
@@ -102,7 +103,9 @@ struct BotRequest: View {
                                 Spacer()
                                 Image(systemName: draft.includeMemories ? "checkmark.circle.fill" : "circle")
                                     .font(.title3)
-                                    .foregroundStyle(draft.includeMemories ? Color.accentColor : Color.secondary)
+                                    .foregroundStyle(
+                                        draft.includeMemories ? Color.accentColor : Color.secondary
+                                    )
                                     .accessibilityHidden(true)
                             }
                             .contentShape(Rectangle())
@@ -122,19 +125,20 @@ struct BotRequest: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) {
-            Button {
-                editing = false
-                do { review = try app.state.review(draft) } catch { problem = error.localizedDescription }
-            } label: {
-                Text("Review message").frame(maxWidth: .infinity)
-            }
-            .controlSize(.large).buttonStyle(.borderedProminent)
-            .disabled(rewrite != nil || draft.text.trimmed.isEmpty)
-            .accessibilityIdentifier("bot.review")
-            .padding(.horizontal, 20).padding(.vertical, 8)
-            .background(.regularMaterial)
+    }
+
+    private var reviewButton: some View {
+        Button {
+            editing = false
+            do { review = try app.state.review(draft) } catch { problem = error.localizedDescription }
+        } label: {
+            Text("Review message").frame(maxWidth: .infinity)
         }
+        .controlSize(.large).buttonStyle(.borderedProminent)
+        .disabled(rewrite != nil || draft.text.trimmed.isEmpty)
+        .accessibilityIdentifier("bot.review")
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .background(.regularMaterial)
     }
 
     @ViewBuilder private var writingTools: some View {
