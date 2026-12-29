@@ -4,6 +4,18 @@ import Testing
 
 @testable import OpenBotCore
 
+@Test func cancelledModelRequestNeverOpensANetworkTask() async throws {
+    let fixture = try WeightTest()
+    defer { fixture.clean() }
+    let target = fixture.weights
+    let cancelled = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        try await target.download(cellular: false) { _ in Issue.record("Unexpected transfer") }
+    }
+    await #expect(throws: CancellationError.self) { try await cancelled.value }
+    #expect(!target.installed)
+}
+
 private struct WeightTest {
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     let manifest: WeightManifest

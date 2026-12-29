@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 
 /// Only reviewed weights compatible with the app's ChatML template can
 /// reach the native runtime. File imports and model responses cannot pick a URL.
@@ -60,10 +61,45 @@ enum WeightProgress: Sendable, Equatable {
 private final class WeightTransfer: NSObject, URLSessionDownloadDelegate {
     let maximum: Int64
     let onProgress: @Sendable (WeightProgress) -> Void
+    private let waiting = Mutex<CheckedContinuation<URL, Error>?>(nil)
 
     init(size: Int64, onProgress: @escaping @Sendable (WeightProgress) -> Void) {
         maximum = size
         self.onProgress = onProgress
+    }
+
+    // URLSession.download(for:delegate:) can skip per-chunk delegate calls.
+    // Use a session download delegate to enforce the size cap as data arrives
+    // and keep the progress bar moving through the entire transfer.
+    func fetch(_ request: URLRequest, configuration: URLSessionConfiguration) async throws -> URL {
+        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let task = session.downloadTask(with: request)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { next in
+                waiting.withLock { $0 = next }
+                if Task.isCancelled {
+                    finish(.failure(CancellationError()))
+                } else {
+                    task.resume()
+                }
+            }
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func finish(_ result: Result<URL, Error>) {
+        let next = waiting.withLock { value in
+            let next = value
+            value = nil
+            return next
+        }
+        if let next {
+            next.resume(with: result)
+        } else if case .success(let leftover) = result {
+            try? FileManager.default.removeItem(at: leftover)
+        }
     }
 
     func urlSession(
@@ -94,7 +130,24 @@ private final class WeightTransfer: NSObject, URLSessionDownloadDelegate {
     func urlSession(
         _ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL
     ) {
-        // URLSession.download(for:delegate:) returns the file to the caller.
+        guard let response = downloadTask.response as? HTTPURLResponse,
+            response.statusCode == 200, WeightManifest.allows(response.url)
+        else {
+            finish(.failure(BotError("The model download didn’t finish. Reconnect and try again.")))
+            return
+        }
+        // The system removes the original location when this callback returns.
+        let saved = URL.temporaryDirectory.appending(path: "openbot-" + UUID().uuidString + ".part")
+        do {
+            try FileManager.default.moveItem(at: location, to: saved)
+            finish(.success(saved))
+        } catch {
+            finish(.failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error { finish(.failure(error)) }
     }
 }
 
@@ -141,19 +194,12 @@ actor OfflineWeights {
         configuration.urlCache = nil
         configuration.allowsCellularAccess = cellular
         configuration.timeoutIntervalForResource = 3600
-        let session = URLSession(configuration: configuration)
-        defer { session.invalidateAndCancel() }
         var request = URLRequest(url: manifest.source, timeoutInterval: 90)
         request.allowsCellularAccess = cellular
         try Task.checkCancellation()
-        let (temporary, response) = try await session.download(for: request, delegate: delegate)
+        let temporary = try await delegate.fetch(request, configuration: configuration)
         defer { try? FileManager.default.removeItem(at: temporary) }
         try Task.checkCancellation()
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-            WeightManifest.allows(http.url)
-        else {
-            throw BotError("The model download didn’t finish. Reconnect and try again.")
-        }
         progress(.verifying)
         try install(temporary)
     }
