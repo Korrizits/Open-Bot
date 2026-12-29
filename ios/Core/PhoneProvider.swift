@@ -11,11 +11,15 @@ enum PhoneProvider: String, CaseIterable, Codable, Sendable, Identifiable {
     case gemini = "Gemini"
     case vertex = "Vertex AI Express"
     case openRouter = "OpenRouter"
+    case vercel = "Vercel AI Gateway"
     case kimi = "Kimi"
+    case kimiChina = "Kimi (China)"
     case kimiCode = "Kimi Code"
     case kimiCodeChina = "Kimi Code (China)"
     case deepSeek = "DeepSeek"
     case deepInfra = "DeepInfra"
+    case nebius = "Nebius Token Factory"
+    case siliconFlow = "SiliconFlow"
     case meta = "Meta AI"
     case mistral = "Mistral"
     case groq = "Groq"
@@ -31,8 +35,13 @@ enum PhoneProvider: String, CaseIterable, Codable, Sendable, Identifiable {
     case nvidia = "NVIDIA NIM"
     case sambaNova = "SambaNova"
     case miniMax = "MiniMax"
+    case miniMaxChina = "MiniMax (China)"
+    case zhipu = "Zhipu AI (China)"
     case zAI = "Z.AI"
     case qwen = "Alibaba Qwen"
+    case qwenChina = "Alibaba Qwen (Beijing)"
+    case qwenUS = "Alibaba Qwen (Virginia)"
+    case qwenWorkspace = "Alibaba Qwen Workspace"
     case aws = "Amazon Bedrock"
     case azure = "Azure OpenAI"
     case cloudflare = "Cloudflare Workers AI"
@@ -48,7 +57,11 @@ enum PhoneProvider: String, CaseIterable, Codable, Sendable, Identifiable {
         case .gemini: "https://generativelanguage.googleapis.com/v1beta"
         case .vertex: "https://aiplatform.googleapis.com/v1/publishers/google"
         case .openRouter: "https://openrouter.ai/api/v1"
+        case .vercel: "https://ai-gateway.vercel.sh/v1"
         case .kimi: "https://api.moonshot.ai/v1"
+        case .kimiChina: "https://api.moonshot.cn/v1"
+        case .nebius: "https://api.tokenfactory.nebius.com/v1"
+        case .siliconFlow: "https://api.siliconflow.com/v1"
         case .kimiCode: "https://api.kimi.ai/coding/v1"
         case .kimiCodeChina: "https://api.kimi.com/coding/v1"
         case .deepInfra: "https://api.deepinfra.com/v1/openai"
@@ -68,6 +81,11 @@ enum PhoneProvider: String, CaseIterable, Codable, Sendable, Identifiable {
         case .nvidia: "https://integrate.api.nvidia.com/v1"
         case .sambaNova: "https://api.sambanova.ai/v1"
         case .miniMax: "https://api.minimax.io/v1"
+        case .miniMaxChina: "https://api.minimax.cn/v1"
+        case .zhipu: "https://open.bigmodel.cn/api/paas/v4"
+        case .qwenChina: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        case .qwenUS: "https://dashscope-us.aliyuncs.com/compatible-mode/v1"
+        case .qwenWorkspace: "https://maas.aliyuncs.com/compatible-mode/v1"
         case .zAI: "https://api.z.ai/api/paas/v4"
         case .qwen: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
         case .aws: "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1"
@@ -93,7 +111,7 @@ enum PhoneProvider: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 
     var publicCatalog: Bool {
-        [.openRouter, .ollama, .huggingFace, .nvidia, .sambaNova, .deepInfra].contains(self)
+        [.openRouter, .ollama, .huggingFace, .nvidia, .sambaNova, .deepInfra, .vercel].contains(self)
     }
 
     var locationLabel: String? {
@@ -101,17 +119,19 @@ enum PhoneProvider: String, CaseIterable, Codable, Sendable, Identifiable {
         case .aws: "AWS region"
         case .azure: "Azure resource name"
         case .cloudflare: "Cloudflare account ID"
+        case .qwenWorkspace: "Workspace ID"
         default: nil
         }
     }
 
     var locationDefault: String { self == .aws ? "us-east-1" : "" }
 
-    // Accept exactly one region, resource name or hex account ID. The
+    // Validate user-supplied fields before constructing a service URL. The
     // remaining path and service domain always come from the preset.
     func endpoint(location: String?) -> String? {
         guard locationLabel != nil else { return location == nil ? base : nil }
         let value = location ?? locationDefault
+        if self == .qwenWorkspace { return QwenRegion.endpoint(value) }
         if self == .cloudflare {
             guard value.utf8.count == 32,
                 value.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })

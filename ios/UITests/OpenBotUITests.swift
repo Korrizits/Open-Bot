@@ -430,6 +430,34 @@ final class OpenBotUITests: XCTestCase {
         waitFor(app.staticTexts["Qwen 2.5 · Offline"])
     }
 
+    @MainActor func testQwenWorkspaceKeepsCredentialsPinnedToTheChosenRegion() {
+        let app = launch()
+        open(app.buttons["welcome.models"], expecting: app.buttons["models.providers"])
+        open(app.buttons["models.providers"], expecting: app.searchFields.firstMatch)
+        type("Qwen Workspace", into: app.searchFields.firstMatch, in: app)
+        let workspace = app.textFields["provider.location"]
+        open(app.buttons["provider.Alibaba Qwen Workspace"], expecting: workspace)
+        let key = app.secureTextFields["provider.key"]
+        waitFor(key)
+        XCTAssertFalse(key.isEnabled)
+        let region = element("provider.region", in: app)
+        let tokyo = app.buttons["Tokyo"].firstMatch
+        open(region, expecting: tokyo)
+        tokyo.tap()
+        XCTAssertTrue(tokyo.waitForNonExistence(timeout: 10))
+        type("llm-example", into: workspace, in: app)
+        let endpoint = element("provider.endpoint", in: app)
+        waitFor(endpoint)
+        XCTAssertEqual(endpoint.value as? String, "llm-example.ap-northeast-1.maas.aliyuncs.com")
+        capture("Dedicated workspace region")
+        XCTAssertTrue(key.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        type("sample", into: key, in: app)
+        XCTAssertTrue(region.wait(for: \.isEnabled, toEqual: false, timeout: 10))
+        XCTAssertFalse(workspace.isEnabled)
+        XCTAssertFalse(app.buttons["provider.save"].firstMatch.isEnabled)
+        XCTAssertFalse(app.buttons["provider.test"].isEnabled)
+    }
+
     @MainActor func testWorkersAIPinsTheAccountBeforeEnablingCredentials() {
         let app = launch()
         open(app.buttons["welcome.models"], expecting: app.buttons["models.providers"])

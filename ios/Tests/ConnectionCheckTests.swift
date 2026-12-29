@@ -76,10 +76,7 @@ private actor DiagnosticService: Inference {
     defer { try? FileManager.default.removeItem(at: disk.directory) }
     let app = try Workshop(disk: disk, engine: DiagnosticService())
     for provider in PhoneProvider.allCases {
-        var model = provider.connection(
-            model: "original",
-            location: provider == .azure
-                ? "workspace" : provider == .cloudflare ? String(repeating: "a", count: 32) : nil)
+        var model = provider.connection(model: "original", location: provider.sampleLocation)
         model.hasKey = true
         try app.change {
             $0.models = [model]

@@ -10,12 +10,20 @@ private let sampleChat = Generation(
         Exchange(role: .user, text: "Ready?"),
     ])
 
+extension PhoneProvider {
+    var sampleLocation: String? {
+        switch self {
+        case .azure: "sample-resource"
+        case .cloudflare: String(repeating: "1", count: 32)
+        case .qwenWorkspace: QwenRegion.tokyo.location(workspace: "llm-fixture")
+        default: nil
+        }
+    }
+}
+
 @Test(arguments: PhoneProvider.allCases)
 func phoneProviderKeepsKeysScopedToExactlyOneDestination(_ provider: PhoneProvider) throws {
-    let model = provider.connection(
-        model: "fixture",
-        location: provider == .azure
-            ? "sample-resource" : provider == .cloudflare ? String(repeating: "1", count: 32) : nil)
+    let model = provider.connection(model: "fixture", location: provider.sampleLocation)
     #expect(try model.checked().provider == provider)
     #expect(model.base.hasPrefix("https://"))
     #expect(!model.base.contains("127.0.0.1") && !model.base.contains("localhost"))
