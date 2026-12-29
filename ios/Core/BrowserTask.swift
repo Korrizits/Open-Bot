@@ -204,7 +204,10 @@ struct BrowserTrail: Equatable, Sendable {
         self.limit = min(max(1, limit), WebSource.maximum)
     }
 
-    mutating func add(page: URL, title: String, text: String, anchors: [PageAnchor], resuming: Bool = false)
+    mutating func add(
+        page: URL, title: String, text: String, anchors: [PageAnchor], resuming: Bool = false,
+        focus: String? = nil
+    )
         throws -> BrowserObservation
     {
         let citation = try WebDestination.citation(page)
@@ -213,7 +216,7 @@ struct BrowserTrail: Equatable, Sendable {
             throw BotError("You’ve already read this page. Open a different link or use your sources.")
         }
         guard !full || existing != nil else { throw BotError("This task has reached its page limit.") }
-        let quote = WebSource.excerpt(from: text, question: question, limit: 1_200)
+        let quote = WebSource.focusedExcerpt(text, focus: focus, question: question, limit: 1_200)
         let source = try WebSource(title: title, url: page, excerpt: quote)
         // Keep a small shortlist of earlier results. A leaf article rarely
         // links to other results of the same search. Discard the shortlist
