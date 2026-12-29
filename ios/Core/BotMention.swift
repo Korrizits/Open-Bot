@@ -1,7 +1,7 @@
 import Foundation
 
-// Only the owner's unsent text reaches this parser. A mention opens a review
-// sheet. It is never interpreted as permission to run a second model.
+// Only the owner's unsent text reaches this parser. An interactive chat can
+// dispatch the question directly. Other entry points never confer that right.
 struct BotMention: Equatable, Sendable {
     let recipient: UUID
     let question: String

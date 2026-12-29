@@ -4,21 +4,21 @@ import Observation
 @MainActor
 @Observable
 final class Workshop {
-    private struct Work {
+    struct Work {
         let token: UUID
-        // A reviewed bot request shares one operation across its two chats.
-        let rooms: [UUID]
-        let speakers: [UUID]
+        // A bot exchange belongs to one cancellable operation in every chat.
+        var rooms: [UUID]
+        var speakers: [UUID]
         let models: [UUID]
         let task: Task<Void, Never>
     }
 
     private(set) var state: Workspace
-    private var active: [UUID: Work] = [:]
+    var active: [UUID: Work] = [:]
     private(set) var focused: UUID?
     var error: String?
     @ObservationIgnored private var delayedSave: Task<Void, Never>?
-    @ObservationIgnored private let engine: any Inference
+    @ObservationIgnored let engine: any Inference
     @ObservationIgnored private let secrets = SecretStore()
     let disk: WorkspaceDisk
 
@@ -122,7 +122,8 @@ final class Workshop {
         var next = state
         try next.saveProfile(profile, creating: creating)
         if let old = state.room(profile.id),
-            old.members != profile.members || old.selection != profile.selection
+            old.members != profile.members || old.selection != profile.selection || old.name != profile.name
+            || old.instructions != profile.instructions || old.specialty != profile.specialty
         {
             stopAffected(by: profile.id)
         }
@@ -189,16 +190,16 @@ final class Workshop {
         }
     }
 
-    func prepare(_ id: UUID) throws -> Turn {
+    func prepare(_ id: UUID, interactive: Bool = false) throws -> Turn {
         guard let room = state.room(id) else { throw BotError("Open a conversation first.") }
-        return try Turn(room, in: state, draft: room.draft)
+        return try Turn(room, in: state, draft: room.draft, interactive: interactive)
     }
 
     // A recipient, file, skill, model, or draft may have changed while a
     // confirmation was on screen. Validate *before* replacing an active turn.
     func send(_ turn: Turn, approved: Bool = false) throws {
         let id = turn.roomID
-        guard try prepare(id) == turn else {
+        guard try prepare(id, interactive: turn.interactive) == turn else {
             throw BotError("The message or its recipients changed. Review and send again.")
         }
         guard turn.remote.isEmpty || approved else { throw BotError("Review the destination before sending.") }
@@ -299,13 +300,19 @@ final class Workshop {
 
     private func run(_ turn: Turn, token: UUID, user: UUID) async {
         let id = turn.roomID
+        let budget = BotExchangeBudget()
         for speaker in turn.speakers {
             guard active[id]?.token == token, let current = room(id), !Task.isCancelled else { return }
             let generation = turn.generation(in: current, for: speaker, request: user)
             let answer = Post(
                 role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming)
             state.edit(id) { $0.posts.append(answer) }
-            await generate(generation, with: speaker.connection, in: id, token: token, message: answer.id)
+            if let team = turn.team, team.member(speaker.id) != nil {
+                await collaborate(generation, speaker: speaker, in: id, token: token, answer: answer,
+                    team: team, budget: budget)
+            } else {
+                await generate(generation, with: speaker.connection, in: id, token: token, message: answer.id)
+            }
         }
         if let work = active[id], work.token == token { release(work) }
     }
@@ -334,12 +341,12 @@ final class Workshop {
         flush()
     }
 
-    private func update(_ id: UUID, token: UUID, message: UUID, text: String, status: Post.Status) {
+    func update(_ id: UUID, token: UUID, message: UUID, text: String, status: Post.Status) {
         guard let work = active[id], work.token == token else { return }
         for chat in work.rooms {
             state.edit(chat) { room in
-                guard room.posts.last?.id == message, room.posts.last?.status == .streaming else { return }
-                let index = room.posts.count - 1
+                guard let index = room.posts.lastIndex(where: { $0.id == message }),
+                    room.posts[index].status == .streaming else { return }
                 if status == .failed, !room.posts[index].text.isEmpty {
                     room.posts[index].text += "\n\n" + text
                 } else {
@@ -351,8 +358,7 @@ final class Workshop {
     }
 
     private static func interrupt(_ room: inout Room) {
-        if room.posts.last?.status == .streaming {
-            let index = room.posts.count - 1
+        for index in room.posts.indices where room.posts[index].status == .streaming {
             room.posts[index].status = .interrupted
             if room.posts[index].text.isEmpty { room.posts[index].text = "Stopped" }
         }

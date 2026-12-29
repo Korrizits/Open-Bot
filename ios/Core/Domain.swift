@@ -135,6 +135,9 @@ struct Room: Identifiable, Codable, Equatable {
     var posts: [Post] = []
     var documents: [Document] = []
     var pages: [BotPage]?
+    // This short role is visible to teammates. Instructions and memories
+    // never form part of the directory.
+    var specialty: String?
     var pinned = false
     var hidden = false
     var unread = false
@@ -183,6 +186,7 @@ struct Workspace: Equatable, Codable {
     var primaryID: UUID?
     var models: [Connection] = []
     var alertLabels: [String: String]?
+    var includeRemoteBots: Bool?
 
     init() {
         let first = Room(name: "Open Bot", avatar: Avatar(tone: .blue, shape: .drop))
@@ -220,6 +224,8 @@ struct Workspace: Equatable, Codable {
             throw BotError("A conversation already uses this name.")
         }
         let instructions = try input.instructions.checked("instructions", limit: 4_000, required: false)
+        let role = try (input.specialty ?? "").checked("a teammate role", limit: 120, required: false)
+        guard !role.contains(where: \.isNewline) else { throw BotError("Keep the teammate role on one line.") }
         if input.isGroup {
             guard (2...6).contains(input.members.count), Set(input.members).count == input.members.count,
                 input.members.allSatisfy({ room($0)?.isGroup == false && $0 != input.id })
@@ -249,6 +255,7 @@ struct Workspace: Equatable, Codable {
             $0.name = name
             $0.avatar = input.avatar
             $0.instructions = instructions
+            $0.specialty = input.isGroup || role.isEmpty ? nil : role
             $0.selection = input.isGroup ? .local(.automatic) : input.selection
             $0.members = input.isGroup ? input.members : []
         }
@@ -264,6 +271,7 @@ struct Workspace: Equatable, Codable {
             n += 1
             copy.name = String(bot.name.prefix(36)) + " copy \(n)"
         }
+        copy.specialty = bot.specialty
         copy.skills = bot.skills.map {
             Skill(name: $0.name, instructions: $0.instructions, enabled: $0.enabled)
         }
