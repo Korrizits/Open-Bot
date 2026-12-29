@@ -83,7 +83,9 @@ import Foundation
                 try check()
                 answered.insert(action.recipient.id)
                 last = (action, reply)
-                input = action.continuing(input, with: reply, assigned: opening != nil && team.sources.isEmpty)
+                input = action.continuing(
+                    input, with: reply, assigned: opening != nil && team.sources.isEmpty && post.threadID == nil
+                )
             }
         } catch {
             guard app.active[chat]?.token == token, !Task.isCancelled else { throw CancellationError() }
@@ -132,8 +134,8 @@ import Foundation
         try app.change { workspace in
             for id in [sender.id, to.id] {
                 workspace.edit(id) { room in
-                    let index = room.posts.lastIndex { $0.id == pending.id } ?? room.posts.endIndex
-                    room.posts.insert(contentsOf: [question, reply], at: index)
+                    room.appendExchange(
+                        question, reply, in: id == chat ? owner.threadID : nil, before: pending.id)
                     room.updated = question.date
                     room.unread = app.focused != id
                 }

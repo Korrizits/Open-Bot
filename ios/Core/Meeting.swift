@@ -106,16 +106,20 @@ struct MeetingOptions: Codable, Equatable, Sendable {
 }
 
 extension Workshop {
-    func showOpenings(_ options: MeetingOptions, in id: UUID, original: Draft) throws {
-        guard let room = room(id), !room.hidden, !room.isGroup, !running(id), room.draft == original,
+    func showOpenings(_ options: MeetingOptions, in id: UUID, original: Draft, thread: UUID? = nil) throws {
+        guard let room = conversation(id, at: thread), !room.hidden, !room.isGroup, !running(id),
+            room.draft == original,
             PhoneRequest.suggest(room) == .times(options.request)
         else { throw BotError("The conversation changed. Check the request again.") }
         try change { state in
             state.edit(id) { chat in
-                chat.posts.append(Post(role: .user, text: original.text.trimmed, privateCommand: true))
                 chat.posts.append(
-                    Post(role: .local, text: options.summary, privateCommand: true, meeting: options))
-                chat.draft = Draft()
+                    Post(role: .user, text: original.text.trimmed, privateCommand: true, threadID: thread))
+                chat.posts.append(
+                    Post(
+                        role: .local, text: options.summary, privateCommand: true, meeting: options,
+                        threadID: thread))
+                chat[draftFor: thread] = Draft()
                 chat.updated = Date()
             }
         }

@@ -93,6 +93,7 @@ struct DelegationDraft: Equatable, Sendable, Identifiable {
     }
     var text: String
     var includeMemories = false
+    var threadID: UUID?
 
     var isRetry: Bool {
         if case .retry = origin { return true }
@@ -163,8 +164,8 @@ extension Workspace {
 
     // Opening, editing or cancelling a review neither changes the workspace
     // nor calls a provider. Only an explicit Send consumes a composer draft.
-    func delegation(_ start: DelegationStart, in id: UUID) throws -> DelegationDraft? {
-        guard let chat = room(id) else { throw Self.botUnavailable }
+    func delegation(_ start: DelegationStart, in id: UUID, thread: UUID? = nil) throws -> DelegationDraft? {
+        guard let chat = room(id)?.conversation(at: thread) else { throw Self.botUnavailable }
         switch start {
         case .mention, .compose:
             let draft = chat.draft
@@ -183,12 +184,13 @@ extension Workspace {
             let prompt = mention?.question ?? draft.text
             return DelegationDraft(
                 sender: BotIdentity(source), origin: .composer(draft, selected),
-                recipient: mention?.recipient, text: selected?.question(prompt) ?? prompt)
+                recipient: mention?.recipient, text: selected?.question(prompt) ?? prompt, threadID: thread)
         case .message(let message):
             let source = try visibleBot(id)
             let selected = try DelegationDraft.Selection(source.post(message))
             return DelegationDraft(
-                sender: BotIdentity(source), origin: .selection(selected), text: selected.question(""))
+                sender: BotIdentity(source), origin: .selection(selected), text: selected.question(""),
+                threadID: thread)
         case .followUp(let message):
             let source = try visibleBot(id)
             let (answer, peer) = try sharedAnswer(message, in: source)
@@ -196,7 +198,7 @@ extension Workspace {
             let excerpt = try answer.text.checked("the selected text", limit: 32_000)
             return DelegationDraft(
                 sender: BotIdentity(source), origin: .followUp(message, answer.text), recipient: peer,
-                text: DelegationDraft.question(question, quoting: excerpt))
+                text: DelegationDraft.question(question, quoting: excerpt), threadID: thread)
         case .retry(let message):
             guard let stamp = chat.post(message)?.delegation, stamp.peer(of: id) != nil else {
                 throw Self.changed
@@ -204,14 +206,16 @@ extension Workspace {
             let previous = try originalRequest(stamp)
             return DelegationDraft(
                 sender: BotIdentity(try visibleBot(stamp.sender.id)), origin: .retry(stamp, previous.text),
-                recipient: stamp.recipient.id, text: previous.text)
+                recipient: stamp.recipient.id, text: previous.text, threadID: previous.threadID)
         }
     }
 
     // Compare only relevant fields. Unrelated drafts, reactions and newer
     // messages must remain intact, including in the recipient's conversation.
     func review(_ draft: DelegationDraft) throws -> DelegationReview {
-        let source = try visibleBot(draft.sender.id)
+        guard let source = try visibleBot(draft.sender.id).conversation(at: draft.threadID) else {
+            throw Self.changed
+        }
         let recipient = try visibleBot(draft.recipient)
         guard source.id != recipient.id, BotIdentity(source) == draft.sender else { throw Self.botUnavailable }
         guard source.post(draft.id) == nil && recipient.post(draft.id) == nil else {

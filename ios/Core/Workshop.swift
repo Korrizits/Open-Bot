@@ -11,6 +11,7 @@ final class Workshop {
         var speakers: [UUID]
         let models: [UUID]
         let task: Task<Void, Never>
+        var threadID: UUID?
     }
 
     private(set) var state: Workspace
@@ -66,8 +67,8 @@ final class Workshop {
         }
     }
 
-    func editDraft(_ id: UUID, _ action: (inout Draft) -> Void) {
-        state.edit(id) { action(&$0.draft) }
+    func editDraft(_ id: UUID, thread: UUID? = nil, _ action: (inout Draft) -> Void) {
+        state.edit(id) { action(&$0[draftFor: thread]) }
         deferSave()
     }
 
@@ -79,12 +80,12 @@ final class Workshop {
         deferSave()
     }
 
-    func attach(_ file: Document, bytes: Data, to id: UUID) throws {
+    func attach(_ file: Document, bytes: Data, to id: UUID, thread: UUID? = nil) throws {
         guard room(id) != nil else { throw BotError("Open a conversation first.") }
         try disk.store(bytes, as: file)
         do {
             try change { state in
-                try state.edit(id) { try $0.attach(file) }
+                try state.edit(id) { try $0.attach(file, thread: thread) }
                 // Opening a document can be the first action after installation.
                 state.welcomed = true
             }
@@ -113,6 +114,7 @@ final class Workshop {
             $0.edit(id) { room in
                 room.posts = []
                 room.draft = Draft()
+                room.threadDrafts = nil
                 room.unread = false
             }
         }
@@ -193,16 +195,17 @@ final class Workshop {
         }
     }
 
-    func prepare(_ id: UUID, interactive: Bool = false) throws -> Turn {
+    func prepare(_ id: UUID, interactive: Bool = false, thread: UUID? = nil) throws -> Turn {
         guard let room = state.room(id) else { throw BotError("Open a conversation first.") }
-        return try Turn(room, in: state, draft: room.draft, interactive: interactive)
+        return try Turn(
+            room, in: state, draft: room[draftFor: thread], interactive: interactive, thread: thread)
     }
 
     // A recipient, file, skill, model, or draft may have changed while a
     // confirmation was on screen. Validate *before* replacing an active turn.
     func send(_ turn: Turn, approved: Bool = false) throws {
         let id = turn.roomID
-        guard try prepare(id, interactive: turn.interactive) == turn else {
+        guard try prepare(id, interactive: turn.interactive, thread: turn.threadID) == turn else {
             throw BotError("The message or its recipients changed. Review and send again.")
         }
         try startTurn(turn, approved: approved, routine: nil)
@@ -228,10 +231,13 @@ final class Workshop {
         let id = turn.roomID
         guard turn.remote.isEmpty || approved else { throw BotError("Review the destination before sending.") }
         let previous = active[id]
+        guard previous == nil || previous?.threadID == turn.threadID || turn.command == .stop else {
+            throw BotError("A reply is running elsewhere in this chat. Wait for it or stop it first.")
+        }
         let user = Post(
             role: .user, text: turn.draft.text.trimmed, attachments: turn.draft.attachments,
             quote: turn.draft.quote, privateCommand: turn.command != nil, webSources: turn.draft.webSources,
-            phoneData: turn.draft.phoneData, routine: routine)
+            phoneData: turn.draft.phoneData, routine: routine, threadID: turn.threadID)
         try change { workspace in
             if let previous {
                 for chat in previous.rooms { workspace.edit(chat) { Self.interrupt(&$0) } }
@@ -245,11 +251,14 @@ final class Workshop {
                 }
                 room.posts.append(user)
                 if let command = turn.command {
-                    let result = try command.perform(in: &room, running: previous != nil)
-                    room.posts.append(Post(role: .local, text: result, privateCommand: true, routine: routine))
+                    let result = try command.perform(in: &room, running: previous != nil, thread: turn.threadID)
+                    room.posts.append(
+                        Post(
+                            role: .local, text: result, privateCommand: true, routine: routine,
+                            threadID: turn.threadID))
                 }
                 room.updated = user.date
-                if routine == nil { room.draft = Draft() }
+                if routine == nil { room[draftFor: turn.threadID] = Draft() }
                 room.unread = routine != nil && focused != id
             }
         }
@@ -265,7 +274,7 @@ final class Workshop {
         }
         active[id] = Work(
             token: token, rooms: [id], speakers: turn.speakers.map(\.id), models: turn.remote.map(\.id),
-            task: task)
+            task: task, threadID: turn.threadID)
     }
 
     // An optional rewrite always runs locally with just the edited question
@@ -308,8 +317,9 @@ final class Workshop {
         try change { workspace in
             for id in review.rooms {
                 workspace.edit(id) { chat in
-                    chat.posts.append(contentsOf: [question, reply])
-                    if id == stamp.sender.id && review.draft.usesComposer { chat.draft = Draft() }
+                    let thread = id == stamp.sender.id ? review.draft.threadID : nil
+                    chat.appendExchange(question, reply, in: thread)
+                    if id == stamp.sender.id && review.draft.usesComposer { chat[draftFor: thread] = Draft() }
                     chat.updated = question.date
                     chat.unread = focused != id
                 }
@@ -325,7 +335,7 @@ final class Workshop {
         }
         let work = Work(
             token: token, rooms: review.rooms, speakers: [stamp.recipient.id],
-            models: review.connection.map { [$0.id] } ?? [], task: task)
+            models: review.connection.map { [$0.id] } ?? [], task: task, threadID: review.draft.threadID)
         for id in work.rooms { active[id] = work }
     }
 
@@ -339,7 +349,8 @@ final class Workshop {
                 role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming,
                 answersPhoneData: turn.draft.phoneData == nil ? nil : true,
                 routine: current.post(user)?.routine,
-                mail: current.isGroup ? nil : MailDraft.request(turn.draft)
+                mail: current.isGroup ? nil : MailDraft.request(turn.draft),
+                threadID: turn.threadID
             )
             state.edit(id) { $0.posts.append(answer) }
             if let team = turn.team, team.member(speaker.id) != nil {
