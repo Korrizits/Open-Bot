@@ -35,6 +35,9 @@ import Foundation
             self.room = room
             latest = state
             handler = action
+            if mode == .dictation {
+                Task { await Self.observeDictation(token) }
+            }
             return token
         } catch {
             // The system may refuse Live Activities. The conversation remains functional.
@@ -47,6 +50,11 @@ import Foundation
     func destination(_ url: URL) -> UUID? {
         guard let live, url.absoluteString == live.attributes.link?.absoluteString else { return nil }
         return room
+    }
+
+    func showsDictation(_ key: String?) -> Bool {
+        guard let live, live.attributes.mode == .dictation, live.attributes.token == key else { return false }
+        return live.activityState == .active
     }
 
     func update(_ token: String?, phase: BotActivity.Phase, canSend: Bool = false) {
@@ -79,6 +87,17 @@ import Foundation
             await activity.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(600)))
         } else {
             await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    private nonisolated static func observeDictation(_ key: String) async {
+        guard let activity = Activity<BotActivity>.activities.first(where: { $0.attributes.token == key })
+        else { return }
+        for await state in activity.activityStateUpdates {
+            if state == .dismissed || state == .ended {
+                await MainActor.run { shared.perform(token: key, send: false) }
+                return
+            }
         }
     }
 

@@ -6,6 +6,7 @@ struct Preferences: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = AppearanceChoice.system
     @AppStorage("showActivities") private var showActivities = true
+    @AppStorage("allowBackgroundDictation") private var allowBackgroundDictation = false
     @AppStorage("readSpeed") private var readSpeed = 0.5
     @State private var problem: String?
 
@@ -29,6 +30,12 @@ struct Preferences: View {
                         ForEach(AppearanceChoice.allCases, id: \.self) { Text($0.rawValue) }
                     }
                     Toggle("Live Activities", isOn: $showActivities)
+                    Toggle("Continue dictation in background", isOn: $allowBackgroundDictation)
+                        .disabled(!showActivities)
+                    Text(
+                        "When enabled, dictation you start may continue with a Live Activity for up to 56 seconds in total. Voice chat pauses when you leave."
+                    )
+                    .font(.footnote).foregroundStyle(.secondary)
                     VStack(alignment: .leading) {
                         Text("Read-aloud speed")
                         Slider(value: $readSpeed, in: 0.36...0.62, step: 0.01) {

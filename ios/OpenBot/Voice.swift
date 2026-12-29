@@ -118,6 +118,8 @@ private final class AudioFeed: @unchecked Sendable {
     }
 
     func start(_ request: VoiceRequest, in app: Workshop) async {
+        guard !closed, UIApplication.shared.applicationState != .background else { return }
+        phase = .requesting
         self.request = request
         self.app = app
         guard let room = app.room(request.id) else {
@@ -147,7 +149,7 @@ private final class AudioFeed: @unchecked Sendable {
         let authorization = await withCheckedContinuation { next in
             SFSpeechRecognizer.requestAuthorization { next.resume(returning: $0) }
         }
-        guard !closed else { return }
+        guard !closed, phase == .requesting else { return }
         guard authorization == .authorized else {
             pause("Allow Speech Recognition in Settings to dictate on this device.")
             return
@@ -158,6 +160,10 @@ private final class AudioFeed: @unchecked Sendable {
 
     func listen() {
         guard let request, !closed else { return }
+        guard UIApplication.shared.applicationState != .background else {
+            pause("Return to Open Bot and tap to resume.")
+            return
+        }
         endCapture()
         player.stop()
         let next = UUID()
@@ -240,12 +246,35 @@ private final class AudioFeed: @unchecked Sendable {
 
     func review() {
         endCapture()
+        deactivate()
         phase = .ready
         if words.trimmed.isEmpty {
             pause("No speech detected. Tap to try again.")
             return
         }
         ActivityHub.shared.update(sessionKey, phase: .ready, canSend: canSendNow)
+    }
+
+    func updateReview() {
+        if phase == .ready {
+            ActivityHub.shared.update(sessionKey, phase: .ready, canSend: canSendNow)
+        }
+    }
+
+    func leavingApp() {
+        guard !closed else { return }
+        if phase == .listening && request?.conversation == false {
+            // Background capture is explicit, bounded by the original timer,
+            // and allowed only while a real dictation activity is visible.
+            if UserDefaults.standard.bool(forKey: "allowBackgroundDictation"),
+                ActivityHub.shared.showsDictation(sessionKey)
+            {
+                return
+            }
+            review()
+        } else if phase != .ready && phase != .paused {
+            pause("Return to Open Bot and tap to resume.")
+        }
     }
 
     func send() {
@@ -342,6 +371,7 @@ struct VoicePanel: View {
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.scenePhase) private var phase
     @State private var audio = ConversationAudio()
 
     var body: some View {
@@ -411,6 +441,8 @@ struct VoicePanel: View {
         }
         .padding(22)
         .task { await audio.start(request, in: app) }
+        .onChange(of: phase) { _, next in if next == .background { audio.leavingApp() } }
+        .onChange(of: audio.words) { _, _ in audio.updateReview() }
         .onChange(of: audio.closed) { _, closed in if closed { dismiss() } }
         .onDisappear { audio.end() }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
