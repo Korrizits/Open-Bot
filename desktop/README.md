@@ -1,12 +1,12 @@
 # Open Bot for Mac
 
-A standalone Apple Silicon app with a local chat workspace and the Grok Bot 1.15.1 desktop interface. It opens without a vendor account, a terminal, a separate server or a cloud API key. You can use the model built into your Mac, connect a local server, or bring a hosted provider.
+A standalone Apple Silicon app with a local chat workspace and the Grok Bot 1.16.0 desktop interface. Builds from a signed 1.15.1 installation also work. It opens without a vendor account, a terminal, a separate server or a cloud API key. You can use the model built into your Mac, connect a local server, or bring a hosted provider.
 
 **Private build.** Build from an installation you are entitled to use. The generated application contains vendor interface files. Keep it and the contents of `build/` on your Mac. This repository contains the independent shell, adapters and preparation code. Follow the vendor's terms for your copy. This is an independent project.
 
 ## Build and install
 
-You need Apple Silicon, macOS 26 or later, Xcode or Command Line Tools with the macOS 26 SDK or newer, Node.js 24 or newer, and a signed copy of Grok Bot 1.15.1. Apple Intelligence is optional when using another provider.
+You need Apple Silicon, macOS 26 or later, Xcode or Command Line Tools with the macOS 26 SDK or newer, Node.js 24 or newer and permission to use the [Grok Bot desktop interface](https://grok.com/bot/download). Apple Intelligence is optional when using another provider.
 
 Run from the repository root.
 
@@ -21,6 +21,8 @@ open "$HOME/Applications/Open Bot.app"
 ```
 
 The default source is `/Applications/Grok Bot.app`. Set `GROK_BOT_APP` to the full path of another copy if necessary. Preparation checks the vendor code signature, team identifier, bundle identifier and exact archive hash listed in [prepare.cjs](prepare.cjs). It fails on interface changes. The source installation remains untouched. Review updated IPC contracts and rerun the package tests before accepting a new version.
+
+**Optional vendor download.** To use 1.16.0 without replacing an existing installation, substitute `npm run desktop:build:vendor` for the build command. This explicitly requests the [pinned Apple Silicon image](https://downloads.cursor.com/grokbot/stable/darwin-arm64/1.16.0/Grok_Bot_1.16.0.dmg) from the vendor. [The download helper](vendor.cjs) checks the image size and SHA-256 before mounting it read-only, checks the app as above, then ejects the image and removes its temporary files. The vendor app is never launched. The normal build has no vendor download step.
 
 The builder compiles the Swift helpers, copies the reviewed local interface into an independent Electron application, includes license notices and verifies the ad hoc signature. The output is `build/desktop/Open Bot.app`. The installed copy runs independently of the source checkout and the original app. It is a personal build without Developer ID notarization or automatic updates.
 
@@ -53,8 +55,8 @@ Presets also cover Google Gemini, Kimi and DeepSeek. Choose **Custom endpoint** 
 | Save a role or style | **Open Bot → Bot instructions** |
 | Compare different models | Assign each bot its model and choose **File → New group**. Members answer in order. |
 | Search, pin or delete | Search in the sidebar. Secondary-click a bot for its menu. |
-| Attach a file | Composer plus button → **Attach files**. Select the sent card to preview or save a copy. |
-| Dictate or use spoken replies | The composer microphone or voice button. Choose **Start listening** to request permission, then review the transcript. |
+| Attach a file | Choose **Attach file** in the composer, or use the plus menu in 1.15.1. Select the sent card to preview or save a copy. |
+| Dictate or use spoken replies | The composer microphone or voice button. Choose **Start listening** to request permission, then review the transcript. Voice chat also remembers the system voice you pick for the bot. |
 | Read a public page | **File → Private browser** or ⇧⌘B. Select text and choose **Ask bot** to review it. |
 | Schedule a prompt | **Open Bot → Routines**. Choose daily, weekdays or one weekday. Pause, resume, edit, delete or run manually. |
 | Appearance | Open the sidebar account menu and choose **Settings**. |

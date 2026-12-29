@@ -4,7 +4,7 @@ Run persistent AI coworkers on your own desktop. Choose a model for the workspac
 
 | Platform | Get started | Interface |
 | --- | --- | --- |
-| Apple Silicon · macOS 26+ | [Build the standalone Mac app](desktop/README.md) | Grok Bot 1.15.1 from your verified local installation |
+| Apple Silicon · macOS 26+ | [Build the standalone Mac app](desktop/README.md) | Grok Bot 1.16.0 or 1.15.1 from a verified local copy |
 | Windows 10/11 x64 | [Windows setup](#start-here) | Grok Bot 0.24.0 from the pinned Windows installer |
 
 <p align="center">

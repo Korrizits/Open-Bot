@@ -2,6 +2,8 @@
 
 ## Standalone Mac app
 
+The optional `desktop:build:vendor` command contacts `downloads.cursor.com` to fetch the pinned Apple Silicon disk image. Building from an installed app skips that request. The finished app does not need a vendor sign-in or an active connection to the download host.
+
 Chats, drafts, bot instructions, routine prompts and attachments live in the current user's Open Bot Desktop profile as ordinary local files. API keys are encrypted with Electron safeStorage using macOS Keychain protection. The workspace does not import another app's accounts, conversations or cookies.
 
 Apple Intelligence handles text locally. When you choose a provider, it receives your instructions, recent conversation context and submitted files. Group members use their own providers in turn. Recurring prompts can run while the window is hidden. Switching providers can share prior chat history with the new provider. A loopback server may forward requests elsewhere.
