@@ -445,3 +445,57 @@ test("pin order survives other preference writes and bot removal without revivin
   s.pin([]);
   assert.deepEqual(read().pinnedAgentIds, []);
 });
+
+test("removing a saved connection aborts a queued group speaker before it receives chat history", async (t) => {
+  const first = Promise.withResolvers();
+  const sent = [];
+  const {
+    c,
+    id,
+    store: s,
+  } = setup(t, async (model, { signal }) => {
+    sent.push(model.id);
+    first.resolve();
+    await new Promise((resolve) =>
+      signal.addEventListener("abort", resolve, { once: true }),
+    );
+    throw signal.reason;
+  });
+  const other = s.create({ name: "Second" });
+  const model = s.saveModel({ ...config, key: "test-value" });
+  s.choose(other.id, model);
+  const group = s.create({ memberIds: [id, other.id] }, true);
+  c.send({ agentId: group.id, clientNonce: "review", prompt: "Plan" });
+  const job = c.active.get(group.id);
+  await first.promise;
+  s.saveModel({ ...config, id: model, name: "Only the label changed" });
+  c.reconcileConnection(model);
+  assert.ok(c.active.has(group.id));
+  s.removeModel(model);
+  c.reconcileConnection(model);
+  await job.done;
+  assert.equal(job.abort.signal.aborted, true);
+  assert.equal(job.connections.size, 0);
+  assert.deepEqual(sent, ["apple"]);
+  assert.match(s.page({ id: group.id }).entries.at(-1).content, /Stopped/);
+});
+
+test("changing image consent or credentials cancels accepted requests while unrelated connections continue", async (t) => {
+  const { store: s, c, id, prompt } = setup(t);
+  const model = s.saveModel({ ...config, images: true });
+  s.choose(id, model);
+  const other = s.create().id;
+  c.send(prompt);
+  c.send({ ...prompt, agentId: other });
+  const jobs = [...c.active.values()];
+  s.saveModel({ ...config, id: model, images: false });
+  c.reconcileConnection(model);
+  assert.equal(c.active.has(id), false);
+  assert.equal(c.active.has(other), true);
+  c.send({ ...prompt, clientNonce: "key change" });
+  jobs.push(c.active.get(id));
+  c.reconcileConnection(model, true);
+  assert.equal(c.active.has(id), false);
+  await Promise.all(jobs.map((j) => j.done));
+  assert.equal(s.page({ id: other }).entries.at(-1).content, "Ready");
+});

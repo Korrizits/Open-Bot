@@ -48,7 +48,7 @@ To update, quit Open Bot, rebuild and test, then run `npm run desktop:install --
 
 Presets also cover Google Gemini, Kimi and DeepSeek. Choose **Custom endpoint** to enter your own base URL and API format. HTTPS is required outside loopback. Put keys in the API key field. Embedded credentials, query strings, fragments and provider redirects are refused. If a server only supports full responses, turn off **Stream replies**. Enable **Send images** only for a model with image input.
 
-If you remove a connection, the bots that were using it switch to Apple Intelligence. Review the workspace default and individual overrides before sending another message. Open Bot never retries a request with a different provider.
+If you remove a connection, Open Bot cancels any pending reply that still needs it, including queued group speakers. Affected bots switch to Apple Intelligence. Removing a connection cannot recall a request a provider already received. Review the workspace default and individual overrides before sending another message. Open Bot never retries a request with a different provider.
 
 ## Work with bots
 

@@ -119,7 +119,7 @@ async function run(action) {
   if (
     action === "delete" &&
     !confirm(
-      "Remove this model and its saved key? Chats will be kept. Affected bots will use Apple Intelligence on this Mac until you select another model.",
+      "Remove this model and its saved key? Pending replies using this connection will stop. Chats will be kept. Affected bots will use Apple Intelligence until you select another model.",
     )
   )
     return;

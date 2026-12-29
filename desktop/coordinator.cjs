@@ -624,6 +624,7 @@ class Coordinator {
       }
       if (this.active.get(id) !== job) return;
       this.finishMessage(id, msg);
+      job.connections.delete(agent.id);
       job.current = null;
     }
     if (this.active.get(id) === job) {
@@ -632,6 +633,27 @@ class Coordinator {
       this.notify("busy", id);
       if (s.bot(id).notifyOnUpdatesEnabled)
         this.notify("finished", { id, failed: !!job.failed });
+    }
+  }
+  reconcileConnection(modelId, keyChanged = false) {
+    // A workspace selection change applies to the next turn. Removing the
+    // actual connection or revoking its key also invalidates queued speakers.
+    const next = this.store.models().find((model) => model.id === modelId);
+    for (const [id, job] of this.active) {
+      for (const previous of job.connections.values()) {
+        if (previous.id !== modelId) continue;
+        if (
+          !next ||
+          keyChanged ||
+          previous.protocol !== next.protocol ||
+          previous.base !== next.base ||
+          previous.model !== next.model ||
+          (previous.images && !next.images)
+        ) {
+          this.stop(id);
+          break;
+        }
+      }
     }
   }
   finishMessage(id, msg) {
@@ -657,6 +679,7 @@ class Coordinator {
     if (!job) return false;
     this.active.delete(id);
     job.abort.abort();
+    job.connections.clear();
     if (!deleting && job.current) {
       const msg = job.current;
       job.failed = true;

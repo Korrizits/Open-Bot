@@ -334,11 +334,14 @@ async function launch({
           else if (input.scope !== "none") throw Error("Choose a model scope.");
           return saved;
         });
+        if (input.id)
+          c.reconcileConnection(id, !!(input.key || input.clearKey));
         refresh();
         return { state: state(), id };
       }
       if (action === "delete") {
         store.removeModel(input.id);
+        c.reconcileConnection(input.id);
         refresh();
         return { state: state() };
       }
