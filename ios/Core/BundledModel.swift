@@ -6,8 +6,8 @@
     import Foundation
     import llama
 
-    // The app accepts just the build-verified model in its read-only resources.
-    // No model downloads, dynamic plugins or inference server at runtime.
+    // Both supported ChatML files are digest-pinned. One ships in the app.
+    // The optional larger model must pass OfflineWeights verification.
     enum BundledModel {
         private static let initialized: Void = {
             // The runtime probes every GPU during registration, even if no
@@ -74,7 +74,7 @@
             // Avoid Metal submissions when iOS backgrounds or locks the app.
             config.n_gpu_layers = 0
             guard let model = llama_model_load_from_file(url.path, config) else {
-                throw BotError("The bundled Qwen model couldn’t load. Close other apps and try again.")
+                throw BotError("Qwen couldn’t load. Try the smaller included model or close other apps.")
             }
             defer { llama_model_free(model) }
             try Task.checkCancellation()

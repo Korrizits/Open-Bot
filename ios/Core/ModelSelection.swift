@@ -4,12 +4,14 @@ enum LocalModel: String, Codable, Sendable, CaseIterable {
     case automatic
     case apple
     case qwen
+    case qwen15
 
     var name: String {
         switch self {
         case .automatic: "On device"
         case .apple: "Apple Intelligence"
         case .qwen: "Qwen 2.5"
+        case .qwen15: "Qwen 2.5 1.5B"
         }
     }
 
@@ -21,6 +23,8 @@ enum LocalModel: String, Codable, Sendable, CaseIterable {
             "Only Apple Intelligence will answer. Its on-device model must be ready."
         case .qwen:
             "Qwen 2.5 0.5B runs offline on this iPhone, even with Apple Intelligence turned off. It works best with short requests."
+        case .qwen15:
+            "The larger Qwen 2.5 Instruct model runs on this iPhone. Download it once in Models. It needs more memory and may answer more slowly."
         }
     }
 }

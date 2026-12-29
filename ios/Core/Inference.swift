@@ -75,10 +75,15 @@ private actor OnDeviceModel {
     private var busy = false
     private var unavailableUntil: ContinuousClock.Instant?
 
-    private func bundled(_ generation: Generation, update: Snapshot) async throws -> String {
+    private func qwen(_ generation: Generation, update: Snapshot) async throws -> String {
         #if canImport(llama)
-            return try await BundledModel.reply(
-                generation, url: Bundle.main.url(forResource: "qwen", withExtension: "gguf"), update: update)
+            let file: URL?
+            if generation.localModel == .qwen15 {
+                file = try await OfflineWeights.shared.verifiedURL()
+            } else {
+                file = Bundle.main.url(forResource: "qwen", withExtension: "gguf")
+            }
+            return try await BundledModel.reply(generation, url: file, update: update)
         #else
             // The protocol-only Swift package has no embedded app resources.
             throw BotError("Qwen is included in the iPhone app. " + OfflineTool.guide)
@@ -90,13 +95,15 @@ private actor OnDeviceModel {
         try Task.checkCancellation()
         busy = true
         defer { busy = false }
-        if generation.localModel == .qwen { return try await bundled(generation, update: update) }
+        if generation.localModel == .qwen || generation.localModel == .qwen15 {
+            return try await qwen(generation, update: update)
+        }
         let automatic = generation.localModel == .automatic
         if automatic, let until = unavailableUntil, ContinuousClock.now < until {
-            return try await bundled(generation, update: update)
+            return try await qwen(generation, update: update)
         }
         if let unavailable = OnDeviceStatus.reason {
-            if automatic { return try await bundled(generation, update: update) }
+            if automatic { return try await qwen(generation, update: update) }
             throw BotError(unavailable + "\n\n" + OfflineTool.guide)
         }
         let prompt = try generation.localPrompt()
@@ -122,7 +129,7 @@ private actor OnDeviceModel {
                 try Task.checkCancellation()
                 if automatic && answer.isEmpty {
                     unavailableUntil = ContinuousClock.now.advanced(by: .seconds(60))
-                    return try await bundled(generation, update: update)
+                    return try await qwen(generation, update: update)
                 }
                 throw BotError(
                     "Apple Intelligence took too long to start. Try again, or choose Qwen 2.5 in this bot’s profile."
@@ -152,7 +159,7 @@ private actor OnDeviceModel {
                         // Avoid another catalog timeout on every follow-up.
                         // Explicit Apple choices always retry Apple directly.
                         unavailableUntil = ContinuousClock.now.advanced(by: .seconds(60))
-                        return try await bundled(generation, update: update)
+                        return try await qwen(generation, update: update)
                     }
                     if attempt == 0 && answer.isEmpty {
                         try await Task.sleep(for: .seconds(1))
