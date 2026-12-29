@@ -1,6 +1,6 @@
 # Privacy
 
-## iPhone · 0.6.0
+## iPhone · 0.7.0
 
 **Use on device** starts without an account or server. Apple Intelligence and the included Qwen model run on the phone. Local tools and memory commands work without a model. Chat records and file copies use iOS file protection and backup exclusion. API keys and sign-in tokens use non-synchronizing, device-only Keychain items. Open Bot has no analytics endpoint.
 
@@ -10,11 +10,11 @@
 
 **Share sheet.** With App Group access, the app and its Share extension use a private inbox. The extension can show visible recipients and their local availability. It can hold up to eight items for 24 hours. The app processes sends to eligible on-device bots when it next opens. Website visits and online sends require a further decision. The optional clipboard route places a copy on the iPhone pasteboard for up to five minutes. Apps with clipboard access can read it.
 
-**Web browser.** WebKit sends network requests to sites you open and links followed by a bot. Searches send terms to the engine or website you choose. The phone chooses links locally. Private sessions discard their website data when closed. **Keep website data for this chat** enables a separate persistent WebKit store for that conversation. The optional shared browser has a different store. Choose bots in Settings and enable sharing for a task to let them read pages using the same signed-in session. Removing a bot from this list leaves the shared site data in place. Anyone with access to the unlocked app may be able to use a signed-in site. Clear individual sites or the whole store in Browser settings. Clearing site data leaves chat excerpts intact. Saved citation URLs omit queries and fragments. Titles and excerpts can still contain personal information.
+**Web browser.** WebKit sends network requests to sites you open and links followed by a bot. Searches send terms to the engine or website you choose. The phone chooses links locally. Finding a passage, scrolling or opening a section can trigger additional website requests. A minimized page stays open until you close the browser. Private sessions discard their website data when closed. **Keep website data for this chat** enables a separate persistent WebKit store for that conversation. The optional shared browser has a different store. Choose bots in Settings and enable sharing for a task to let them read pages using the same signed-in session. Removing a bot from this list leaves the shared site data in place. Anyone with access to the unlocked app may be able to use a signed-in site. Clear individual sites or the whole store in Browser settings. Clearing site data leaves chat excerpts intact. Saved citation URLs omit queries and fragments. Titles and excerpts can still contain personal information.
 
 **Previews.** During a bot-controlled private session, the phone can save a reduced copy of an image already loaded in the article. This operation does not request the image again or upload it to a model. Taking over disables preview capture for that session. **Settings → Browser → Save website previews** turns this off and removes saved previews.
 
-**Table selections.** The phone reads text from visible cells along with column headings. Selected rows can become part of an excerpt or a separate CSV in a location you choose. A file provider such as iCloud Drive may sync the exported file. Website text can contain personal information, including when a site remembers you.
+**Table selections.** The phone reads text from visible cells along with column headings. Totals, averages, ranges and charts are computed on the phone. A chosen summary or selected rows can become part of an excerpt or a separate CSV in a location you choose. A file provider such as iCloud Drive may sync the exported file. Website text can contain personal information, including when a site remembers you.
 
 **Threads and reading copies.** Thread drafts and replies are saved with their chat. All tabs in one browser share its selected website store. A PDF transfer uses WebKit and removes the temporary document after parsing. **Save for offline** creates a separate protected text copy. Clearing web storage leaves these copies and earlier chat excerpts in place.
 

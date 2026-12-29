@@ -10,13 +10,13 @@
 
 Work with a team of bots on Mac, Windows or iPhone. Give each bot a role and a model. Bots can ask one another for help and bring the answer back to your conversation.
 
-[**iPhone 0.6.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.6.0) · [iPhone hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.6.0/SHA256SUMS.txt) · [**Desktop 0.3.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) · [Desktop hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/SHA256SUMS.txt) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
+[**iPhone 0.7.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.7.0) · [iPhone hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.7.0/SHA256SUMS.txt) · [**Desktop 0.3.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) · [Desktop hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/SHA256SUMS.txt) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
 | Platform | Package | First launch |
 | --- | --- | --- |
 | Mac · Apple Silicon · macOS 26+ | [Download DMG](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-macOS-arm64.dmg) | Drag Open Bot to Applications. Use Apple Intelligence or connect a model. |
 | Windows 10/11 · x64 | [Download Setup EXE](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-Windows-x64-Setup.exe) | Install for your account. Choose a local endpoint or hosted model. |
-| iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.6.0/Open-Bot-0.6.0-iPhone-unsigned.ipa) | [Sign the app and its components](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
+| iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.7.0/Open-Bot-0.7.0-iPhone-unsigned.ipa) | [Sign the app and its components](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
 
 **Desktop setup** asks you to choose a local copy of the [Grok Bot desktop interface](https://grok.com/bot/download) or approve a direct download of the reviewed 1.16.0 version from the vendor. The installer contains Open Bot and its runtime. The interface stays with you. Open Bot verifies the files before use. Only import software you are entitled to use.
 
@@ -42,6 +42,8 @@ Use **+** to attach a photo, open a file or choose an iPhone tool. Dictate a mes
 | “Save a skill called Brief: List the decision and next steps.” | Creates reusable instructions. Say “Use Brief” with your notes. |
 | Mention `@Nova` in a group | Addresses one bot. Mention `@everyone` to include the whole team. |
 | “Stop now” | Stops the reply. Sending a new instruction can redirect work in progress. |
+| “Open example.org/guide and expand Visitor hours” on iPhone | Try this with a real page and section name. The bot opens a matching disclosure and quotes that section. |
+| “What’s the total Fee on example.org/prices?” on iPhone | Use your own table URL and column name. The phone can calculate a total with a citation. |
 | “Search www.python.org for asyncio” on iPhone | Opens the browser with a proposed site search. Let the bot read the results or take over. |
 | “Book a 30-min intro with Jordan next week. Prefer mornings.” on iPhone | Finds openings locally. Pick a time, then check and save the event in the system editor. |
 | “Draft an email to paul@example.org about Friday” on iPhone | Opens an editable draft in chat. You decide whether to send it in Mail. |
