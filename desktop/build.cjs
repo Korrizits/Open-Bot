@@ -85,6 +85,7 @@ async function build() {
     for (const file of [
       "package.json",
       "main.cjs",
+      "compatibility.cjs",
       "alerts.cjs",
       "models.cjs",
       "coordinator.cjs",

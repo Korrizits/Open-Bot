@@ -66,6 +66,7 @@ function bindShell({
   settings,
   browser,
   synthesize,
+  updates,
   trace,
 }) {
   const wc = win.webContents;
@@ -217,6 +218,9 @@ function bindShell({
         );
         return imageData(bytes);
       }
+      case "checkForUpdates":
+        await updates();
+        return values.getUpdateStatus;
       case "getServerPinnedAgents":
         return s.pins();
       case "synthesizeSpeech":

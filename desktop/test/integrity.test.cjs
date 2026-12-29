@@ -31,3 +31,66 @@ test("the explicit vendor build pins the Apple Silicon image and rejects unexpec
   assert.match(source.digest, /^[a-f0-9]{64}$/);
   await assert.rejects(verifyImage(__filename), /unexpected size/);
 });
+
+const {
+  mac,
+  windows,
+  versionFromLocation,
+  checkRelease,
+  targetFor,
+} = require("../compatibility.cjs");
+const { digest, writeFiles, verifiedCache } = require("../renderer.cjs");
+const fs = require("node:fs"),
+  path = require("node:path"),
+  os = require("node:os");
+test("version checks read official redirect metadata without following it or trusting other hosts", async () => {
+  for (const target of [mac, windows]) {
+    assert.equal(targetFor(...target.platform.split("-")), target);
+    assert.equal(versionFromLocation(target, target.url), target.version);
+    const url = target.url.replaceAll("1.16.0", "2.0.1");
+    assert.equal(
+      await checkRelease(target, async (channel, options) => {
+        assert.equal(channel, target.channel);
+        assert.equal(options.redirect, "manual");
+        assert.equal(options.method, "HEAD");
+        assert.equal(options.credentials, "omit");
+        return Response.redirect(url, 307);
+      }),
+      "2.0.1",
+    );
+    for (const bad of [
+      url.replace("https:", "http:"),
+      url + "?other",
+      url + "#fragment",
+      url.replace("downloads.", "user@downloads."),
+      url.replace("cursor.com", "cursor.com.example"),
+      url.replace("2.0.1", "1.16.0"),
+      url.replace("2.0.1", "next"),
+    ])
+      assert.throws(() => versionFromLocation(target, bad));
+    await assert.rejects(
+      checkRelease(target, async () => new Response("not a redirect")),
+    );
+  }
+  assert.throws(() => targetFor("linux", "x64"));
+});
+test("a local cache must still match all trusted files and cannot introduce new scripts", (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "bot-interface-"));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const files = new Map([
+    ["assets/ui.js", Buffer.from("sample")],
+    ["index.html", Buffer.from("home")],
+    ["source.cjs", Buffer.from("bridge")],
+  ]);
+  const target = { renderer: digest(files) };
+  writeFiles(d, files, { cache: true });
+  assert.equal(verifiedCache(d, target).toString(), "bridge");
+  fs.writeFileSync(path.join(d, "assets", "untrusted.js"), "");
+  assert.throws(() => verifiedCache(d, target));
+  fs.unlinkSync(path.join(d, "assets", "untrusted.js"));
+  fs.writeFileSync(path.join(d, "source.cjs"), "different");
+  assert.throws(() => verifiedCache(d, target));
+  fs.writeFileSync(path.join(d, "source.cjs"), "bridge");
+  fs.writeFileSync(path.join(d, "extra.txt"), "new");
+  assert.throws(() => verifiedCache(d, target));
+});

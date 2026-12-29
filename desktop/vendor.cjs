@@ -6,12 +6,7 @@ const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const { prepare, target } = require("./prepare.cjs");
-const source = Object.freeze({
-  url: "https://downloads.cursor.com/grokbot/stable/darwin-arm64/1.16.0/Grok_Bot_1.16.0.dmg",
-  size: 188207830,
-  digest: "8d7e200e2ea8fbc39f49432053ed5cc62378cd805fa07ec985b92617afe5d1b1",
-});
-
+const { mac: source } = require("./compatibility.cjs");
 async function verifyImage(file) {
   if (fs.statSync(file).size !== source.size)
     throw Error("The vendor disk image has an unexpected size.");

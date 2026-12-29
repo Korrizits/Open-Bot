@@ -197,10 +197,9 @@
         replaceLabel(
           row,
           "Updates come from the system package manager. A new release can take a day to appear there.",
-          "This private build is updated manually.",
+          "Check for a newer Open Bot release or Grok Bot interface.",
         );
-        replaceLabel(row, "Check for updates", "About Open Bot");
-        connect(button, "about", "About Open Bot");
+        connect(button, "updates", "Check for updates");
       }
     }
     for (const open of document.querySelectorAll(

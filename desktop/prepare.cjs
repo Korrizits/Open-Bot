@@ -5,8 +5,10 @@ const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const asar = require("@electron/asar");
 
+const { mac } = require("./compatibility.cjs");
+const { rendererFiles, writeFiles, writeBridge } = require("./renderer.cjs");
 const reviewed = Object.freeze({
-  "1.16.0": "228b8704aa03ca214c8b8b4734b1c2a99386ea37f3cd99e09f23b44f66bd0cce",
+  [mac.version]: mac.archive,
   "1.15.1": "51f476c6c6733b78353c9701fe4b2364f2fb8f25ca3f59c2bd09dcba2a602e60",
 });
 function verifyArchive(version, hash) {
@@ -55,51 +57,9 @@ function prepare(source = "/Applications/Grok Bot.app") {
       .update(fs.readFileSync(file))
       .digest("hex");
     verifyArchive(version, hash);
-    // Only the desktop web UI and its sandbox API definitions are needed.
-    // Never start a vendor executable, copy user data, or modify the supplied app.
-    for (const item of asar.listPackage(file)) {
-      const match = item.match(
-        /^\/dist\/renderer\/(index\.html|assets\/[a-zA-Z0-9_.-]+\.(?:js|mjs|css|woff2|png|svg|webp|jpg|wasm))$/,
-      );
-      if (!match) continue;
-      const out = path.join(tmp, match[1]);
-      fs.mkdirSync(path.dirname(out), { recursive: true });
-      fs.writeFileSync(out, asar.extractFile(file, item.slice(1)));
-    }
-    const api = asar
-      .extractFile(file, "dist/electron-preload/preload.cjs")
-      .toString();
-    const edges = Array.from(
-      api.matchAll(/\w+\("([\w-]+)",!0,(\["[^\]]+\])/g),
-      ([, edge, defs]) => [
-        edge,
-        JSON.parse(defs).filter((x) => typeof x === "string"),
-      ],
-    );
-    if (
-      !edges.find(
-        ([name, defs]) => name === "main" && defs.includes("getThemeState"),
-      ) ||
-      !fs.existsSync(path.join(tmp, "index.html"))
-    )
-      throw Error("Incomplete renderer.");
-    fs.writeFileSync(path.join(tmp, "channels.json"), JSON.stringify(edges));
-    fs.writeFileSync(
-      path.join(tmp, "interface.json"),
-      JSON.stringify({ version, hash }),
-    );
-    // Route only bytes from a File the renderer already possesses. No arbitrary host path IPC.
-    const stage = "stageAttachmentFile:(c,h)=>xn(m,c,h)";
-    if (!api.includes(stage)) throw Error("Unknown attachment contract.");
-    fs.writeFileSync(
-      path.join(tmp, "preload.cjs"),
-      api.replace(
-        stage,
-        "stageAttachmentFile:async(c,h)=>h instanceof Blob && h.size<=8388608?m.stageBytes(c,new Uint8Array(await h.arrayBuffer())):{ok:false,reason:'too-large'}",
-      ) +
-        "\n;" +
-        fs.readFileSync(path.join(__dirname, "controls.js"), "utf8"),
-    );
+    const files = rendererFiles(file, asar);
+    writeFiles(tmp, files);
+    writeBridge(tmp, files.get("source.cjs"), { version, hash });
     const current = path.join(target, "ui");
     const previous = path.join(work, "previous");
     if (fs.existsSync(current)) fs.renameSync(current, previous);
@@ -116,6 +76,15 @@ function prepare(source = "/Applications/Grok Bot.app") {
     )
       fs.rmSync(work, { recursive: true, force: true });
   }
+  buildHelpers();
+  console.log(
+    "Prepared a private desktop build from Grok Bot " +
+      version +
+      ". Keep generated files local.",
+  );
+}
+function buildHelpers() {
+  fs.mkdirSync(target, { recursive: true, mode: 0o700 });
   for (const name of ["OnDevice", "Voice", "PDFText"])
     execFileSync(
       "xcrun",
@@ -130,11 +99,6 @@ function prepare(source = "/Applications/Grok Bot.app") {
       ],
       { stdio: "inherit" },
     );
-  console.log(
-    "Prepared a private desktop build from Grok Bot " +
-      version +
-      ". Keep generated files local.",
-  );
 }
 if (require.main === module) prepare(process.env.GROK_BOT_APP);
-module.exports = { prepare, target, reviewed, verifyArchive };
+module.exports = { buildHelpers, prepare, target, reviewed, verifyArchive };

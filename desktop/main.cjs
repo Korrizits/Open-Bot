@@ -21,6 +21,7 @@ const { bindBrowser } = require("./browser/main.cjs");
 const { bindShell, isolate, protect, from } = require("./shell.cjs");
 const { validate, listModels, generate, presets } = require("./models.cjs");
 
+const { checkRelease, targetFor } = require("./compatibility.cjs");
 const assets = app.isPackaged
   ? process.resourcesPath
   : path.resolve(__dirname, "../build/desktop");
@@ -384,12 +385,77 @@ async function launch({
     }
   });
   const stop = () => c.stop(store.get("selected"));
+  let checking = false;
+  async function updates() {
+    if (checking) return;
+    checking = true;
+    try {
+      const version = require("./package.json").version;
+      const { response } = await dialog.showMessageBox(win, {
+        type: "info",
+        buttons: ["Cancel", "Check now"],
+        cancelId: 0,
+        defaultId: 1,
+        message: "Open Bot " + version + " · Grok Bot interface " + ui.version,
+        detail:
+          "Check GitHub and the official download service for current versions? No chat, model or account details are sent.",
+      });
+      if (!response || quitting) return;
+      const [release, stable] = await Promise.allSettled([
+        fetch(
+          "https://api.github.com/repos/Korrizits/Open-Bot/releases/latest",
+          {
+            credentials: "omit",
+            redirect: "error",
+            signal: AbortSignal.timeout(15000),
+          },
+        ).then(async (res) => {
+          if (!res.ok) throw Error("GitHub is unavailable.");
+          const tag = (await res.json()).tag_name;
+          if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error("Unknown release.");
+          return tag.slice(1);
+        }),
+        checkRelease(targetFor()),
+      ]);
+      if (quitting) return;
+      const update = await dialog.showMessageBox(win, {
+        type: "info",
+        buttons: ["Done", "Open releases"],
+        cancelId: 0,
+        defaultId: 0,
+        message: "Release versions",
+        detail:
+          "Open Bot " +
+          version +
+          " installed · " +
+          (release.value
+            ? release.value + " on GitHub"
+            : "GitHub unavailable") +
+          "\nGrok Bot interface " +
+          ui.version +
+          " installed · " +
+          (stable.value
+            ? stable.value + " from the vendor"
+            : "Check unavailable") +
+          "\n\nOnly reviewed versions can be loaded. Updates are installed manually.",
+      });
+      if (update.response === 1)
+        await shell.openExternal(
+          "https://github.com/Korrizits/Open-Bot/releases",
+        );
+    } catch {
+      if (!quitting) toast("Could not check for updates. Please try again.");
+    } finally {
+      checking = false;
+    }
+  }
   for (const [name, fn] of Object.entries({
     menu,
     stop,
     ready: refresh,
     hide: () => win.hide(),
     about: () => app.showAboutPanel(),
+    updates,
     privacy: () => settings("privacy"),
     settings,
     routines: () => settings("routines"),
@@ -414,6 +480,7 @@ async function launch({
     files,
     toast,
     settings,
+    updates,
     trace,
     browser,
     synthesize: (text) => voice.synthesize(text),
@@ -437,6 +504,7 @@ async function launch({
         label: "Open Bot",
         submenu: [
           { role: "about" },
+          { label: "Check for updates…", click: updates },
           { type: "separator" },
           {
             label: "Models…",
