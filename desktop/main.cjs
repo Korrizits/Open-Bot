@@ -179,6 +179,21 @@ async function launch({
     helper,
     attachments: files,
     research: (request) => browser.research(request),
+    async confirmHandoff({ sender, receiver, destination, text, signal }) {
+      const result = await dialog.showMessageBox(win, {
+        type: "question",
+        message: "Send this task from " + sender + " to " + receiver + "?",
+        detail:
+          destination +
+          " will receive the task below and the receiving bot’s instructions. No other chat history or personal memories are included. The reply will appear in both chats.\n\n" +
+          text,
+        buttons: ["Cancel", "Send task"],
+        defaultId: 0,
+        cancelId: 0,
+        signal,
+      });
+      return result.response === 1;
+    },
     infer,
     notify(event, value) {
       if (quitting) return;

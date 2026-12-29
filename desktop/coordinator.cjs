@@ -2,7 +2,7 @@
 const { randomUUID } = require("node:crypto");
 const { taskFor } = require("./browser/tasks.cjs");
 const { Library, command } = require("./library.cjs");
-const { speakers, isStop } = require("./chat.cjs");
+const { speakers, isStop, delegateTo } = require("./chat.cjs");
 const { Routines } = require("./routines.cjs");
 const { generate } = require("./models.cjs");
 const { string } = require("./store.cjs");
@@ -69,7 +69,14 @@ function history(entries, agent) {
 class Coordinator {
   constructor(
     store,
-    { helper, notify = () => {}, infer = generate, attachments, research } = {},
+    {
+      helper,
+      notify = () => {},
+      infer = generate,
+      attachments,
+      research,
+      confirmHandoff,
+    } = {},
   ) {
     this.store = store;
     this.helper = helper;
@@ -77,6 +84,7 @@ class Coordinator {
     this.infer = infer;
     this.attachments = attachments;
     this.research = research;
+    this.confirmHandoff = confirmHandoff;
     this.active = new Map();
     this.ports = new Set();
     this.closed = false;
@@ -550,6 +558,21 @@ class Coordinator {
         return receipt;
       }
     }
+    const handoff =
+      direct && this.confirmHandoff && !bot.isGroup && !files
+        ? delegateTo(user, bot, s.bots())
+        : null;
+    if (handoff) {
+      if (this.active.has(handoff.agent.id))
+        throw Error(
+          "That bot is still working. Wait for it or stop its current task first.",
+        );
+      if (user.replyTo)
+        handoff.text = this.quote(id, user.replyTo) + handoff.text;
+      handoff.origin = id;
+      handoff.route = s.destinations(handoff.agent.id).route;
+      user.localOnly = true;
+    }
     const plan =
       direct && this.research && !bot.isGroup && !files && !user.replyTo
         ? taskFor(prompt)
@@ -561,18 +584,24 @@ class Coordinator {
           user,
           user.replyTo && this.target(id, user.replyTo).entry.senderAgentId,
         )
-      : [bot];
+      : [handoff?.agent || bot];
     if (!agents.length) throw Error("Add a bot to this group first.");
     // Snapshot every destination before accepting the prompt. A model change
     // midway through a multi-bot turn must not route history to a new endpoint.
     const connections = new Map(agents.map((a) => [a.id, s.connection(a.id)]));
     const job = {
       agents,
+      handoff,
       review: plan ? { plan, user, route: s.destinations(id).route } : null,
       guidance: new Map(
         agents.map((agent) => [
           agent.id,
-          this.library.guidance(agent, bot.isGroup, prompt),
+          this.library.guidance(
+            agent,
+            bot.isGroup,
+            handoff?.text || prompt,
+            !!handoff,
+          ),
         ]),
       ),
       connections,
@@ -601,6 +630,8 @@ class Coordinator {
       .catch(() => {
         if (this.active.get(id) === job) {
           this.active.delete(id);
+          this.releasePeer(job);
+          this.publish();
           this.notify(
             "error",
             "Could not save this reply. Check available storage.",
@@ -628,9 +659,72 @@ class Coordinator {
     this.publish();
     return { accepted: true };
   }
+  releasePeer(job, reply) {
+    const peer = job.handoff?.agent.id;
+    if (!peer || this.active.get(peer) !== job) return;
+    this.active.delete(peer);
+    this.finishMessage(
+      peer,
+      entry("assistant", reply?.content || "Handoff stopped.", {
+        localOnly: true,
+        interrupted: !reply || !!reply.interrupted,
+      }),
+    );
+  }
+  async startHandoff(id, job) {
+    const s = this.store;
+    const { agent, text, route } = job.handoff;
+    const recipient = agent.id;
+    const destination = s.destinations(recipient);
+    const sender = s.bot(id).name;
+    let problem;
+    try {
+      if (destination.route !== route)
+        throw Error("The receiving model changed. Ask again.");
+      const approved = await this.confirmHandoff({
+        sender,
+        receiver: agent.name,
+        destination: destination.model,
+        text,
+        signal: job.abort.signal,
+      });
+      if (this.active.get(id) !== job) return false;
+      if (!approved) throw Error("Handoff canceled. Nothing was sent.");
+      if (this.active.has(recipient))
+        throw Error("The receiving bot is now busy. Please try again.");
+      if (
+        s.destinations(recipient).route !== route ||
+        s.bot(recipient).name !== agent.name
+      )
+        throw Error("The receiving bot or model changed. Ask again.");
+    } catch (e) {
+      problem = e.message || "Couldn’t approve this handoff.";
+    }
+    if (this.active.get(id) !== job) return false;
+    if (problem) {
+      job.failed = true;
+      job.connections.clear();
+      this.active.delete(id);
+      this.finishMessage(id, entry("assistant", problem, { localOnly: true }));
+      this.publish();
+      return false;
+    }
+    this.active.set(recipient, job);
+    this.finishMessage(
+      recipient,
+      entry("user", text, {
+        localOnly: true,
+        senderAgentId: id,
+        senderName: sender,
+      }),
+    );
+    this.publish();
+    return true;
+  }
   async run(id, job) {
     const s = this.store;
     if (this.active.get(id) !== job) return;
+    if (job.handoff && !(await this.startHandoff(id, job))) return;
     if (job.review) {
       const { plan, user, route } = job.review;
       let approved, problem;
@@ -676,11 +770,14 @@ class Coordinator {
     }
     for (const agent of job.agents) {
       if (this.active.get(id) !== job) return;
-      const messages = history(s.page({ id, limit: 120 }).entries, agent);
+      const messages = job.handoff
+        ? [{ role: "user", content: job.handoff.text }]
+        : history(s.page({ id, limit: 120 }).entries, agent);
       const grouped = !!job.group;
       const msg = entry("assistant", "", {
         isStreaming: true,
-        ...(grouped
+        ...(job.handoff ? { localOnly: true } : {}),
+        ...(grouped || job.handoff
           ? {
               senderAgentId: agent.id,
               senderName: agent.name,
@@ -704,6 +801,9 @@ class Coordinator {
           job.group?.instructions,
           agent.instructions,
           job.guidance.get(agent.id),
+          job.handoff
+            ? "Another bot has asked you to complete one task for the user. Reply directly as yourself. You have only the approved task and any quotation included with it."
+            : "",
           grouped
             ? "This is a group conversation. Answer as yourself. Consider earlier replies from the other bots."
             : "",
@@ -738,6 +838,7 @@ class Coordinator {
       }
       if (this.active.get(id) !== job) return;
       this.finishMessage(id, msg);
+      this.releasePeer(job, msg);
       job.connections.delete(agent.id);
       job.current = null;
     }
@@ -791,9 +892,16 @@ class Coordinator {
   stop(id, deleting = false) {
     const job = this.active.get(id);
     if (!job) return false;
+    if (job.handoff && job.handoff.origin !== id)
+      return this.stop(job.handoff.origin, deleting);
     this.active.delete(id);
     job.abort.abort();
     job.connections.clear();
+    if (!deleting && job.handoff && !job.current)
+      this.finishMessage(
+        id,
+        entry("assistant", "Handoff stopped.", { localOnly: true }),
+      );
     if (!deleting && job.review && !job.current) {
       job.failed = true;
       this.finishMessage(
@@ -808,6 +916,7 @@ class Coordinator {
       msg.content = (msg.content ? msg.content + "\n\n" : "") + "_Stopped._";
       this.finishMessage(id, msg);
     }
+    this.releasePeer(job, deleting ? null : job.current);
     if (!deleting && !this.closed) this.publish();
     this.notify("busy", id);
     return true;

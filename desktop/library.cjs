@@ -269,9 +269,9 @@ class Library {
         throw Error("Unknown command.");
     }
   }
-  guidance(agent, group, prompt) {
+  guidance(agent, group, prompt, skipMemory = false) {
     const parts = [];
-    if (!group || agent.useMemoryInGroups === true) {
+    if (!skipMemory && (!group || agent.useMemoryInGroups === true)) {
       const memory = this.notes(agent.id);
       if (memory.length)
         parts.push(

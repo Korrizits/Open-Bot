@@ -81,4 +81,40 @@ function isStop(user) {
     /^(?:please\s+)?stop(?:\s+now)?[.!]*$/i.test(user.content.trim())
   );
 }
-module.exports = { speakers, isStop };
+
+// Ask @Reviewer to check a proposal. Explicitly quoted text can be added by
+// the caller; no history, links or private notes are looked up here.
+function delegateTo(user, source, bots) {
+  const match = user.content
+    .trim()
+    .match(
+      /^(?:please\s+)?(ask|have|hand\s*off\s+to|delegate\s+to|\/ask|\/handoff)\s+(@?)([\s\S]+)$/i,
+    );
+  if (!match) return null;
+  const [, verb, at, request] = match;
+  const current = bots.filter((b) => !b.isGroup && b.id !== source.id);
+  const tokens = new Set(chips(user.richText));
+  const named = current
+    .filter((b) => {
+      if (tokens.size && !tokens.has(b.id)) return false;
+      const name = b.name;
+      return (
+        request.slice(0, name.length).toLowerCase() === name.toLowerCase() &&
+        /^[\s,:]/.test(request.slice(name.length))
+      );
+    })
+    .sort((a, b) => b.name.length - a.name.length);
+  if (!named.length && !tokens.size && !at && /^(ask|have)$/i.test(verb))
+    return null;
+  const agent = named[0];
+  if (!agent || tokens.size > 1 || named[1]?.name.length === agent.name.length)
+    throw Error("Choose one other bot by name for this handoff.");
+  const text = request
+    .slice(agent.name.length)
+    .replace(/^[,:\s]+(?:to\s+)?/i, "")
+    .trim();
+  if (!text || text.length > 2400)
+    throw Error("Include a task of up to 2,400 characters for this bot.");
+  return { agent, text };
+}
+module.exports = { speakers, isStop, delegateTo };

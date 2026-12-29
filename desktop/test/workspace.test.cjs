@@ -830,3 +830,146 @@ test("stop and stale research approvals cannot deliver data, and background prom
   assert.equal(seen.length, 1);
   assert.doesNotMatch(JSON.stringify(seen), /secret|stale/);
 });
+
+test("handoff reviews exactly the selected quote and task without either personal history or memory", async (t) => {
+  const calls = [];
+  const {
+    c,
+    id,
+    prompt,
+    store: s,
+  } = setup(t, async (m, args) => {
+    calls.push({
+      model: m.model,
+      messages: args.messages,
+      instructions: args.instructions,
+    });
+    return "Checked";
+  });
+  const other = s.create({ name: "Quality Lead" }).id;
+  const model = s.saveModel(config);
+  s.choose(other, model);
+  c.library.saveNote(other, "private preference");
+  s.update(other, { instructions: "Act as editor." });
+  for (const agentId of [id, other])
+    s.saveEntry(agentId, {
+      id: randomUUID(),
+      role: "user",
+      content: "private history",
+      timestampMs: 1,
+    });
+  const quoted = randomUUID();
+  s.saveEntry(id, {
+    id: quoted,
+    role: "assistant",
+    content: "Selected text",
+    timestampMs: 2,
+  });
+  const reviewed = [];
+  c.confirmHandoff = async (a) => {
+    reviewed.push(a);
+    return true;
+  };
+  const ask = {
+    ...prompt,
+    prompt: "Ask @Quality Lead to review",
+    replyToId: quoted,
+  };
+  c.call("sendPrompt", ask);
+  await c.active.get(id).done;
+  assert.equal(reviewed.length, 1);
+  assert.equal(reviewed[0].receiver, "Quality Lead");
+  assert.match(reviewed[0].destination, /127.0.0.1/);
+  assert.equal(calls[0].model, config.model);
+  assert.match(calls[0].instructions, /Act as editor/);
+  assert.equal(calls[0].messages.length, 1);
+  assert.equal(calls[0].messages[0].content, reviewed[0].text);
+  assert.match(reviewed[0].text, /Selected text[\s\S]*review/);
+  assert.doesNotMatch(
+    JSON.stringify(calls),
+    /private history|private preference/,
+  );
+  for (const chat of [id, other]) {
+    const last = s.page({ id: chat }).entries.at(-1);
+    assert.equal(last.content, "Checked");
+    assert.ok(last.localOnly);
+  }
+  assert.equal(s.page({ id }).entries.at(-1).senderAgentId, other);
+  assert.equal(c.active.size, 0);
+  assert.ok(c.call("sendPrompt", ask).accepted);
+  assert.equal(reviewed.length, 1);
+  c.call("sendPrompt", { ...prompt, clientNonce: "follow", prompt: "Thanks" });
+  await c.active.get(id).done;
+  assert.doesNotMatch(JSON.stringify(calls.at(-1)), /Checked|Ask @Quality/);
+});
+test("a pending handoff cannot reach a changed recipient or run after cancellation", async (t) => {
+  let sends = 0;
+  const {
+    c,
+    id,
+    store: s,
+    prompt,
+  } = setup(t, async () => {
+    sends++;
+    return "No";
+  });
+  const other = s.create({ name: "Beta" }).id;
+  c.confirmHandoff = async () => false;
+  c.call("sendPrompt", { ...prompt, prompt: "Have Beta check" });
+  await c.active.get(id).done;
+  assert.equal(s.page({ id: other }).entries.length, 0);
+  c.confirmHandoff = async () => {
+    s.choose(other, s.saveModel(config));
+    return true;
+  };
+  c.call("sendPrompt", {
+    ...prompt,
+    clientNonce: "two",
+    prompt: "Have Beta check this",
+  });
+  await c.active.get(id).done;
+  assert.match(s.page({ id }).entries.at(-1).content, /changed/);
+  assert.equal(sends, 0);
+  assert.throws(
+    () =>
+      c.call("sendPrompt", {
+        ...prompt,
+        clientNonce: "three",
+        prompt: "Ask @Nobody to review",
+      }),
+    /Choose one/,
+  );
+  assert.equal(s.page({ id: other }).entries.length, 0);
+});
+test("either bot can stop a handoff and late tokens do not reach either transcript", async (t) => {
+  const started = Promise.withResolvers(),
+    wait = Promise.withResolvers();
+  const {
+    c,
+    id,
+    prompt,
+    store: s,
+  } = setup(t, async (_, { onText, signal }) => {
+    onText("Started");
+    started.resolve(signal);
+    await wait.promise;
+    onText("Stale");
+    return "Stale";
+  });
+  const other = s.create({ name: "Beta" }).id;
+  c.confirmHandoff = async () => true;
+  c.call("sendPrompt", { ...prompt, prompt: "Ask Beta to do it" });
+  const job = c.active.get(id);
+  const signal = await started.promise;
+  assert.equal(job, c.active.get(other));
+  assert.ok(c.stop(other));
+  assert.ok(signal.aborted);
+  wait.resolve();
+  await job.done;
+  assert.equal(c.active.size, 0);
+  for (const chat of [id, other])
+    assert.equal(
+      s.page({ id: chat }).entries.at(-1).content,
+      "Started\n\n_Stopped._",
+    );
+});
