@@ -54,3 +54,63 @@ test(
     assert.ok(wave.length > 44);
   },
 );
+
+test(
+  "Windows distributable starts with sandboxed setup, no vendor files or user data",
+  {
+    skip:
+      process.platform !== "win32" ||
+      !(
+        process.env.GITHUB_ACTIONS === "true" ||
+        process.env.OPENBOT_TEST_WIN_APP === "1"
+      ),
+    timeout: 600000,
+  },
+  async (t) => {
+    const { runtime } = require("../windows.cjs");
+    const { packageApp } = require("../package-app.cjs");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-win-test-"));
+    t.after(() =>
+      fs.rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 200,
+      }),
+    );
+    const zip = await runtime();
+    const dir = path.join(root, "app");
+    fs.mkdirSync(dir);
+    execFileSync(
+      path.join(process.env.SystemRoot, "System32", "tar.exe"),
+      ["-xf", zip, "-C", dir],
+      { timeout: 100000 },
+    );
+    const exe = path.join(dir, "Open Bot.exe");
+    fs.renameSync(path.join(dir, "electron.exe"), exe);
+    fs.unlinkSync(path.join(dir, "resources", "default_app.asar"));
+    await packageApp(
+      path.join(root, "source"),
+      path.join(dir, "resources"),
+      true,
+    );
+    const output = execFileSync(
+      process.execPath,
+      [path.join(__dirname, "setup.cjs")],
+      {
+        timeout: 200000,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          OPENBOT_TEST_EXECUTABLE: exe,
+          OPENBOT_TEST_DOWNLOAD: "0",
+          OPENBOT_TEST_SOURCE: "",
+        },
+      },
+    );
+    assert.match(
+      output,
+      /Fresh package, canceled picker and invalid local copy/,
+    );
+  },
+);

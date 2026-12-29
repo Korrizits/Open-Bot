@@ -33,7 +33,8 @@ process.env.SAND_DISABLE_TELEMETRY = "1";
 process.env.SAND_DISABLE_ANALYTICS = "1";
 
 async function launch({
-  profile = path.join(app.getPath("appData"), "Open Bot Desktop"),
+  profile = app.commandLine.getSwitchValue("user-data-dir") ||
+    path.join(app.getPath("appData"), "Open Bot Desktop"),
   hidden = false,
   trace,
   infer,
