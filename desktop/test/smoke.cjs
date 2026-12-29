@@ -5,10 +5,15 @@ const { _electron } = require("playwright-core");
 const assert = require("node:assert/strict");
 const { createServer } = require("node:http");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { setTimeout: wait } = require("node:timers/promises");
 const build = path.resolve(__dirname, "../../build/desktop");
-const executablePath = path.join(build, "Open Bot.app/Contents/MacOS/Open Bot");
+const installed = process.env.OPENBOT_TEST_INSTALLED === "1";
+const executablePath = path.join(
+  installed ? path.join(os.homedir(), "Applications") : build,
+  "Open Bot.app/Contents/MacOS/Open Bot",
+);
 const requests = [];
 const server = createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/v1/models") {
@@ -41,7 +46,7 @@ async function smoke() {
     fs.existsSync(executablePath),
     "Build the macOS app first with npm run desktop:build.",
   );
-  const temp = fs.mkdtempSync(path.join(build, "ui-test-"));
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "open-bot-ui-"));
   const env = { ...process.env, HOME: temp, CFFIXED_USER_HOME: temp };
   const errors = [];
   const testWindow = (page) => {
@@ -488,6 +493,95 @@ async function smoke() {
     console.log(
       "✓ Draft, history, model and attachment survive a restart, then bot deletion succeeds",
     );
+    const model = process.env.OPENBOT_TEST_OLLAMA_MODEL;
+    if (model) {
+      const port = Number(process.env.OPENBOT_TEST_OLLAMA_PORT || 11434);
+      assert.ok(
+        Number.isInteger(port) && port > 0 && port <= 65535,
+        "Invalid loopback port",
+      );
+      const base = "http://127.0.0.1:" + port;
+      const { listModels, validate, generate } = require("../models.cjs");
+      // Use an already installed local model. Tests never pull weights,
+      // change server configuration, or submit any personal chat history.
+      for (const protocol of ["ollama", "chat", "responses", "messages"]) {
+        const c = validate({
+          protocol,
+          base: base + (protocol === "ollama" ? "" : "/v1"),
+          model,
+        });
+        assert.ok(
+          (await listModels(c)).includes(model),
+          "Missing model for " + protocol,
+        );
+        const parts = [];
+        const reply = await generate(c, {
+          instructions: "Keep your answer short.",
+          messages: [{ role: "user", content: "Name a color. Just one word." }],
+          signal: AbortSignal.timeout(60000),
+          onText: (part) => parts.push(part),
+        });
+        assert.ok(reply.trim());
+        assert.equal(parts.at(-1), reply);
+        console.log(
+          "✓ Live Ollama model discovered and returned text via " + protocol,
+        );
+      }
+      await label("New Bot").click();
+      await exact("Create").waitFor();
+      await page.keyboard.type("Local check");
+      await exact("Create").click();
+      await label("View conversation details")
+        .filter({ hasText: "Local check" })
+        .waitFor();
+      const previous = requests.length;
+      panel = await models();
+      await panel.locator("#new").click();
+      await panel.locator("#provider").selectOption("ollama");
+      await panel.locator("#base").fill(base);
+      await panel.locator("#discover").click();
+      await panel.locator("#choose").selectOption(model);
+      await panel.locator("#scope").selectOption("bot");
+      await panel.locator("#test").click();
+      await panel
+        .locator("#status")
+        .filter({ hasText: "Connected." })
+        .waitFor({ timeout: 50000 });
+      await panel.locator("#save").click();
+      await panel
+        .locator("#status")
+        .filter({ hasText: "Selected for Local check." })
+        .waitFor();
+      await panel.close();
+      await chat("Say hello in one word.");
+      await visible("Local check replied", 60000);
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(
+        path.join(
+          temp,
+          "Library/Application Support/Open Bot Desktop/workspace.sqlite",
+        ),
+        { readOnly: true },
+      );
+      try {
+        const message = JSON.parse(
+          db.prepare("SELECT body FROM entries ORDER BY seq DESC LIMIT 1").get()
+            .body,
+        );
+        assert.equal(message.role, "assistant");
+        assert.ok(
+          message.content.trim() &&
+            !message.interrupted &&
+            !message.isStreaming,
+        );
+      } finally {
+        db.close();
+      }
+      assert.equal(requests.length, previous);
+      console.log(
+        "✓ The packaged app selected a real local model and saved its reply",
+      );
+    }
     assert.deepEqual(errors, []);
   } catch (e) {
     if (page && !page.isClosed()) {

@@ -105,3 +105,10 @@ OPENBOT_TEST_APPLE=1 OPENBOT_TEST_WEB=1 OPENBOT_TEST_VOICE=1 npm run desktop:smo
 ```
 
 The Apple check sends a simple arithmetic prompt to the local model. The web check opens the public IANA example-domains page, cancels a preview, then sends edited test text to the loopback fixture. The voice check verifies playback of a local speech clip in a muted test window. No check uses a paid provider, changes system sound settings or requests microphone access.
+
+Set `OPENBOT_TEST_INSTALLED=1` to exercise the app in `~/Applications` with a fresh temporary profile. To also check all four server API formats, start an Ollama server that supports each format and specify the exact name of a model already installed locally. Use a model that runs on the Mac. This option submits synthetic test prompts to the server and checks model selection in the packaged app. The test never starts Ollama or downloads a model.
+
+```sh
+OPENBOT_TEST_INSTALLED=1 OPENBOT_TEST_OLLAMA_PORT=11434 \
+  OPENBOT_TEST_OLLAMA_MODEL='smollm2:135m-instruct-q4_K_M' npm run desktop:smoke
+```
