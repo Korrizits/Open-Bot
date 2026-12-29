@@ -5,6 +5,7 @@ import Foundation
 struct SharedBrowser: Equatable, Codable, Sendable {
     let id: UUID
     var members: Set<UUID> = []
+    var keptTabs: SavedTabs?
 }
 
 extension Workspace {

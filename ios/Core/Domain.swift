@@ -170,6 +170,7 @@ struct Room: Identifiable, Codable, Equatable {
     // never form part of the directory.
     var specialty: String?
     var saveWebsiteData: Bool?
+    var keptTabs: SavedTabs?
     var pinned = false
     var hidden = false
     var unread = false
