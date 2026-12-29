@@ -291,6 +291,11 @@ struct ThreadView: View {
                 } else if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing).contextMenu { menu(post) }
                 }
+                if let files = post.sharedExcerpts, post.delegation != nil {
+                    ForEach(Array(files.enumerated()), id: \.offset) { index, item in
+                        BotFileCard(file: item, index: index)
+                    }
+                }
                 if !citations.isEmpty {
                     SourceCards(sources: citations) { source = $0 }.contextMenu { menu(post) }
                 }

@@ -80,6 +80,33 @@ final class DelegationUITests: XCTestCase {
         capture("Source in Robin")
     }
 
+    @MainActor func testNamedBotReceivesTheFileExcerptWithoutRelayingASecondMessage() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test", "--chat-preview", "--bot-messages", "--file-handoff"]
+        app.launch()
+        waitFor(app.staticTexts["Take the ridge path."])
+        open(app.buttons["chat.send"], showing: app.buttons["bot.open.reply"])
+        waitFor(reply("You can go in at 7:30 am.", in: app))
+        XCTAssertFalse(app.buttons["bot.review"].exists)
+        XCTAssertFalse(app.buttons["bot.send"].exists)
+        capture("File answer in Scout")
+        openRobin(in: app)
+        waitFor(reply("The center opens at 7:30 am.", in: app))
+        let excerpt = app.buttons["bot.excerpt.0"].firstMatch
+        waitFor(excerpt)
+        XCTAssertTrue(excerpt.label.contains("Cedar.txt"))
+        XCTAssertFalse(app.buttons["Remove Cedar.txt"].exists)
+        capture("File excerpt in Robin")
+        let text = element("bot.excerpt.text", in: app)
+        open(excerpt, showing: text)
+        XCTAssertEqual(text.label, "The visitor center opens at 7:30 am.")
+        capture("Shared excerpt copy")
+        app.buttons["bot.excerpt.close"].press(forDuration: 0.16)
+        XCTAssertTrue(text.waitForNonExistence(timeout: 20))
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Keep this draft.")
+    }
+
     @MainActor func testModelChoosesAnotherBotWithoutAnOwnerRelay() {
         let app = launch()
         _ = enter("Plan the hike.", in: app)

@@ -154,6 +154,9 @@ struct ChatScreen: View {
                         : "\n\nThis task may also share bot names, roles, questions and answers with these connections. Bots can make up to \(BotTeam.limit) exchanges without asking again. Each reply may count toward usage."
                     Text(
                         names
+                            + (turn.team?.files.isEmpty == false
+                                ? "\n\nThe named bot and the original chat will get the file names and extracted text. Original files and image bytes stay on your phone."
+                                : "")
                             + (turn.canIncludePhotos
                                 ? "\n\nText includes recognized words and labels. Choose photos to include resized copies for this message only. The model must support images."
                                 : "")
@@ -636,13 +639,13 @@ struct ChatScreen: View {
     }
 
     private func submitMessage() {
-        // A normal chat can route a text request itself. Explicit selection,
+        // Named tasks can carry selected file excerpts directly to a teammate. Explicit selection,
         // quoted material and intentionally empty @mentions still open the
         // optional editor to choose the exact excerpt or write a question.
         if let room = conversation {
             do {
                 if let request = try BotMention.resolve(room.draft, from: room, in: app.state) {
-                    if request.question.isEmpty || room.draft.quote != nil || !room.draft.attachments.isEmpty {
+                    if request.question.isEmpty || room.draft.quote != nil {
                         _ = openRequest(.mention)
                         return
                     }
