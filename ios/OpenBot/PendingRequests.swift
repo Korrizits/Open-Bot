@@ -34,10 +34,15 @@ struct PendingRequests: View {
                 }
                 Spacer(minLength: 4)
                 if items.count == 1 {
-                    Button("Cancel") { app.mailbox.stop(first, in: app) }
-                        .font(.subheadline).frame(minHeight: 44)
-                        .accessibilityLabel("Cancel queued request")
-                        .accessibilityIdentifier("bot.cancelQueued")
+                    Button {
+                        app.mailbox.stop(first, in: app)
+                    } label: {
+                        Text("Cancel").font(.subheadline.weight(.medium))
+                            .frame(minWidth: 62, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.tint)
+                    .accessibilityLabel("Cancel queued request")
+                    .accessibilityIdentifier("bot.cancelQueued")
                 } else {
                     Menu {
                         ForEach(items) { item in
