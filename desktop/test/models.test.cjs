@@ -143,3 +143,67 @@ test("a user can abort a stalled provider", async (t) => {
     { name: "AbortError" },
   );
 });
+
+test("discovery tolerates local catalogs, omits invalid IDs and reports missing lists", async (t) => {
+  const catalogs = [
+    { models: [null, { name: " m " }, { model: "n" }, { id: "\n" }, "m", 5] },
+    ["a", "b"],
+    null,
+    { data: { id: "invalid" } },
+  ];
+  const base = await fixture(t, (_, res) =>
+    res.end(JSON.stringify(catalogs.shift())),
+  );
+  assert.deepEqual(await listModels({ base }), ["m", "n"]);
+  assert.deepEqual(await listModels({ base }), ["a", "b"]);
+  await assert.rejects(listModels({ base }), /exact model ID/);
+  await assert.rejects(listModels({ base }), /exact model ID/);
+});
+
+test("completed Responses snapshots are consumed once, including refusal text", async (t) => {
+  let count = 0;
+  const base = await fixture(t, (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const send = (event) =>
+      res.write("data: " + JSON.stringify(event) + "\n\n");
+    const part = { type: "refusal", refusal: "Declined" };
+    if (++count === 1)
+      send({ type: "response.refusal.delta", delta: "Declined" });
+    send({
+      type: "response.completed",
+      response: { output: [{ content: [part] }] },
+    });
+    res.end();
+  });
+  const c = { base, protocol: "responses", model: "m" };
+  for (let i = 0; i < 2; i++) {
+    const updates = [];
+    assert.equal(
+      await generate(c, { ...args, onText: (txt) => updates.push(txt) }),
+      "Declined",
+    );
+    assert.deepEqual(updates, ["Declined"]);
+  }
+});
+
+test("incomplete replies keep the partial output and report truncation", async (t) => {
+  const failures = [
+    { choices: [{ message: { content: "Partial" }, finish_reason: "length" }] },
+    { content: [{ text: "Partial" }], stop_reason: "max_tokens" },
+    { type: "response.incomplete", response: { output_text: "Partial" } },
+  ];
+  const base = await fixture(t, (_, res) =>
+    res.end(JSON.stringify(failures.shift(), null, 2)),
+  );
+  for (const protocol of ["chat", "messages", "responses"]) {
+    const updates = [];
+    await assert.rejects(
+      generate(
+        { base, protocol, stream: false, model: "m" },
+        { ...args, onText: (txt) => updates.push(txt) },
+      ),
+      /before finishing/,
+    );
+    assert.deepEqual(updates, ["Partial"]);
+  }
+});

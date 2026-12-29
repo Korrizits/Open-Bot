@@ -140,15 +140,33 @@ function parse(s) {
 async function listModels(c) {
   const res = await request(c, "/models", AbortSignal.timeout(20000));
   const payload = await json(res);
-  const ids = (payload.data ?? payload.models ?? [])
-    .map((x) => x.id ?? x.name)
-    .filter((x) => typeof x === "string" && x.length < 300);
+  const rows = Array.isArray(payload)
+    ? payload
+    : (payload?.data ?? payload?.models);
+  const ids = (Array.isArray(rows) ? rows : [])
+    .map((x) => (typeof x === "string" ? x : (x?.id ?? x?.name ?? x?.model)))
+    .filter(
+      (x) =>
+        typeof x === "string" &&
+        x.length <= 300 &&
+        x.trim() &&
+        !/[\u0000-\u001F\u007F]/.test(x),
+    )
+    .map((x) => x.trim());
   if (!ids.length)
     throw Error("No models listed. You can type the exact model ID.");
   return [...new Set(ids)].sort().slice(0, 4000);
 }
-async function* events(res) {
-  if ((res.headers.get("content-type") || "").includes("application/json")) {
+async function* events(res, streaming = true) {
+  const type = (res.headers.get("content-type") || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (
+    type === "application/json" ||
+    type.endsWith("+json") ||
+    (!streaming && type !== "text/event-stream" && !type.includes("ndjson"))
+  ) {
     yield await json(res);
     return;
   }
@@ -173,18 +191,28 @@ async function* events(res) {
       data = [];
       if (s.trim() === "[DONE]") return;
       if (s.trim()) yield parse(s);
-    } else if (line.startsWith("{")) yield parse(line);
+    } else if (line.trimStart().startsWith("{")) yield parse(line);
   }
 }
 function extract(o) {
-  if (o.error || ["response.failed", "error"].includes(o.type))
+  if (!o || typeof o !== "object" || Array.isArray(o))
+    throw Error("Invalid provider response. Check the API format.");
+  if (
+    o.error ||
+    o.status === "failed" ||
+    ["response.failed", "error"].includes(o.type)
+  )
     throw Error(
       "The provider could not complete the response. Check model access and input size.",
     );
   const choice = o.choices?.[0];
   if (choice?.finish_reason === "content_filter")
     throw Error("The model declined this request.");
-  if (o.type === "response.output_text.delta") return o.delta;
+  if (
+    o.type === "response.output_text.delta" ||
+    o.type === "response.refusal.delta"
+  )
+    return o.delta;
   if (o.type === "content_block_delta") return o.delta?.text;
   if (o.type === "content_block_start") return o.content_block?.text;
   const item = choice?.delta ?? choice?.message;
@@ -193,9 +221,11 @@ function extract(o) {
     item?.refusal ??
     o.content ??
     o.output_text ??
-    o.output?.flatMap((x) => x.content ?? []);
+    (Array.isArray(o.output)
+      ? o.output.flatMap((x) => x?.content ?? [])
+      : undefined);
   return Array.isArray(content)
-    ? content.map((p) => p?.text || "").join("")
+    ? content.map((p) => p?.text || p?.refusal || "").join("")
     : content;
 }
 function formatMessage(c, m) {
@@ -252,18 +282,30 @@ async function generate(c, { instructions, messages, signal, onText, helper }) {
   } else data.messages = [{ role: "system", content: instructions }, ...input];
   const res = await request(c, route, signal, data);
   let text = "";
-  for await (const event of events(res)) {
-    const part = extract(event);
+  for await (const event of events(res, data.stream)) {
+    let part = extract(event);
+    const finalResponse = [
+      "response.completed",
+      "response.incomplete",
+    ].includes(event.type);
+    if (finalResponse && !text && event.response)
+      part = extract(event.response);
     if (typeof part === "string" && part) {
       text += part;
       if (text.length > 1000000)
         throw Error("Reply exceeded the display limit.");
       onText(text);
     }
-    if (event.type === "response.completed" && !text) {
-      text = extract(event.response) || "";
-      if (text) onText(text);
-    }
+    if (
+      event.type === "response.incomplete" ||
+      event.status === "incomplete" ||
+      event.choices?.[0]?.finish_reason === "length" ||
+      (event.stop_reason ?? event.delta?.stop_reason) === "max_tokens"
+    )
+      throw Error(
+        "The provider stopped before finishing. Ask for a shorter reply.",
+      );
+    if (finalResponse || event.type === "message_stop") break;
   }
   if (!text.trim())
     throw Error(
