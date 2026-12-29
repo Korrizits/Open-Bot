@@ -94,8 +94,22 @@ struct BotRequest: View {
                         }.accessibilityIdentifier("bot.skills")
                     }
                     if !bot.memories.isEmpty {
-                        Toggle("Include \(bot.name)’s memories", isOn: $draft.includeMemories)
-                            .accessibilityIdentifier("bot.memory")
+                        Button {
+                            draft.includeMemories.toggle()
+                        } label: {
+                            HStack {
+                                Text("Include \(bot.name)’s memories").foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: draft.includeMemories ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundStyle(draft.includeMemories ? Color.accentColor : Color.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(draft.includeMemories ? "Included" : "Excluded")
+                        .accessibilityIdentifier("bot.memory")
                     }
                 } header: {
                     Text("Context for \(bot.name)")
