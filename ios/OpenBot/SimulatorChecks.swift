@@ -299,6 +299,16 @@
                 else { throw BotError("Unexpected photo payload.") }
                 return includesImage ? "One resized photo." : "Recognized text only."
             }
+            if generation.instructions.contains("for a website field."),
+                CommandLine.arguments.contains("--test-page-sample")
+            {
+                guard model == nil, generation.messages.count == 1, generation.photos.isEmpty,
+                    generation.messages.first?.text == "Ask about parking"
+                else {
+                    throw BotError("A page draft used unexpected context.")
+                }
+                return "Is there parking by the east gate?"
+            }
             if generation.instructions.contains("numbered link"), model == nil,
                 let task = generation.messages.last?.text
             {

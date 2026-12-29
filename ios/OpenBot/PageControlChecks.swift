@@ -36,10 +36,83 @@
             <details><summary>Visitor hours</summary><p>The visitor center opens at 7:30 am on Saturdays.</p></details>
             <details><summary>Trail closures</summary><p>Only the southern steps are closed.</p></details>
             <p>Water is available at the east gate.</p>
+            <form id="park-notes" action="/park-notes">
+              <label for="remarks">Feedback</label>
+              <textarea id="remarks" maxlength="300" style="display:block;width:96%;min-height:90px"></textarea>
+              <label for="prepared">Message</label>
+              <textarea id="prepared">A private unsent draft.</textarea>
+              <label for="private-code">Title</label>
+              <input id="private-code" type="text">
+              <label for="invisible">Question</label>
+              <textarea hidden id="invisible"></textarea>
+            </form>
+            <form action="https://elsewhere.example.com/">
+              <label for="elsewhere">Comment</label>
+              <textarea id="elsewhere"></textarea>
+            </form>
             <details hidden><summary>Private area</summary>Omit</details>
             <h3>Notes</h3><h3>Notes</h3>
             </main>
             """
+
+        private static func verifyDrafts(_ browser: ResearchBrowser, document: WebDocument) async throws {
+            let fields = try await browser.draftFields(in: document)
+            guard fields.count == 1, let chosen = fields.first, chosen.label == "Feedback",
+                chosen.draft.limit == 300
+            else {
+                throw BotError("Expected one eligible empty field.")
+            }
+            _ = try await browser.page.evaluateJavaScript(
+                "document.getElementById('remarks').value='Owner draft';")
+            do {
+                try await browser.fill(chosen, approvedText: "An overwrite")
+                throw CancellationError()
+            } catch is BotError {}
+            let reset = """
+                (() => {
+                  const box = document.getElementById('remarks');
+                  if (box.value !== "Owner draft") return false;
+                  box.value = "";
+                  return true;
+                })()
+                """
+            guard try await browser.page.evaluateJavaScript(reset) as? Bool == true else {
+                throw BotError("Changed an existing field.")
+            }
+            guard let old = try await browser.draftFields(in: document).first else {
+                throw BotError("Missing draft field.")
+            }
+            _ = try await browser.page.evaluateJavaScript(
+                "const oldBox=document.getElementById('remarks'); oldBox.replaceWith(oldBox.cloneNode(true));")
+            do {
+                try await browser.fill(old, approvedText: "A stale choice")
+                throw CancellationError()
+            } catch is BotError {}
+            let listen = """
+                window.submits=0; window.edits=0;
+                document.addEventListener('submit', e=>{window.submits++;e.preventDefault()});
+                document.addEventListener('input', ()=>window.edits++);
+                true;
+                """
+            _ = try await browser.page.evaluateJavaScript(listen)
+            guard let current = try await browser.draftFields(in: document).first else {
+                throw BotError("Field disappeared.")
+            }
+            try await browser.fill(current, approvedText: "Owner draft")
+            let inspect = """
+                window.submits===0 && window.edits===1 &&
+                document.getElementById('remarks').value==='Owner draft' &&
+                document.getElementById('prepared').value==='A private unsent draft.'
+                """
+            guard try await browser.page.evaluateJavaScript(inspect) as? Bool == true, browser.manualInteraction
+            else {
+                throw BotError("Draft editing affected another field or submitted the page.")
+            }
+            do {
+                try await browser.fill(current, approvedText: "Duplicate")
+                throw CancellationError()
+            } catch is BotError {}
+        }
 
         static func verify() async throws {
             guard let url = URL(string: address) else { throw BotError("Missing sample URL.") }
@@ -52,7 +125,12 @@
             guard list.sections == ["Visitor hours", "Trail closures"],
                 list.headings == ["Cedar trail", "Distances", "Plan your visit"]
             else { throw BotError("Unexpected controls in the outline.") }
+            try await verifyDrafts(browser, document: document)
             let before = try await browser.capture()
+            guard !before.content.contains("A private unsent draft"), !before.content.contains("Owner draft")
+            else {
+                throw BotError("A draft leaked into a page reading.")
+            }
             guard !before.content.contains("7:30 am"), !before.content.contains("Account code") else {
                 throw BotError("Unopened text or form input escaped the page.")
             }
