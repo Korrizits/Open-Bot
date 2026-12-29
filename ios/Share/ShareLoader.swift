@@ -20,14 +20,9 @@ enum ShareLoader {
         if !offered.contains(where: { $0.conforms(to: .fileURL) }),
             source.hasItemConformingToTypeIdentifier(UTType.url.identifier)
         {
-            let value: URL = try await withCheckedThrowingContinuation { completion in
-                source.loadObject(ofClass: NSURL.self) { item, _ in
-                    guard let link = item as? URL else {
-                        completion.resume(throwing: ShareFailure("Couldn’t read this link."))
-                        return
-                    }
-                    completion.resume(returning: link)
-                }
+            let address = try await textRepresentation(source, as: .url)
+            guard let value = URL(string: address, encodingInvalidCharacters: false) else {
+                throw ShareFailure("Couldn’t read this link.")
             }
             return try SharePackage(
                 kind: .link, name: value.host ?? "Link", bytes: Data(value.absoluteString.utf8)
@@ -42,19 +37,53 @@ enum ShareLoader {
         {
             return try await file(source, type: type, kind: .file)
         }
-        guard source.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) else {
+        guard let type = offered.first(where: { $0.conforms(to: .plainText) }) else {
             throw ShareFailure("Choose a photo, PDF, text file, HTTPS link or text.")
         }
-        let text: String = try await withCheckedThrowingContinuation { completion in
-            source.loadObject(ofClass: NSString.self) { item, _ in
-                guard let value = item as? String, value.utf8.count <= SharePackage.limit else {
-                    completion.resume(throwing: ShareFailure("Choose up to 12 MB of text."))
-                    return
+        let text = try await textRepresentation(source, as: type)
+        return try SharePackage(kind: .text, name: "Shared text.txt", bytes: Data(text.utf8)).checked()
+    }
+
+    // UIKit share hosts can vend plain text under public.plain-text,
+    // public.utf8-plain-text or a more specific subtype. Request what the host
+    // advertises. Requiring NSString object conformance alone rejects some of them.
+    @MainActor private static func textRepresentation(_ source: NSItemProvider, as type: UTType) async throws
+        -> String
+    {
+        let value: String? = await withCheckedContinuation { continuation in
+            source.loadItem(forTypeIdentifier: type.identifier, options: nil) { @Sendable item, _ in
+                if type == .url, let url = item as? URL, !url.isFileURL {
+                    continuation.resume(returning: url.absoluteString)
+                } else if let value = item as? String {
+                    continuation.resume(returning: value)
+                } else if let text = item as? NSAttributedString {
+                    continuation.resume(returning: text.string)
+                } else if let data = item as? Data, data.count <= SharePackage.limit {
+                    continuation.resume(returning: String(data: data, encoding: .utf8))
+                } else {
+                    continuation.resume(returning: nil)
                 }
-                completion.resume(returning: value)
             }
         }
-        return try SharePackage(kind: .text, name: "Shared text.txt", bytes: Data(text.utf8)).checked()
+        if let value {
+            guard value.utf8.count <= SharePackage.limit else {
+                throw ShareFailure("Choose up to 12 MB of text.")
+            }
+            return value
+        }
+        let data: Data? = await withCheckedContinuation { continuation in
+            source.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                continuation.resume(returning: data)
+            }
+        }
+        guard let data else {
+            throw ShareFailure("Couldn’t read this selection. Try sharing it as plain text.")
+        }
+        guard data.count <= SharePackage.limit else { throw ShareFailure("Choose up to 12 MB of text.") }
+        guard let text = String(data: data, encoding: .utf8) else {
+            throw ShareFailure("This selection isn’t UTF-8 text.")
+        }
+        return text
     }
 
     @MainActor private static func file(

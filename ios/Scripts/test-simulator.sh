@@ -5,16 +5,16 @@ usage() {
     cat <<'HELP'
 Usage: ios/Scripts/test-simulator.sh [--live-web] [--system-tools] [--prepared]
   --live-web      Test on public sites and a public model catalog, without keys.
-  --system-tools  Exercise Calendar, Reminders and AlarmKit on the temporary phone.
+  --system-tools  Exercise sharing, Calendar, Reminders and AlarmKit on the temporary phone.
   --prepared      Reuse dependencies from prepare-model.sh --simulator and prepare-proxy.sh.
 HELP
 }
-export TEST_RUNNER_OPENBOT_LIVE_WEB=0 TEST_RUNNER_OPENBOT_ALARM=0 TEST_RUNNER_OPENBOT_CALENDAR=0
+export TEST_RUNNER_OPENBOT_LIVE_WEB=0 TEST_RUNNER_OPENBOT_ALARM=0 TEST_RUNNER_OPENBOT_CALENDAR=0 TEST_RUNNER_OPENBOT_SYSTEM_SHARE=0
 prepared=0
 for option in "$@"; do
     case "$option" in
         --live-web) export TEST_RUNNER_OPENBOT_LIVE_WEB=1 ;;
-        --system-tools) export TEST_RUNNER_OPENBOT_ALARM=1 TEST_RUNNER_OPENBOT_CALENDAR=1 ;;
+        --system-tools) export TEST_RUNNER_OPENBOT_ALARM=1 TEST_RUNNER_OPENBOT_CALENDAR=1 TEST_RUNNER_OPENBOT_SYSTEM_SHARE=1 ;;
         --prepared) prepared=1 ;;
         --help|-h) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
@@ -60,6 +60,10 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
+if [ "$TEST_RUNNER_OPENBOT_SYSTEM_SHARE" = 1 ]; then
+    ios/Scripts/ShareHost/build.sh "$run/host"
+    xcrun simctl install "$device" "$run/host/ShareHost.app"
+fi
 if [ "$TEST_RUNNER_OPENBOT_CALENDAR" = 1 ]; then
     for service in calendar reminders; do
         xcrun simctl privacy "$device" grant "$service" "$identifier"
