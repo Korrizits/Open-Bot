@@ -49,3 +49,47 @@ test("local scheduled runs are claimed once, skip missed work, and follow bot re
   c.call("deleteAgents", { ids: [id] });
   assert.deepEqual(r.list(), []);
 });
+test("routines pause before a changed endpoint or membership can receive prior history", (t) => {
+  const s = new Store(":memory:");
+  const c = new Coordinator(s, { infer: async () => "unexpected" });
+  t.after(() => {
+    c.close();
+    s.close();
+  });
+  const id = s.get("selected");
+  const other = s.create({ name: "Other" });
+  const group = s.create({ name: "Shared", memberIds: [id, other.id] }, true);
+  const config = {
+    base: "https://a.example/v1",
+    model: "one",
+    protocol: "chat",
+  };
+  const chosen = s.saveModel(config);
+  s.choose(id, chosen);
+  let now = new Date(2026, 11, 25, 9).getTime();
+  const r = new Routines(s, c, () => now);
+  const spec = {
+    name: "Review",
+    prompt: "Plan",
+    trigger: { type: "cron", schedule: "1 9 * * *" },
+  };
+  const [routine] = r.call("createAgentAutomation", { id: group.id, spec });
+  s.saveModel({ ...config, id: chosen, name: "Renamed" });
+  r.tick();
+  assert.equal(r.all(group.id)[0].isEnabled, true);
+  s.saveModel({ ...config, id: chosen, base: "https://b.example/v1" });
+  now += 60000;
+  r.tick();
+  assert.equal(c.active.size, 0);
+  assert.equal(r.all(group.id)[0].isEnabled, false);
+  assert.match(r.all(group.id)[0].pauseReason, /Review/);
+  r.call("setAgentAutomationEnabled", {
+    id: group.id,
+    automationId: routine.id,
+    isEnabled: true,
+  });
+  assert.equal(r.all(group.id)[0].isEnabled, true);
+  s.update(group.id, { memberIds: [id] });
+  r.tick();
+  assert.equal(r.all(group.id)[0].isEnabled, false);
+});

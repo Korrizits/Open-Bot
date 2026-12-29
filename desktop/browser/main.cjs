@@ -49,33 +49,6 @@ function excerpt() {
   }
   return parts.join(" ");
 }
-function destinations(store, id) {
-  const bot = store.bot(id);
-  const members = bot.isGroup ? bot.memberIds : [id];
-  const models = store.models();
-  const recipients = members.map((id) => {
-    const m = models.find((m) => m.id === store.modelId(id));
-    return {
-      id,
-      model: m.id,
-      name: m.name,
-      base: m.base,
-      protocol: m.protocol,
-      modelId: m.model,
-    };
-  });
-  return {
-    route: JSON.stringify(recipients),
-    onDevice: recipients.some((r) => r.model === "apple"),
-    model: [
-      ...new Set(
-        recipients.map(
-          (r) => r.name + (r.base ? " · " + new URL(r.base).hostname : ""),
-        ),
-      ),
-    ].join(", "),
-  };
-}
 async function sandbox(proxy) {
   const transport = await proxy.listen();
   const profile = session.fromPartition("openbot-browser-" + randomUUID(), {
@@ -330,7 +303,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       }
       if (action === "send") {
         if (!b.preview) throw Error("Preview this page first.");
-        if (destinations(store, id).route !== b.preview.route)
+        if (store.destinations(id).route !== b.preview.route)
           throw Error("Your model changed. Cancel and preview the page again.");
         const prompt = makeQuestion(b.preview, data);
         coordinator.send({ agentId: id, clientNonce: randomUUID(), prompt });
@@ -358,7 +331,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
           throw Error(
             "No text found. Select some text on the page and try again.",
           );
-        const dest = destinations(store, id);
+        const dest = store.destinations(id);
         const length = dest.onDevice ? 4600 : 16000;
         b.preview = { origin: before.origin, route: dest.route };
         b.refresh();

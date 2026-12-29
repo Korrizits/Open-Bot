@@ -1,6 +1,6 @@
 "use strict";
 const { DatabaseSync } = require("node:sqlite");
-const { randomUUID } = require("node:crypto");
+const { randomUUID, createHash } = require("node:crypto");
 const { validate, local } = require("./models.cjs");
 
 function string(value, limit, empty = false) {
@@ -166,13 +166,47 @@ class Store {
       this.db.prepare("DELETE FROM models WHERE id=?").run(id);
       this.db
         .prepare(
-          "DELETE FROM app WHERE (key='default' OR key GLOB 'model:*') AND value=?",
+          "UPDATE app SET value=? WHERE (key='default' OR key GLOB 'model:*') AND value=?",
         )
-        .run(id);
+        .run(local.id, id);
     });
   }
   modelId(bot) {
     return (bot && this.get("model:" + bot)) || this.get("default") || local.id;
+  }
+  destinations(id) {
+    const bot = this.bot(id);
+    const members = bot.isGroup ? bot.memberIds : [id];
+    const models = this.models();
+    const recipients = members.map((member) => {
+      const m = models.find((m) => m.id === this.modelId(member));
+      if (!m) throw Error("Choose a model in Models.");
+      return {
+        member,
+        id: m.id,
+        model: m.model,
+        name: m.name,
+        base: m.base,
+        protocol: m.protocol,
+        images: m.images,
+      };
+    });
+    // A changed model, server, membership or image permission needs review
+    // before an unattended task can reuse a previous chat.
+    const route = createHash("sha256")
+      .update(JSON.stringify(recipients.map(({ name, ...rest }) => rest)))
+      .digest("hex");
+    return {
+      route,
+      onDevice: recipients.some((r) => r.id === local.id),
+      model: [
+        ...new Set(
+          recipients.map(
+            (r) => r.name + (r.base ? " · " + new URL(r.base).hostname : ""),
+          ),
+        ),
+      ].join(", "),
+    };
   }
   choose(bot, id) {
     if (id && !this.models().some((m) => m.id === id))

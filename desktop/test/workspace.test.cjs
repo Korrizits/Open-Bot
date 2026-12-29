@@ -328,3 +328,16 @@ test("a crashed stream is finalized once and never automatically billed again", 
     recovered.close();
   }
 });
+test("removing a bot's model cannot expose it to a different remote workspace default", (t) => {
+  const { store: s, id } = setup(t);
+  const remote = s.saveModel({ ...config, base: "https://remote.example/v1" });
+  const privateModel = s.saveModel(config);
+  s.choose(null, remote);
+  s.choose(id, privateModel);
+  s.removeModel(privateModel);
+  assert.equal(s.modelId(id), "apple");
+  assert.equal(s.modelId(), remote);
+  assert.equal(s.connection(id).protocol, "apple");
+  s.choose(id, null);
+  assert.equal(s.modelId(id), remote);
+});

@@ -127,7 +127,9 @@ function showWorkspace(page) {
   } else if (page === "routines") {
     heading.textContent = "Routines · " + bot.name;
     info.textContent =
-      "Runs while this Mac is awake and Open Bot is open, in local time. Each run sends the prompt and recent chat history to the selected model and may incur a charge.";
+      "Runs in local time while this Mac is awake and Open Bot is open. Each run sends the prompt and recent chat history to " +
+      (state.recipients || "the selected model") +
+      " and may incur a charge.";
     const routines = state.routines.filter((r) => r.agentId === id);
     const editor = (old) => {
       container.dataset.editing = "true";
@@ -221,6 +223,7 @@ function showWorkspace(page) {
             : "Paused"),
       );
       add(panel, "p", a.prompt);
+      if (a.pauseReason) add(panel, "p", a.pauseReason);
       const r = add(panel, "div", null, "row");
       if (a.runs[0]) add(r, "small", "Last run · " + a.runs[0].status);
       add(r, "span");

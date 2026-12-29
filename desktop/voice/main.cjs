@@ -13,17 +13,7 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
   const target = () => {
     const id = store.get("selected");
     const bot = store.bot(id);
-    const destinations = bot.isGroup ? bot.memberIds : [id];
-    const models = store.models();
-    const configs = destinations.map((id) =>
-      models.find((m) => m.id === store.modelId(id)),
-    );
-    return {
-      id,
-      name: bot.name,
-      model: [...new Set(configs.map((m) => m.name))].join(", "),
-      route: JSON.stringify([id, destinations, configs]),
-    };
+    return { id, name: bot.name, ...store.destinations(id) };
   };
   function broadcast(s, event) {
     if (session === s && !s.panel.isDestroyed())

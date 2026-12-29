@@ -88,6 +88,10 @@ class Routines {
     } else if (method === "setAgentAutomationEnabled") {
       const a = this.find(id, automationId);
       a.isEnabled = isEnabled === true;
+      if (a.isEnabled) {
+        a.route = this.c.store.destinations(id).route;
+        delete a.pauseReason;
+      }
       a.nextRunAt = a.isEnabled ? nextRun(a.schedule, this.clock()) : null;
       this.write(id, a);
     } else if (
@@ -127,6 +131,7 @@ class Routines {
         triggerDescription:
           when + " at " + hour.padStart(2, "0") + ":" + min.padStart(2, "0"),
         isEnabled: enabled,
+        route: this.c.store.destinations(id).route,
         provenance: "local",
         createdAt: prev?.createdAt ?? this.clock(),
         lastRunAt: prev?.lastRunAt ?? null,
@@ -140,11 +145,38 @@ class Routines {
   tick() {
     const now = this.clock();
     for (const { agentId, automation: a } of this.list()) {
-      if (!a.isEnabled || a.nextRunAt > now) continue;
+      if (!a.isEnabled) continue;
+      if (this.c.store.destinations(agentId).route !== a.route) {
+        a.isEnabled = false;
+        a.nextRunAt = null;
+        a.pauseReason =
+          "The model or group changed. Review the recipients before resuming.";
+        this.write(agentId, a);
+        continue;
+      }
+      if (a.nextRunAt > now) continue;
       if (now - a.nextRunAt >= 60000) {
         a.nextRunAt = nextRun(a.schedule, now);
         this.write(agentId, a);
-      } else if (!this.c.active.has(agentId)) this.run(agentId, a, false);
+      } else if (!this.c.active.has(agentId)) {
+        try {
+          this.run(agentId, a, false);
+        } catch {
+          a.nextRunAt = nextRun(a.schedule, now);
+          a.runs = [
+            {
+              id: randomUUID(),
+              startedAt: now,
+              finishedAt: now,
+              trigger: "scheduled",
+              status: "failed",
+              detail: "Unable to start a model request.",
+            },
+            ...a.runs,
+          ].slice(0, 20);
+          this.write(agentId, a);
+        }
+      }
     }
   }
   run(id, a, manual) {
@@ -165,6 +197,12 @@ class Routines {
       prompt: a.prompt,
     });
     const job = this.c.active.get(id);
+    if (!job) {
+      run.status = "failed";
+      run.detail =
+        "Already accepted before a restart. Skipped duplicate request.";
+      run.finishedAt = now;
+    }
     a.lastRunAt = now;
     if (!manual) a.nextRunAt = nextRun(a.schedule, now);
     a.runs = [run, ...a.runs].slice(0, 20);

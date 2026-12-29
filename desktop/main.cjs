@@ -106,6 +106,7 @@ async function launch({
               model: models.find((m) => m.id === store.modelId(b.id))?.name,
             })),
             routines: c.routines.list(),
+            recipients: id ? store.destinations(id).model : null,
           }
         : {}),
       bot: bot?.name,
