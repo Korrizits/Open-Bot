@@ -84,6 +84,9 @@ async function brand(out) {
       {
         FileDescription: "Open Bot",
         ProductName: "Open Bot",
+        // Keep the fixed PE numbers four-part and display the release tag.
+        FileVersion: version,
+        ProductVersion: version,
         CompanyName: "Open Bot contributors",
         InternalName: "Open Bot",
         OriginalFilename: exe,
