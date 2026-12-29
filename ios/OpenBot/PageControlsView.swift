@@ -18,6 +18,7 @@ struct PageControlsView: View {
     @State private var query = ""
     @State private var ask = ""
     @State private var targets = PageOutline()
+    @State private var fields = [WebDraftField]()
     @State private var error: String?
     @State private var loaded = false
     @FocusState private var focused: Field?
@@ -44,6 +45,21 @@ struct PageControlsView: View {
                         Text(error).foregroundStyle(.secondary)
                     } else if !loaded {
                         ProgressView("Reading page controls")
+                    }
+                    if !fields.isEmpty {
+                        Section {
+                            ForEach(fields) { field in
+                                NavigationLink {
+                                    WebsiteDraftEditor(browser: browser, field: field, bot: bot) { dismiss() }
+                                } label: {
+                                    Label(field.label, systemImage: "square.and.pencil")
+                                }.accessibilityIdentifier("web.writer.field")
+                            }
+                        } header: {
+                            Text("Write in a blank field")
+                        } footer: {
+                            Text("Review the wording and destination before filling anything.")
+                        }
                     }
                     if !targets.sections.isEmpty {
                         Section("Expandable sections") {
@@ -89,6 +105,9 @@ struct PageControlsView: View {
             .task(id: document) {
                 do { targets = try await browser.outline(for: document) } catch {
                     self.error = (error as? BotError)?.message ?? "Couldn’t inspect this page."
+                }
+                if allowReading && error == nil {
+                    fields = (try? await browser.draftFields(in: document)) ?? []
                 }
                 loaded = true
             }
