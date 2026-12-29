@@ -65,6 +65,18 @@
             if CommandLine.arguments.contains("--chat-preview") {
                 LaunchCenter.shared.request = Launch(room: app.state.primaryID, action: .open)
             }
+            if CommandLine.arguments.contains("--test-handoff"), let id = app.state.primaryID {
+                do {
+                    let inbox = URL.documentsDirectory.appending(path: "Inbox", directoryHint: .isDirectory)
+                    try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+                    let file = inbox.appending(path: "Open Bot test brief.txt")
+                    try Data("Review the trail map.".utf8).write(to: file, options: .atomic)
+                    app.editDraft(id) { $0.text = "Keep this draft." }
+                    LaunchCenter.shared.receive(file)
+                } catch {
+                    app.error = "The fixture file could not be created."
+                }
+            }
             if CommandLine.arguments.contains("--test-island") {
                 try? await Task.sleep(for: .seconds(1))
                 do {

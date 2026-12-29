@@ -13,10 +13,22 @@ struct LocalFile: Sendable {
     static let textLimit = 4_000
     static let types: [UTType] = [.plainText, .pdf, .image, .json, .commaSeparatedText, .sourceCode]
 
-    @concurrent static func read(_ url: URL) async throws -> LocalFile {
+    @concurrent static func read(_ url: URL, handoff: Bool = false) async throws -> LocalFile {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .contentTypeKey])
+        if handoff && !access {
+            // A provider must give us scoped access. iOS can alternatively
+            // deliver a local copy in Documents/Inbox, which has no scope.
+            let inbox = URL.documentsDirectory.appending(path: "Inbox", directoryHint: .isDirectory)
+            guard
+                url.resolvingSymlinksInPath().deletingLastPathComponent().path
+                    == inbox.resolvingSymlinksInPath().path
+            else { throw BotError("File access expired. Use the + button in a chat to choose it again.") }
+        }
+        let values = try url.resourceValues(forKeys: [
+            .fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey, .contentTypeKey,
+        ])
+        guard values.isSymbolicLink != true else { throw BotError("Choose the original file.") }
         guard values.isRegularFile == true, (values.fileSize ?? 0) <= limit else {
             throw BotError("Choose a file up to 12 MB.")
         }

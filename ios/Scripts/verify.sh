@@ -26,6 +26,8 @@ widget="$app/PlugIns/OpenBotActivity.appex"
 test "$(readkey "$app" NSSupportsLiveActivities)" = true || fail "Live Activities disabled."
 test "$(readkey "$app" CFBundleURLTypes.0.CFBundleURLSchemes.0)" = openbot-live || fail "Missing activity link."
 test "$(readkey "$app" UIBackgroundModes.0)" = audio || fail "Missing dictation audio mode."
+test "$(readkey "$app" CFBundleDocumentTypes.0.CFBundleTypeRole)" = Viewer || fail "Missing document handoff."
+test "$(readkey "$app" LSSupportsOpeningDocumentsInPlace)" = true || fail "Document access disabled."
 test -f "$app/PrivacyInfo.xcprivacy" || fail "Missing privacy manifest."
 plutil -lint "$app/PrivacyInfo.xcprivacy"
 test "$(plutil -extract NSPrivacyTracking raw -o - "$app/PrivacyInfo.xcprivacy")" = false || fail "Unexpected tracking declaration."
@@ -52,7 +54,7 @@ for target in "$app" "$widget"; do
     test "$(readkey "$target" DTPlatformName)" = iphoneos || fail "Expected device platform."
     test "$(xcrun lipo -archs "$executable")" = arm64 || fail "Expected arm64."
     xcrun vtool -show-build "$executable" | grep -Eq 'platform[[:space:]]+IOS$' || fail "Expected device binary."
-    if strings "$executable" | grep -Eq -- '--ui-test|--test-island|--chat-preview|--reply-cards|--offline-check|--qwen-check|--apple-check|TestModel'; then
+    if strings "$executable" | grep -Eq -- '--ui-test|--test-island|--test-handoff|--chat-preview|--reply-cards|--offline-check|--qwen-check|--apple-check|TestModel'; then
         fail "Simulator fixture in distribution build."
     fi
 done

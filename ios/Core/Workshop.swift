@@ -79,7 +79,13 @@ final class Workshop {
     func attach(_ file: Document, bytes: Data, to id: UUID) throws {
         guard room(id) != nil else { throw BotError("Open a conversation first.") }
         try disk.store(bytes, as: file)
-        do { try change { try $0.edit(id) { try $0.attach(file) } } } catch {
+        do {
+            try change { state in
+                try state.edit(id) { try $0.attach(file) }
+                // Opening a document can be the first action after installation.
+                state.welcomed = true
+            }
+        } catch {
             try? disk.discard(file)
             throw error
         }

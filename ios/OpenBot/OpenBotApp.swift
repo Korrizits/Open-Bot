@@ -54,7 +54,16 @@ struct Launch: Equatable {
 @MainActor @Observable final class LaunchCenter {
     static let shared = LaunchCenter()
     var request: Launch?
+    var incoming: IncomingDocument?
     weak var app: Workshop?
+
+    func receive(_ url: URL) {
+        if let file = IncomingDocument(url) {
+            incoming = file
+        } else if let room = ActivityHub.shared.destination(url) {
+            request = Launch(room: room, action: .open)
+        }
+    }
 }
 
 private struct AppScene: View {
@@ -80,9 +89,7 @@ private struct AppScene: View {
         }
         .task { load() }
         .onOpenURL { url in
-            if let room = ActivityHub.shared.destination(url) {
-                LaunchCenter.shared.request = Launch(room: room, action: .open)
-            }
+            LaunchCenter.shared.receive(url)
         }
         .onChange(of: phase) { _, next in
             if next == .active && workshop == nil { load() }

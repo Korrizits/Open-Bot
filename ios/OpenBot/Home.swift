@@ -26,15 +26,29 @@ struct WorkspaceHome: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
-            if app.state.welcomed {
-                navigation
-            } else {
-                WelcomeView {
-                    begin(models: false)
-                } connect: {
-                    begin(models: true)
+        // Keep one stack mounted before and after onboarding. A chat
+        // opened on the first tap needs a real root to pop back to.
+        NavigationStack(path: $path) {
+            Group {
+                if app.state.welcomed {
+                    conversations
+                } else {
+                    WelcomeView {
+                        begin(models: false)
+                    } connect: {
+                        begin(models: true)
+                    }
+                    .toolbar(.hidden, for: .navigationBar)
                 }
+            }
+            .navigationDestination(for: ChatRoute.self) { route in
+                ChatScreen(route: route, voice: $voice, navigate: open)
+            }
+        }
+        .sheet(item: $launcher.incoming) { document in
+            IncomingDocumentView(document: document) { id in
+                launcher.incoming = nil
+                open(id)
             }
         }
         .sheet(item: $editor) { item in
@@ -71,60 +85,55 @@ struct WorkspaceHome: View {
         #endif
     }
 
-    private var navigation: some View {
-        NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                List {
-                    if query.trimmed.isEmpty {
-                        let rooms = app.state.visible
-                        let pinned = rooms.filter(\.pinned)
-                        if !pinned.isEmpty { pins(pinned) }
-                        ForEach(rooms.filter { !$0.pinned }) { room in row(room) }
-                    } else {
-                        SearchResults(query: query.trimmed, open: open)
-                    }
+    private var conversations: some View {
+        VStack(spacing: 0) {
+            List {
+                if query.trimmed.isEmpty {
+                    let rooms = app.state.visible
+                    let pinned = rooms.filter(\.pinned)
+                    if !pinned.isEmpty { pins(pinned) }
+                    ForEach(rooms.filter { !$0.pinned }) { room in row(room) }
+                } else {
+                    SearchResults(query: query.trimmed, open: open)
                 }
-                .overlay {
-                    if app.state.visible.isEmpty && query.trimmed.isEmpty {
-                        ContentUnavailableView {
-                            Label("No visible chats", systemImage: "bubble.left.and.bubble.right")
-                        } description: {
-                            Text("Create a bot or find a hidden conversation in Settings.")
-                        } actions: {
-                            Button("New Bot") { newRoom(false) }.buttonStyle(.bordered)
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                .scrollDismissesKeyboard(.interactively)
-                queryField
             }
-            .navigationTitle("Bots")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        settings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Settings").accessibilityIdentifier("home.settings")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        adding = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("New chat").accessibilityIdentifier("home.add")
-                    .confirmationDialog("New chat", isPresented: $adding) {
-                        Button("New Bot") { newRoom(false) }
-                        Button("New group chat") { newRoom(true) }
-                        Button("Cancel", role: .cancel) {}
+            .overlay {
+                if app.state.visible.isEmpty && query.trimmed.isEmpty {
+                    ContentUnavailableView {
+                        Label("No visible chats", systemImage: "bubble.left.and.bubble.right")
+                    } description: {
+                        Text("Create a bot or find a hidden conversation in Settings.")
+                    } actions: {
+                        Button("New Bot") { newRoom(false) }.buttonStyle(.bordered)
                     }
                 }
             }
-            .navigationDestination(for: ChatRoute.self) { route in
-                ChatScreen(route: route, voice: $voice, navigate: open)
+            .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
+            queryField
+        }
+        .navigationTitle("Bots")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    settings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("Settings").accessibilityIdentifier("home.settings")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    adding = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("New chat").accessibilityIdentifier("home.add")
+                .confirmationDialog("New chat", isPresented: $adding) {
+                    Button("New Bot") { newRoom(false) }
+                    Button("New group chat") { newRoom(true) }
+                    Button("Cancel", role: .cancel) {}
+                }
             }
         }
     }
