@@ -1,0 +1,11 @@
+{
+  "fill": { "automatic-gradient": "extended-srgb:0.08000,0.08000,0.08000,1.00000" },
+  "groups": [
+    {
+      "layers": [{ "image-name": "OpenBot.svg", "name": "Open Bot" }],
+      "shadow": { "kind": "neutral", "opacity": 0.35 },
+      "translucency": { "enabled": false, "value": 0.5 }
+    }
+  ],
+  "supported-platforms": { "squares": ["iOS"] }
+}

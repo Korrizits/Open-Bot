@@ -1,0 +1,105 @@
+import SwiftUI
+import UserNotifications
+
+@main struct OpenBotApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @AppStorage("appearance") private var appearance = AppearanceChoice.system
+
+    var body: some Scene {
+        WindowGroup { AppScene().preferredColorScheme(appearance.scheme) }
+    }
+}
+
+@MainActor final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        _ = ActivityHub.shared
+        return true
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+            let room = response.notification.request.content.userInfo["room"] as? String,
+            let routine = response.notification.request.content.userInfo["routine"] as? String,
+            let id = UUID(uuidString: room), let reminder = UUID(uuidString: routine)
+        else { return }
+        await MainActor.run { LaunchCenter.shared.request = Launch(room: id, action: .routine(reminder)) }
+    }
+}
+
+struct Launch: Equatable {
+    enum Action: Equatable {
+        case send(String)
+        case routine(UUID)
+        case dictate, talk, open
+    }
+    let id = UUID()
+    var room: UUID?
+    var action: Action
+}
+
+@MainActor @Observable final class LaunchCenter {
+    static let shared = LaunchCenter()
+    var request: Launch?
+    weak var app: Workshop?
+}
+
+private struct AppScene: View {
+    @State private var workshop: Workshop?
+    @State private var issue: String?
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        Group {
+            if let workshop {
+                WorkspaceHome().environment(workshop)
+            } else if let issue {
+                ContentUnavailableView {
+                    Label("Workspace unavailable", systemImage: "lock")
+                } description: {
+                    Text(issue)
+                } actions: {
+                    Button("Try again", action: load).buttonStyle(.bordered)
+                }
+            } else {
+                ProgressView("Opening workspace")
+            }
+        }
+        .task { load() }
+        .onChange(of: phase) { _, next in
+            if next == .active && workshop == nil { load() }
+            if next == .background { workshop?.flush() }
+        }
+    }
+
+    private func load() {
+        guard workshop == nil else { return }
+        do {
+            #if DEBUG && targetEnvironment(simulator)
+                let app = try SimulatorChecks.workspace() ?? Workshop()
+            #else
+                let app = try Workshop()
+            #endif
+            LaunchCenter.shared.app = app
+            workshop = app
+            issue = nil
+        } catch {
+            issue =
+                (error as? BotError)?.message
+                ?? "Unlock your iPhone and try again. Open Bot won’t replace unreadable data."
+        }
+    }
+}

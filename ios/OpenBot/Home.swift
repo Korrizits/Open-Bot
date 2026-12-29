@@ -1,0 +1,398 @@
+import SwiftUI
+
+struct ChatRoute: Hashable {
+    var id: UUID
+    var message: UUID?
+}
+
+private struct Editor: Identifiable {
+    var room: Room
+    var creating: Bool
+    var id: UUID { room.id }
+}
+
+struct WorkspaceHome: View {
+    @Environment(Workshop.self) private var app
+    @State private var path: [ChatRoute] = []
+    @State private var query = ""
+    @State private var editor: Editor?
+    @State private var settings = false
+    @State private var models = false
+    @State private var search = false
+    @State private var problem: String?
+    @State private var voice: VoiceRequest?
+    @State private var launcher = LaunchCenter.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if app.state.welcomed {
+                navigation
+            } else {
+                WelcomeView {
+                    begin(models: false)
+                } connect: {
+                    begin(models: true)
+                }
+            }
+        }
+        .sheet(item: $editor) { item in
+            Profile(item.room, creating: item.creating) { id in
+                if let id { path = [ChatRoute(id: id)] } else { path = [] }
+            }
+        }
+        .sheet(isPresented: $settings) { Preferences(open: open) }
+        .sheet(isPresented: $models) {
+            NavigationStack {
+                ModelList().toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { models = false } }
+                }
+            }
+        }
+        .sheet(item: $voice) { request in
+            VoicePanel(request: request).interactiveDismissDisabled()
+        }
+        .onChange(of: path.last?.id, initial: true) { _, id in app.focus(id) }
+        .onChange(of: launcher.request, initial: true) { _, request in
+            guard let request else { return }
+            handle(request)
+            launcher.request = nil
+        }
+        .onChange(of: app.error) { _, message in
+            if let message {
+                problem = message
+                app.error = nil
+            }
+        }
+        .problem($problem)
+        #if DEBUG && targetEnvironment(simulator)
+            .task { await SimulatorChecks.launch(app) }
+        #endif
+    }
+
+    private var navigation: some View {
+        NavigationStack(path: $path) {
+            List {
+                if query.trimmed.isEmpty {
+                    let rooms = app.state.visible
+                    let pinned = rooms.filter(\.pinned)
+                    if !pinned.isEmpty { pins(pinned) }
+                    ForEach(rooms.filter { !$0.pinned }) { room in row(room) }
+                } else {
+                    SearchResults(query: query.trimmed, open: open)
+                }
+            }
+            .overlay {
+                if app.state.visible.isEmpty && query.trimmed.isEmpty {
+                    ContentUnavailableView {
+                        Label("No visible chats", systemImage: "bubble.left.and.bubble.right")
+                    } description: {
+                        Text("Create a bot or find a hidden conversation in Settings.")
+                    } actions: {
+                        Button("New Bot") { newRoom(false) }.buttonStyle(.bordered)
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .navigationTitle("Bots")
+            .searchable(text: $query, isPresented: $search, prompt: "Search bots, messages, and files")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        settings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Settings").accessibilityIdentifier("home.settings")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            newRoom(false)
+                        } label: {
+                            Label("New Bot", systemImage: "plus.bubble")
+                        }
+                        Button {
+                            newRoom(true)
+                        } label: {
+                            Label("New group chat", systemImage: "person.2")
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("New chat").accessibilityIdentifier("home.add")
+                }
+            }
+            .navigationDestination(for: ChatRoute.self) { route in
+                ChatScreen(route: route, voice: $voice, navigate: open)
+            }
+        }
+    }
+
+    private func begin(models: Bool) {
+        do {
+            try app.change { $0.welcomed = true }
+            if models {
+                self.models = true
+            } else if let id = app.state.primaryID {
+                path = [ChatRoute(id: id)]
+            }
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func open(_ id: UUID?, _ message: UUID? = nil) {
+        search = false
+        query = ""
+        guard let id else {
+            path = []
+            return
+        }
+        path = [ChatRoute(id: id, message: message)]
+    }
+
+    private func newRoom(_ group: Bool) {
+        if group && app.state.bots.count < 2 {
+            problem = "Add a second bot before creating a group."
+            return
+        }
+        let count = app.state.rooms.count
+        let avatar = Avatar(
+            tone: Tone.allCases[(count + 2) % Tone.allCases.count],
+            shape: AvatarShape.allCases[count % AvatarShape.allCases.count])
+        editor = Editor(room: Room(name: "", avatar: avatar, isGroup: group), creating: true)
+    }
+
+    private func handle(_ request: Launch) {
+        guard let room = app.room(request.room ?? app.state.primaryID) else {
+            problem = "Choose an available primary bot first."
+            return
+        }
+        do {
+            if !app.state.welcomed { try app.change { $0.welcomed = true } }
+            open(room.id)
+            switch request.action {
+            case .open: break
+            case .send(let message):
+                let canSend =
+                    !room.draft.ready && room.draft.quote == nil && !app.running(room.id) && room.modelID == nil
+                app.editDraft(room.id) { $0.text += ($0.text.isEmpty ? "" : "\n") + message }
+                if canSend {
+                    try app.send(app.prepare(room.id))
+                    ActivityHub.shared.followReply(app, room: room.id)
+                } else {
+                    problem = "Review the message in this draft before sending."
+                }
+            case .routine(let id):
+                guard let item = room.routines.first(where: { $0.id == id }) else { return }
+                app.editDraft(room.id) { $0.text += ($0.text.isEmpty ? "" : "\n") + item.prompt }
+            case .dictate, .talk:
+                if voice != nil {
+                    ActivityHub.shared.cancelCurrentVoice()
+                    voice = nil
+                } else {
+                    voice = VoiceRequest(id: room.id, conversation: request.action == .talk)
+                }
+            }
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func pins(_ items: [Room]) -> some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(items) { room in
+                    Button {
+                        open(room.id)
+                    } label: {
+                        VStack(spacing: 7) {
+                            Portrait(room: room, size: 62)
+                                .overlay(alignment: .topTrailing) {
+                                    if room.unread { Circle().fill(.blue).frame(width: 10, height: 10) }
+                                }
+                            Text(room.name).font(.caption).lineLimit(1)
+                        }
+                        .frame(width: 78)
+                        .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { actions(room) }
+                }
+            }
+        }
+        .scrollIndicators(.hidden).listRowSeparator(.hidden)
+    }
+
+    private func row(_ room: Room) -> some View {
+        Button {
+            open(room.id)
+        } label: {
+            HStack(spacing: 13) {
+                Portrait(room: room, size: 54)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(room.name).font(.body.weight(.semibold)).lineLimit(1)
+                        Spacer()
+                        if room.unread {
+                            Circle().fill(.blue).frame(width: 9, height: 9).accessibilityLabel("Unread")
+                        }
+                        Text(
+                            room.updated,
+                            format: Calendar.current.isDateInToday(room.updated)
+                                ? .dateTime.hour().minute() : .dateTime.month(.abbreviated).day()
+                        )
+                        .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if app.running(room.id) {
+                        Text("Working…").foregroundStyle(.secondary).font(.subheadline)
+                    } else {
+                        Text(room.lastPreview).font(.subheadline).foregroundStyle(.secondary).lineLimit(
+                            2, reservesSpace: true
+                        )
+                        .multilineTextAlignment(.leading)
+                    }
+                }
+            }
+            .padding(.vertical, 5)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .contextMenu { actions(room) }
+        .swipeActions(edge: .leading) {
+            Button {
+                toggle(room, \.unread)
+            } label: {
+                Label(
+                    room.unread ? "Read" : "Unread",
+                    systemImage: room.unread ? "envelope.open" : "envelope.badge")
+            }
+            .tint(.blue)
+        }
+        .swipeActions(edge: .trailing) {
+            Button {
+                toggle(room, \.pinned)
+            } label: {
+                Label("Pin", systemImage: "pin")
+            }.tint(.orange)
+            Button {
+                toggle(room, \.hidden)
+            } label: {
+                Label("Hide", systemImage: "eye.slash")
+            }
+        }
+    }
+
+    @ViewBuilder private func actions(_ room: Room) -> some View {
+        Button {
+            editor = Editor(room: room, creating: false)
+        } label: {
+            Label(room.isGroup ? "Edit group" : "Edit bot", systemImage: "pencil")
+        }
+        Button {
+            toggle(room, \.pinned)
+        } label: {
+            Label(room.pinned ? "Unpin" : "Pin", systemImage: room.pinned ? "pin.slash" : "pin")
+        }
+        Button {
+            toggle(room, \.unread)
+        } label: {
+            Label(room.unread ? "Mark as read" : "Mark as unread", systemImage: "envelope")
+        }
+        Button {
+            toggle(room, \.hidden)
+        } label: {
+            Label("Hide", systemImage: "eye.slash")
+        }
+        if !room.isGroup {
+            Button {
+                do { editor = Editor(room: try app.state.duplicate(room.id), creating: true) } catch {
+                    problem = error.localizedDescription
+                }
+            } label: {
+                Label("Duplicate", systemImage: "plus.square.on.square")
+            }
+        }
+    }
+
+    private func toggle(_ room: Room, _ key: WritableKeyPath<Room, Bool>) {
+        do {
+            try withAnimation(reduceMotion ? nil : .snappy) {
+                try app.change { state in state.edit(room.id) { $0[keyPath: key].toggle() } }
+            }
+        } catch { problem = error.localizedDescription }
+    }
+}
+
+private struct SearchResults: View {
+    let query: String
+    let open: (UUID?, UUID?) -> Void
+    @Environment(Workshop.self) private var app
+    @State private var selected: Scope = .all
+    enum Scope: String, CaseIterable { case all, bots, groups, messages, files, routines }
+    struct Result: Identifiable {
+        let scope: Scope
+        let room: Room
+        let detail: String
+        var message: UUID?
+        var id = UUID()
+    }
+
+    private var matches: [Result] {
+        var results: [Result] = []
+        for room in app.state.rooms.sorted(by: { $0.updated > $1.updated }) {
+            let scope: Scope = room.isGroup ? .groups : .bots
+            if (selected == .all || selected == scope) && room.name.localizedStandardContains(query) {
+                results.append(Result(scope: scope, room: room, detail: room.lastPreview))
+            }
+            if selected == .files || selected == .all {
+                for file in room.documents where file.name.localizedStandardContains(query) {
+                    let message = room.posts.last(where: { $0.attachments.contains(file.id) })
+                    results.append(Result(scope: .files, room: room, detail: file.name, message: message?.id))
+                }
+            }
+            if selected == .routines || selected == .all {
+                for item in room.routines
+                where item.name.localizedStandardContains(query) || item.prompt.localizedStandardContains(query)
+                {
+                    results.append(Result(scope: .routines, room: room, detail: item.name))
+                }
+            }
+            if selected == .messages || selected == .all {
+                for item in room.posts.reversed() where item.text.localizedStandardContains(query) {
+                    results.append(Result(scope: .messages, room: room, detail: item.text, message: item.id))
+                    if results.count >= 150 { break }
+                }
+            }
+            if results.count >= 150 { break }
+        }
+        return results
+    }
+
+    var body: some View {
+        let hits = matches
+        Picker("Search in", selection: $selected) {
+            ForEach(Scope.allCases, id: \.self) { Text($0.rawValue.capitalized) }
+        }
+        if hits.isEmpty { ContentUnavailableView.search(text: query) }
+        ForEach(Scope.allCases.dropFirst(), id: \.self) { scope in
+            let rows = hits.filter { $0.scope == scope }
+            if !rows.isEmpty {
+                Section(scope.rawValue.capitalized) {
+                    ForEach(rows) { item in
+                        Button {
+                            open(item.room.id, item.message)
+                        } label: {
+                            HStack {
+                                Portrait(room: item.room, size: 34)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.room.name).font(.headline)
+                                    Text(item.detail).foregroundStyle(.secondary).font(.subheadline).lineLimit(
+                                        2)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
