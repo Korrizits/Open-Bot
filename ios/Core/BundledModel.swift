@@ -6,8 +6,8 @@
     import Foundation
     import llama
 
-    // Both supported ChatML files are digest-pinned. One ships in the app.
-    // The optional larger model must pass OfflineWeights verification.
+    // The two pinned models use ChatML. Private imports use their own
+    // recognized llama.cpp template and pass ModelFileStore verification.
     enum BundledModel {
         private static let initialized: Void = {
             // The runtime probes every GPU during registration, even if no
@@ -73,13 +73,32 @@
             var config = llama_model_default_params()
             // Avoid Metal submissions when iOS backgrounds or locks the app.
             config.n_gpu_layers = 0
+            let imported: Bool
+            if case .imported = generation.localModel {
+                imported = true
+                config.check_tensors = true
+            } else {
+                imported = false
+            }
+            let label = imported ? "This model" : "Qwen"
             guard let model = llama_model_load_from_file(url.path, config) else {
-                throw BotError("Qwen couldn’t load. Try the smaller included model or close other apps.")
+                try Task.checkCancellation()
+                throw BotError(
+                    label + " couldn’t load. Try another file, the included model or closing other apps.")
             }
             defer { llama_model_free(model) }
             try Task.checkCancellation()
-            guard let vocab = llama_model_get_vocab(model) else { throw BotError("Missing Qwen vocabulary.") }
-            let input = try prompt(generation, vocab: vocab)
+            guard let vocab = llama_model_get_vocab(model) else { throw BotError("Missing model vocabulary.") }
+            let input: [llama_token]
+            if imported {
+                guard llama_model_n_ctx_train(model) >= capacity, llama_vocab_n_tokens(vocab) > 0,
+                    llama_vocab_n_tokens(vocab) <= 300_000
+                else { throw LocalModelInspection.invalid }
+                input = try ImportedPrompt(model: model, vocab: vocab, budget: capacity - answerLimit).render(
+                    generation)
+            } else {
+                input = try prompt(generation, vocab: vocab)
+            }
             var params = llama_context_default_params()
             params.n_ctx = UInt32(capacity)
             params.n_batch = UInt32(batchSize)
@@ -88,7 +107,7 @@
             params.n_threads_batch = 3
             params.offload_kqv = false
             params.op_offload = false
-            let error = BotError("Qwen couldn’t finish this reply. Try a shorter message.")
+            let error = BotError(label + " couldn’t finish this reply. Try a shorter message.")
             guard let context = llama_init_from_model(model, params) else { throw error }
             defer { llama_free(context) }
             guard let batch = llama_batch_ext_init(context) else { throw error }

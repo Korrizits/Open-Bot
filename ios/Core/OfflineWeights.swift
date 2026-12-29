@@ -2,8 +2,8 @@ import CryptoKit
 import Foundation
 import Synchronization
 
-/// Only reviewed weights compatible with the app's ChatML template can
-/// reach the native runtime. File imports and model responses cannot pick a URL.
+/// Only the pinned Qwen download uses this manifest. Neither imported
+/// model files nor model responses can choose a download URL.
 struct WeightManifest: Sendable {
     let source: URL
     let bytes: Int64

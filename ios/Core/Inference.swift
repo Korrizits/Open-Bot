@@ -49,7 +49,11 @@ protocol Inference: Sendable {
 
 struct ModelDriver: Inference {
     let secrets = SecretStore()
-    private let device = OnDeviceModel()
+    private let device: OnDeviceModel
+
+    init(modelFiles: ModelFileStore = .shared) {
+        device = OnDeviceModel(modelFiles: modelFiles)
+    }
 
     func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws -> String {
         try Task.checkCancellation()
@@ -57,6 +61,9 @@ struct ModelDriver: Inference {
             throw BotError("Choose a connected vision model before sending photos.")
         }
         if let model {
+            if case .imported = generation.localModel {
+                throw BotError("Choose a local model or a provider before sending.")
+            }
             guard generation.choiceLimit == nil else {
                 throw BotError("Link selection must use an on-device model.")
             }
@@ -74,22 +81,30 @@ struct ModelDriver: Inference {
     }
 }
 
-// Serialize access to both on-device models. Each turn owns its private session
+// Serialize access to the on-device models. Each turn owns its private session
 // and cancellation never replays a partially generated answer.
 private actor OnDeviceModel {
+    private let modelFiles: ModelFileStore
+    init(modelFiles: ModelFileStore) { self.modelFiles = modelFiles }
+
     private var busy = false
     private var unavailableUntil: ContinuousClock.Instant?
 
-    private func qwen(_ generation: Generation, update: Snapshot) async throws -> String {
+    private func weights(_ generation: Generation, update: Snapshot) async throws -> String {
         #if canImport(llama)
             let file: URL?
-            if generation.localModel == .qwen15 {
+            if case .imported(let selected) = generation.localModel {
+                file = try await modelFiles.verifiedURL(for: selected)
+            } else if generation.localModel == .qwen15 {
                 file = try await OfflineWeights.shared.verifiedURL()
             } else {
                 file = Bundle.main.url(forResource: "qwen", withExtension: "gguf")
             }
             return try await BundledModel.reply(generation, url: file, update: update)
         #else
+            if case .imported = generation.localModel {
+                throw BotError("Local model files need the native runtime.")
+            }
             // The protocol-only Swift package has no embedded app resources.
             throw BotError("Qwen is included in the iPhone app. " + OfflineTool.guide)
         #endif
@@ -100,15 +115,17 @@ private actor OnDeviceModel {
         try Task.checkCancellation()
         busy = true
         defer { busy = false }
-        if generation.localModel == .qwen || generation.localModel == .qwen15 {
-            return try await qwen(generation, update: update)
+        switch generation.localModel {
+        case .qwen, .qwen15, .imported:
+            return try await weights(generation, update: update)
+        case .automatic, .apple: break
         }
         let automatic = generation.localModel == .automatic
         if automatic, let until = unavailableUntil, ContinuousClock.now < until {
-            return try await qwen(generation, update: update)
+            return try await weights(generation, update: update)
         }
         if let unavailable = OnDeviceStatus.reason {
-            if automatic { return try await qwen(generation, update: update) }
+            if automatic { return try await weights(generation, update: update) }
             throw BotError(unavailable + "\n\n" + OfflineTool.guide)
         }
         let prompt = try generation.localPrompt()
@@ -134,7 +151,7 @@ private actor OnDeviceModel {
                 try Task.checkCancellation()
                 if automatic && answer.isEmpty {
                     unavailableUntil = ContinuousClock.now.advanced(by: .seconds(60))
-                    return try await qwen(generation, update: update)
+                    return try await weights(generation, update: update)
                 }
                 throw BotError(
                     "Apple Intelligence took too long to start. Try again, or choose Qwen 2.5 in this bot’s profile."
@@ -164,7 +181,7 @@ private actor OnDeviceModel {
                         // Avoid another catalog timeout on every follow-up.
                         // Explicit Apple choices always retry Apple directly.
                         unavailableUntil = ContinuousClock.now.advanced(by: .seconds(60))
-                        return try await qwen(generation, update: update)
+                        return try await weights(generation, update: update)
                     }
                     if attempt == 0 && answer.isEmpty {
                         try await Task.sleep(for: .seconds(1))

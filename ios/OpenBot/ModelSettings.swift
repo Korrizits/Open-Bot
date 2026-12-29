@@ -18,9 +18,10 @@ struct ModelOptions: View {
 
     var body: some View {
         let optionalReady = OfflineModelDownload.shared.ready && !OfflineModelDownload.shared.removing
-        let available = LocalModel.allCases.filter {
-            $0 != .qwen15 || optionalReady || app.state.bots.contains { $0.localModel == .qwen15 }
-        }
+        let available =
+            LocalModel.builtInOptions.filter {
+                $0 != .qwen15 || optionalReady || app.state.bots.contains { $0.localModel == .qwen15 }
+            } + app.state.importedModels.map(LocalModel.imported)
         ForEach(available, id: \.self) { model in
             Text(model.name).tag(ModelSelection.local(model))
                 .disabled(model == .qwen15 && !optionalReady)

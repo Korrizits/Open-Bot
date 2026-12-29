@@ -23,14 +23,17 @@ final class Workshop {
     @ObservationIgnored let engine: any Inference
     @ObservationIgnored private let secrets: any ModelKeys
     let disk: WorkspaceDisk
+    let modelFiles: ModelFileStore
     let thumbnails: SourceThumbnails
 
     init(
-        disk: WorkspaceDisk = .local, engine: any Inference = ModelDriver(),
+        disk: WorkspaceDisk = .local, engine: (any Inference)? = nil,
         secrets: any ModelKeys = SecretStore()
     ) throws {
         self.secrets = secrets
-        self.engine = engine
+        let files = ModelFileStore(disk: disk)
+        self.modelFiles = files
+        self.engine = engine ?? ModelDriver(modelFiles: files)
         self.disk = disk
         let stored = try disk.load()
         state = stored
@@ -165,6 +168,43 @@ final class Workshop {
     }
 
     @discardableResult
+    func importModel(
+        _ source: URL, name: String, expectedChecksum: String = "",
+        progress: @Sendable (ModelFileStore.Progress) -> Void = { _ in }
+    ) async throws -> ImportedModel {
+        let file = try await modelFiles.copy(
+            from: source, name: name, expectedChecksum: expectedChecksum, progress: progress)
+        do {
+            try Task.checkCancellation()
+            try change { try $0.keepModel(file) }
+            return file
+        } catch {
+            try? await modelFiles.discard(file)
+            throw error
+        }
+    }
+
+    func removeImportedModel(_ file: ImportedModel) async throws {
+        guard state.importedModels.contains(file) else { throw BotError("This file has already been removed.") }
+        let assigned = state.bots.filter { $0.selection == .local(.imported(file)) }
+        let ids = Set(assigned.map(\.id))
+        guard
+            !active.values.contains(where: {
+                !ids.isDisjoint(with: $0.speakers) || !ids.isDisjoint(with: $0.rooms)
+            })
+        else {
+            throw BotError("Wait for bots using this file to finish, or stop their replies first.")
+        }
+        // Commit the explicit change of model first. If storage is locked
+        // nothing is unlinked and every bot retains its original selection.
+        try change { try $0.removeModelFile(file) }
+        for id in ids { mailbox.stopRequests(involving: id, in: self) }
+        do { try await modelFiles.discard(file) } catch {
+            throw BotError("Removed from Models. Reopen the app to finish clearing the local copy.")
+        }
+    }
+
+    @discardableResult
     func addModel(_ input: Connection, key: String, assignTo bot: UUID? = nil) throws -> UUID {
         var item = try input.checked()
         item.id = UUID()
@@ -172,7 +212,9 @@ final class Workshop {
         if let expiration = item.keyExpiration, expiration <= Date() {
             throw BotError("This sign-in expired. Connect again before saving.")
         }
-        guard !state.models.contains(where: { $0.name.key == item.name.key }) else {
+        guard !state.models.contains(where: { $0.name.key == item.name.key }),
+            !state.importedModels.contains(where: { $0.name.key == item.name.key })
+        else {
             throw BotError("Choose a different connection name.")
         }
         let value = try Connection.checkedKey(key)

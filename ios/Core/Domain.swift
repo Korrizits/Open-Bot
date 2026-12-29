@@ -223,6 +223,7 @@ struct Workspace: Equatable, Codable {
     var rooms: [Room]
     var primaryID: UUID?
     var models: [Connection] = []
+    var localFiles: [ImportedModel]?
     var alertLabels: [String: String]?
     var includeRemoteBots: Bool?
     var botRegion: BotRegion?
@@ -277,6 +278,8 @@ struct Workspace: Equatable, Codable {
             }
         } else if let modelID = input.modelID, model(modelID) == nil {
             throw BotError("Select an available model.")
+        } else if case .local(.imported(let file)) = input.selection, !importedModels.contains(file) {
+            throw BotError("This local model was removed. Choose another model before saving.")
         }
         if creating {
             guard room(input.id) == nil else { throw BotError("This bot already exists.") }
@@ -347,6 +350,7 @@ struct Workspace: Equatable, Codable {
         guard Set(rooms.map(\.id)).count == rooms.count, Set(models.map(\.id)).count == models.count else {
             throw BotError("This workspace contains conflicting IDs.")
         }
+        try validateModelLibrary()
         if let profile = sharedBrowser {
             if room(profile.id) != nil {
                 sharedBrowser = nil
