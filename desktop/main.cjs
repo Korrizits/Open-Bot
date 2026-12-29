@@ -321,6 +321,7 @@ async function launch({
     menu,
     stop,
     ready: refresh,
+    hide: () => win.hide(),
     settings,
     routines: () => settings("routines"),
     instructions: () => settings("bot"),

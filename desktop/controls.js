@@ -40,10 +40,99 @@
     if (!document.execCommand("insertText", false, text))
       toast("Couldn’t put the transcript in the composer.");
   });
+  // Keep the renderer's native controls and layout. Only map workspace actions
+  // that have local implementations. Do not match arbitrary transcript text.
+  const actions = new WeakMap();
   const voiceSelector =
     'button[aria-label="Start voice input"],button[aria-label="Start voice chat"]';
-  // The desktop composer starts push-to-talk on pointer down. Keep native
-  // button focus and clicks, but never start the hosted recorder.
+  const replaceLabel = (el, source, replacement) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const node = walk.currentNode;
+      if (node.textContent.trim() === source) node.textContent = replacement;
+    }
+  };
+  function connect(el, action, title) {
+    if (!el || actions.has(el)) return;
+    actions.set(el, action);
+    el.setAttribute("data-openbot-control", "");
+    el.setAttribute("aria-label", title);
+    el.title = title;
+  }
+  function adapt() {
+    for (const open of document.querySelectorAll(
+      'button[aria-label="Wake computer"]',
+    )) {
+      connect(open, "browser", "Private browser");
+      const card = open.parentElement;
+      if (card)
+        replaceLabel(card, "Computer is asleep", "Open private browser");
+    }
+    for (const button of document.querySelectorAll(
+      'button[aria-label="Connect apps"]',
+    )) {
+      connect(button, "settings", "Connect models");
+      replaceLabel(button, "Connect apps", "Connect models");
+    }
+    for (const title of document.querySelectorAll(
+      '[data-sand-empty-state="title"]',
+    )) {
+      if (title.textContent !== "Ask in chat to set a routine") continue;
+      title.textContent = "Create a routine…";
+      title.role = "button";
+      title.tabIndex = 0;
+      title.style.cursor = "pointer";
+      connect(title, "routines", "Create a routine");
+    }
+    for (const button of document.querySelectorAll(
+      'button[aria-labelledby][aria-haspopup="dialog"][title]',
+    )) {
+      const label = document.getElementById(
+        button.getAttribute("aria-labelledby"),
+      );
+      if (label?.textContent?.trim() !== "Voice" || actions.has(button))
+        continue;
+      replaceLabel(button, button.title, "Mac voice");
+      connect(button, "chat", "Voice settings");
+    }
+    for (const menu of document.querySelectorAll('[role="menu"]')) {
+      if (
+        !menu.textContent.includes("Sign out") ||
+        !menu.textContent.includes("Add account")
+      )
+        continue;
+      for (const item of menu.querySelectorAll('[role="menuitem"]')) {
+        const old = item.textContent.trim();
+        const next = new Map([
+          ["Get the mobile app", ["Private browser", "browser"]],
+          ["Add account", ["Bot instructions", "instructions"]],
+          ["Sign out", ["Hide Open Bot", "hide"]],
+        ]).get(old);
+        if (!next) continue;
+        replaceLabel(item, old, next[0]);
+        connect(item, next[1], next[0]);
+      }
+    }
+  }
+  // The native recorder starts on pointer down. Preserve button focus and
+  // never start cloud recording or sign-in before the click reaches us.
+  const target = (event) =>
+    event.target.closest?.("[data-openbot-control]," + voiceSelector);
+  function activate(el) {
+    if (el.closest('[role="menu"]'))
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    const key =
+      actions.get(el) ?? (el.ariaLabel?.endsWith("chat") ? "chat" : "input");
+    if (key === "chat" || key === "input")
+      ipcRenderer.send("openbot:voice", key);
+    else ipcRenderer.send("openbot:" + key);
+  }
   for (const name of [
     "pointerdown",
     "pointerup",
@@ -53,52 +142,24 @@
     "touchend",
     "keydown",
     "keyup",
-  ])
+    "click",
+  ]) {
     addEventListener(
       name,
       (event) => {
-        if (event.target.closest?.(voiceSelector))
-          event.stopImmediatePropagation();
+        if (!event.isTrusted) return;
+        const element = target(event);
+        if (!element) return;
+        const keyEvent = name === "keydown" || name === "keyup";
+        if (keyEvent && ![" ", "Enter"].includes(event.key)) return;
+        event.stopImmediatePropagation();
+        if (name === "click" || keyEvent) event.preventDefault();
+        if (name === "click" || (name === "keydown" && !event.repeat))
+          activate(element);
       },
       true,
     );
-  addEventListener(
-    "click",
-    (event) => {
-      if (
-        event.isTrusted &&
-        event.target.closest?.(
-          'button[aria-label="Wake computer"],button[aria-label="Private browser"]',
-        )
-      ) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        ipcRenderer.send("openbot:browser");
-        return;
-      }
-      const voice = event.target.closest?.(voiceSelector);
-      if (event.isTrusted && voice) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        ipcRenderer.send(
-          "openbot:voice",
-          voice.getAttribute("aria-label").endsWith("chat") ? "chat" : "input",
-        );
-        return;
-      }
-      if (
-        !event.isTrusted ||
-        !event.target.closest?.(
-          'button[aria-label="Connect models"],button[aria-label="Connect apps"]',
-        )
-      )
-        return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      ipcRenderer.send("openbot:settings");
-    },
-    true,
-  );
+  }
   addEventListener(
     "DOMContentLoaded",
     () => {
@@ -116,33 +177,7 @@
       let queued = false;
       function place() {
         queued = false;
-        for (const open of document.querySelectorAll(
-          'button[aria-label="Wake computer"]',
-        )) {
-          open.setAttribute("aria-label", "Private browser");
-          open.title = "Open a private browser for this bot";
-          for (const el of [open, ...open.querySelectorAll("*")])
-            for (const child of el.childNodes)
-              if (
-                child.nodeType === Node.TEXT_NODE &&
-                /^Wake( computer)?$/.test(child.textContent.trim())
-              )
-                child.textContent = "Browse";
-        }
-        const connect = document.querySelector(
-          'button[aria-label="Connect apps"]',
-        );
-        if (connect) {
-          connect.setAttribute("aria-label", "Connect models");
-          connect.title = "Connect models";
-          for (const el of [connect, ...connect.querySelectorAll("*")])
-            for (const child of el.childNodes)
-              if (
-                child.nodeType === Node.TEXT_NODE &&
-                child.textContent.trim() === "Connect apps"
-              )
-                child.textContent = "Connect models";
-        }
+        adapt();
         const header = document.querySelector(
           '[aria-label="View conversation details"]',
         );
