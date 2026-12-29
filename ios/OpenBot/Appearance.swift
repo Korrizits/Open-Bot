@@ -106,17 +106,17 @@ struct WelcomeView: View {
     let start: () -> Void
     let connect: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drift = false
+    @Environment(\.scenePhase) private var scene
 
-    private func face(_ tone: Tone, _ shape: AvatarShape, at point: CGPoint, _ angle: Double, size: CGFloat)
-        -> some View
-    {
-        BotFace(avatar: .init(tone: tone, shape: shape), size: size, tilt: angle)
+    // Drive only the five decorative faces on screen. A perpetual
+    // Core Animation transaction must not outlive the welcome view.
+    private func face(
+        _ tone: Tone, _ shape: AvatarShape, at point: CGPoint, _ angle: Double, size: CGFloat, time: Double
+    ) -> some View {
+        let phase = (time - angle.magnitude / 32) * .pi / 3.8
+        return BotFace(avatar: .init(tone: tone, shape: shape), size: size, tilt: angle)
             .position(point)
-            .offset(y: drift ? 6 : -6)
-            .animation(
-                reduceMotion ? nil : .easeInOut(duration: 3.8).repeatForever().delay(angle.magnitude / 32),
-                value: drift)
+            .offset(y: reduceMotion ? 0 : -6 * cos(phase))
     }
 
     var body: some View {
@@ -126,11 +126,29 @@ struct WelcomeView: View {
             let scale = min(width, height) / 390
             ZStack {
                 if height > 450 {
-                    face(.mint, .orbit, at: CGPoint(x: width * 0.14, y: height * 0.11), 28, size: 65 * scale)
-                    face(.orange, .bloom, at: CGPoint(x: width * 0.79, y: height * 0.2), -12, size: 81 * scale)
-                    face(.coral, .pebble, at: CGPoint(x: width * 0.06, y: height * 0.77), -24, size: 78 * scale)
-                    face(.blue, .puff, at: CGPoint(x: width * 0.97, y: height * 0.83), 22, size: 94 * scale)
-                    face(.pink, .puff, at: CGPoint(x: width * 0.52, y: height * 1.01), 0, size: 94 * scale)
+                    TimelineView(
+                        .animation(minimumInterval: 1.0 / 24, paused: reduceMotion || scene != .active)
+                    ) { clock in
+                        let time = clock.date.timeIntervalSinceReferenceDate
+                        ZStack {
+                            face(
+                                .mint, .orbit, at: CGPoint(x: width * 0.14, y: height * 0.11), 28,
+                                size: 65 * scale, time: time)
+                            face(
+                                .orange, .bloom, at: CGPoint(x: width * 0.79, y: height * 0.2), -12,
+                                size: 81 * scale, time: time)
+                            face(
+                                .coral, .pebble, at: CGPoint(x: width * 0.06, y: height * 0.77), -24,
+                                size: 78 * scale, time: time)
+                            face(
+                                .blue, .puff, at: CGPoint(x: width * 0.97, y: height * 0.83), 22,
+                                size: 94 * scale, time: time)
+                            face(
+                                .pink, .puff, at: CGPoint(x: width * 0.52, y: height * 1.01), 0,
+                                size: 94 * scale, time: time)
+                        }
+                    }
+                    .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 ViewThatFits(in: .vertical) {
                     introduction
@@ -142,7 +160,6 @@ struct WelcomeView: View {
             }
         }
         .background(Color(uiColor: .systemBackground))
-        .onAppear { drift = true }
     }
 
     private var introduction: some View {
