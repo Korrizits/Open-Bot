@@ -103,7 +103,18 @@ struct Post: Identifiable, Codable, Equatable {
     // ordinary model history after a memory is forgotten.
     var privateCommand = false
 
-    var partOfHistory: Bool { !privateCommand && role != .local && status == .done }
+    // An optional field keeps existing schema-1 workspaces readable. Neither
+    // side of a bot exchange becomes context for a later model automatically.
+    var delegation: DelegationStamp?
+
+    var partOfHistory: Bool { delegation == nil && !privateCommand && role != .local && status == .done }
+
+    var byline: String? {
+        guard let delegation else { return nil }
+        let from = delegation.sender.name
+        let to = delegation.recipient.name
+        return role == .user ? "\(from) → \(to)" : "\(to) → \(from)"
+    }
 }
 
 struct Room: Identifiable, Codable, Equatable {
@@ -132,6 +143,7 @@ struct Room: Identifiable, Codable, Equatable {
                 ? "\(members.count) bots" : (instructions.isEmpty ? "Start a conversation" : instructions)
         }
         if last.text.isEmpty { return last.attachments.isEmpty ? "Working…" : "Attachment" }
+        if let byline = last.byline { return byline + " · " + last.text }
         return (last.role == .user ? "You · " : "") + last.text
     }
 
