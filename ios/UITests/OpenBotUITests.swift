@@ -199,8 +199,13 @@ final class OpenBotUITests: XCTestCase {
             XCTAssertTrue(value.contains("Pack trail shoes"))
             XCTAssertTrue(value.contains("Robin"))
             XCTAssertFalse(value.contains("robin@example.org"), "Unselected contact fields must not be copied.")
+            let save = app.buttons["phone.saveDetails"].firstMatch
+            XCTAssertTrue(save.isEnabled)
             capture("iPhone selection")
-            open(app.buttons["Cancel"], expecting: data)
+            save.press(forDuration: 0.18)
+            if !save.waitForNonExistence(timeout: 6), save.isHittable { save.tap() }
+            XCTAssertTrue(element("phone.details", in: app).waitForNonExistence(timeout: 10))
+            waitFor(data)
             open(app.buttons["chat.send"], expecting: app.buttons["phone.savedData"])
             message("Ready on device", in: app)
             XCTAssertFalse(data.exists)
