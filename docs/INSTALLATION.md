@@ -1,5 +1,7 @@
 # Installation
 
+For Apple Silicon, see [Build and install the standalone Mac app](../desktop/README.md). The installer instructions below cover Windows.
+
 ## Interactive setup
 
 1. Download the installer and its `.sha256` sidecar from the same GitHub release.

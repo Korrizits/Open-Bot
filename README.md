@@ -1,16 +1,25 @@
-> **Desktop workspace for AI-assisted work.** Start with [Start here](#start-here), then see [Documentation](#documentation) for setup details. Read [Local by default](#local-by-default-explicit-when-it-is-not) before choosing a computer mode.
+# Open Bot
+
+Run persistent AI coworkers on your own desktop. Choose a model for the workspace or give each bot a different one.
+
+| Platform | Get started | Interface |
+| --- | --- | --- |
+| Apple Silicon · macOS 26+ | [Build the standalone Mac app](desktop/README.md) | Grok Bot 1.15.1 from your verified local installation |
+| Windows 10/11 x64 | [Windows setup](#start-here) | Grok Bot 0.24.0 from the pinned Windows installer |
 
 <p align="center">
   <img src="docs/assets/readme-hero.svg" alt="Open Bot showing a team of AI coworkers coordinating in chat while one uses a private browser" width="840">
 </p>
 
 <p align="center">
-  <strong>Persistent AI coworkers for Windows—running on the models you choose.</strong><br>
+  <strong>One workspace for your AI coworkers.</strong><br>
   Chat one-to-one, assemble a team, research the web, control isolated browsers, and schedule recurring work.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Korrizits/Open-Bot/releases"><strong>Download Open Bot</strong></a>
+  <a href="desktop/README.md"><strong>Mac app</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Korrizits/Open-Bot/releases"><strong>Windows releases</strong></a>
   &nbsp;·&nbsp;
   <a href="docs/INSTALLATION.md">Install guide</a>
   &nbsp;·&nbsp;
@@ -28,7 +37,13 @@
 > [!IMPORTANT]
 > Open Bot is an independent community project. It is not affiliated with or endorsed by xAI, OpenAI, Anthropic, Google, Moonshot AI, or OpenRouter. Public releases contain no Grok Bot binary. Setup can reuse a user-owned exact installation or, with explicit consent, fetch the pinned installer directly from the vendor.
 
-## One desk. A whole team.
+## Standalone Mac app
+
+The private Mac build runs independently once installed. Use Apple Intelligence without an API key or choose **Connect models** to add a local server, an OpenAI-compatible API or Anthropic Messages. The app supports streaming replies, per-bot instructions, group conversations, voice input, attachments, search and scheduled prompts. Each bot can open an isolated browser. You review the excerpt before sharing a page.
+
+The Mac build uses a separate local workspace. Hosted Grok accounts, remote computers and third-party account integrations are outside this build. [See the Mac build guide, privacy details and test commands](desktop/README.md). The sections below describe the Windows edition.
+
+## Windows workspace
 
 Open Bot turns a model connection into coworkers that remember their role, keep their own conversations, collaborate in group chats, and return to scheduled work. Each coworker can use an isolated browser while you watch, approve consequential actions, or take over directly.
 
@@ -113,7 +128,7 @@ Silent bootstrap requires `/BOOTSTRAPGROKBOT=1`. The separate Grok Bot installat
 - [Security](SECURITY.md) and [Privacy](PRIVACY.md) — controls, disclosures, and reporting
 - [Contributing](CONTRIBUTING.md) — development workflow and review checklist
 
-## Build from source
+## Build the Windows installer from source
 
 ```powershell
 npm ci

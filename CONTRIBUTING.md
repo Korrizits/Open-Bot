@@ -18,6 +18,8 @@ npm audit --omit=dev
 
 5. Open a pull request that explains the user-visible result, security impact, and verification performed.
 
+The root test command includes the standalone model, storage, scheduling and browser tests. For changes to the macOS app, also run `npm run desktop:check`, build the private bundle and run `npm run desktop:smoke` on Apple Silicon. [The Mac guide](desktop/README.md#testing) describes the disposable profile and optional live checks.
+
 ## Safety rules
 
 Do not commit vendor applications, extracted frontend bundles, patched archives, executable releases, OAuth files, API keys, service-account JSON, browser profiles, logs, databases, screenshots, personal paths, or generated macOS metadata. Patches must be reviewable transformations against the documented supported hash.
