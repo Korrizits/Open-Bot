@@ -140,7 +140,7 @@ final class Workshop {
     }
 
     @discardableResult
-    func addModel(_ input: Connection, key: String) throws -> UUID {
+    func addModel(_ input: Connection, key: String, assignTo bot: UUID? = nil) throws -> UUID {
         var item = try input.checked()
         item.id = UUID()
         guard !state.models.contains(where: { $0.name.key == item.name.key }) else {
@@ -152,7 +152,17 @@ final class Workshop {
         }
         item.hasKey = !value.isEmpty
         if item.hasKey { try secrets.save(value, id: item.id) }
-        do { try change { $0.models.append(item) } } catch {
+        do {
+            try change { next in
+                next.models.append(item)
+                if let bot {
+                    guard next.room(bot)?.isGroup == false, !running(bot) else {
+                        throw BotError("Choose an available bot and wait for it to finish replying.")
+                    }
+                    next.edit(bot) { $0.selection = .connection(item.id) }
+                }
+            }
+        } catch {
             if item.hasKey { try? secrets.remove(item.id) }
             throw error
         }
@@ -165,6 +175,18 @@ final class Workshop {
         }
         if state.model(id)?.hasKey == true { try secrets.remove(id) }
         try change { $0.removeModel(id) }
+    }
+
+    func disconnectAccount(_ id: UUID) throws {
+        let models = Set(state.models.filter { $0.accountID == id && $0.gateway == .chatGPT }.map(\.id))
+        guard !models.isEmpty else { return }
+        let stopIDs = active.compactMap { room, work in
+            work.models.contains(where: models.contains) ? room : nil
+        }
+        for room in stopIDs { stop(room) }
+        try change { next in
+            for model in models { next.removeModel(model) }
+        }
     }
 
     func prepare(_ id: UUID) throws -> Turn {

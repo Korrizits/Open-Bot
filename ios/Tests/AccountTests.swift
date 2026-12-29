@@ -20,8 +20,9 @@ private struct FixtureIdentity: SignInHelper {
     }
     func poll(_ login: BrowserLogin) throws -> LoginProof? {
         if pending { return nil }
-        return LoginProof(client: client, code: "fixture+value&next", verifier: "verifier",
-                          nonce: "nonce", redirect: "http://127.0.0.1:4551/auth/callback")
+        return LoginProof(
+            client: client, code: "fixture+value&next", verifier: "verifier",
+            nonce: "nonce", redirect: "http://127.0.0.1:4551/auth/callback")
     }
     func cancel(_ login: BrowserLogin) {}
     func verify(_ idToken: String, access: String, proof: LoginProof, keys: Data) throws -> VerifiedProfile {
@@ -38,8 +39,10 @@ private actor FixtureTransport: ChatGPTTransport {
     let grants: String
     let failedLogout: Bool
 
-    init(reject: Int? = nil, grants: String = "offline_access chatgpt.tokens.use.direct",
-         failedLogout: Bool = false) {
+    init(
+        reject: Int? = nil, grants: String = "offline_access chatgpt.tokens.use.direct",
+        failedLogout: Bool = false
+    ) {
         self.reject = reject
         self.grants = grants
         self.failedLogout = failedLogout
@@ -59,11 +62,14 @@ private actor FixtureTransport: ChatGPTTransport {
         case "https://auth.openai.com/.well-known/jwks.json":
             return ChatGPTResponse(status: 200, data: Data("fixture-keys".utf8))
         case "https://api.openai.com/v1/models":
-            return ChatGPTResponse(status: 200, data: Data("""
-                {"models":[{"slug":"test-z","display_name":"Last","visibility":"list"},
-                {"slug":"internal","visibility":"hidden"},{"slug":"second","visibility":"list"},
-                {"slug":"test-z","visibility":"list"},{"slug":"bad\\nname","visibility":"list"}]}
-                """.utf8))
+            return ChatGPTResponse(
+                status: 200,
+                data: Data(
+                    """
+                    {"models":[{"slug":"test-z","display_name":"Last","visibility":"list"},
+                    {"slug":"internal","visibility":"hidden"},{"slug":"second","visibility":"list"},
+                    {"slug":"test-z","visibility":"list"},{"slug":"bad\\nname","visibility":"list"}]}
+                    """.utf8))
         case "https://auth.openai.com/api/accounts/oauth/revoke":
             return ChatGPTResponse(status: failedLogout ? 400 : 200, data: Data())
         default: throw BotError("Unexpected host")
@@ -72,11 +78,14 @@ private actor FixtureTransport: ChatGPTTransport {
 }
 
 private func expiredBook() -> OAuthAccountBook {
-    let old = OAuthCredentials(access: "old-access", refresh: "old-refresh", expires: .distantPast,
+    let old = OAuthCredentials(
+        access: "old-access", refresh: "old-refresh", expires: .distantPast,
         scope: "chatgpt.tokens.use.direct")
-    return OAuthAccountBook(host: UUID(), accounts: [
-        .init(client: "issued_1", subject: "fixture-account", credentials: old, welcomed: true)
-    ])
+    return OAuthAccountBook(
+        host: UUID(),
+        accounts: [
+            .init(client: "issued_1", subject: "fixture-account", credentials: old, welcomed: true)
+        ])
 }
 
 @Test func accountFlowUsesIssuedClientAndOnlyEligibleModels() async throws {
@@ -111,7 +120,8 @@ private func expiredBook() -> OAuthAccountBook {
 
 @Test func grantWithoutPlanScopeKeepsRegistrationOnly() async throws {
     let vault = FixtureVault()
-    let client = ChatGPTAccounts(vault: vault, helper: FixtureIdentity(),
+    let client = ChatGPTAccounts(
+        vault: vault, helper: FixtureIdentity(),
         transport: FixtureTransport(grants: "openid email profile"))
     let start = try await client.begin(nil)
     await #expect(throws: ChatGPTAPI.planRequired) { try await client.finish(start) }
@@ -122,7 +132,8 @@ private func expiredBook() -> OAuthAccountBook {
 @Test func differentIdentityCannotReplaceExistingRegistration() async throws {
     let original = expiredBook()
     let vault = FixtureVault(book: original)
-    let client = ChatGPTAccounts(vault: vault, helper: FixtureIdentity(subject: "other"), transport: FixtureTransport())
+    let client = ChatGPTAccounts(
+        vault: vault, helper: FixtureIdentity(subject: "other"), transport: FixtureTransport())
     let login = try await client.begin(original.accounts[0].id)
     await #expect(throws: BotError.self) { try await client.finish(login) }
     #expect(vault.read()?.accounts.first?.credentials == original.accounts[0].credentials)
@@ -154,7 +165,8 @@ private func expiredBook() -> OAuthAccountBook {
 @Test func failedRemoteRevokeStillClearsLocalSession() async throws {
     let original = expiredBook()
     let vault = FixtureVault(book: original)
-    let client = ChatGPTAccounts(vault: vault, helper: FixtureIdentity(), transport: FixtureTransport(failedLogout: true))
+    let client = ChatGPTAccounts(
+        vault: vault, helper: FixtureIdentity(), transport: FixtureTransport(failedLogout: true))
     #expect(try await !client.signOut(original.accounts[0].id))
     #expect(vault.read()?.accounts.first?.credentials == nil)
 }
@@ -162,14 +174,16 @@ private func expiredBook() -> OAuthAccountBook {
 @Test func invalidGrantClearsExpiredSecretsAndSanitizesFailure() async throws {
     let original = expiredBook()
     let vault = FixtureVault(book: original)
-    let client = ChatGPTAccounts(vault: vault, helper: FixtureIdentity(), transport: FixtureTransport(reject: 400))
+    let client = ChatGPTAccounts(
+        vault: vault, helper: FixtureIdentity(), transport: FixtureTransport(reject: 400))
     await #expect(throws: ChatGPTAPI.signInAgain) { try await client.access(original.accounts[0].id) }
     #expect(vault.read()?.accounts.first?.credentials == nil)
 }
 
 @Test func cancellingBrowserLeavesNoAccountAndCannotBeReplayed() async throws {
     let vault = FixtureVault()
-    let client = ChatGPTAccounts(vault: vault, helper: FixtureIdentity(pending: true), transport: FixtureTransport())
+    let client = ChatGPTAccounts(
+        vault: vault, helper: FixtureIdentity(pending: true), transport: FixtureTransport())
     let login = try await client.begin(nil)
     await client.cancel(login)
     await #expect(throws: CancellationError.self) { try await client.finish(login) }
@@ -208,4 +222,34 @@ private func expiredBook() -> OAuthAccountBook {
     }
     #expect(throws: BotError.self) { try parse(false) }
     #expect(try parse(true) == "partial")
+}
+
+@Test @MainActor func assignGPTAndDisconnectOnlyTheSelectedAccount() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let disk = WorkspaceDisk(directory: dir)
+    let app = try Workshop(disk: disk)
+    let first = try #require(app.state.primaryID)
+    let second = Room(name: "Other")
+    try app.saveProfile(second, creating: true)
+    let account = UUID()
+    let a = Connection.embedded(.chatGPT, model: "one", name: "One", account: account)
+    let b = Connection.embedded(.chatGPT, model: "two", name: "Two", account: UUID())
+    #expect(throws: BotError.self) { try app.addModel(a, key: "never-written", assignTo: first) }
+    #expect(throws: BotError.self) { try app.addModel(a, key: "", assignTo: UUID()) }
+    #expect(app.state.models.isEmpty)
+    let active = try app.addModel(a, key: "", assignTo: first)
+    let other = try app.addModel(b, key: "", assignTo: second.id)
+    #expect(app.room(first)?.modelID == active)
+    app.editDraft(first) { $0.text = "Private unsent message" }
+    let preview = try app.prepare(first)
+    #expect(preview.remote.map(\.id) == [active])
+    #expect(throws: BotError.self) { try app.send(preview) }
+    try app.disconnectAccount(account)
+    let reloaded = try disk.load()
+    #expect(reloaded.model(active) == nil)
+    #expect(reloaded.room(first)?.modelID == nil)
+    #expect(reloaded.room(first)?.draft.text == "Private unsent message")
+    #expect(reloaded.room(second.id)?.modelID == other)
+    #expect(throws: BotError.self) { try app.send(preview, approved: true) }
 }

@@ -123,6 +123,20 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
     }
 
+    @MainActor func testEmbeddedGPTSetupRequiresExplicitCredentials() {
+        let app = launch()
+        open(app.buttons["welcome.models"], expecting: app.buttons["models.gpt"])
+        open(app.buttons["models.gpt"], expecting: app.buttons["gpt.signin"])
+        XCTAssertFalse(app.buttons["gpt.save"].isEnabled)
+        capture("Connect GPT")
+        open(app.buttons["API key"], expecting: element("gpt.key", in: app))
+        XCTAssertFalse(app.buttons["gpt.save"].isEnabled)
+        XCTAssertFalse(app.buttons["Browse models"].isEnabled)
+        capture("Direct API key")
+        open(app.buttons["ChatGPT plan"], expecting: app.buttons["gpt.signin"])
+        open(app.buttons["Close"], expecting: app.buttons["models.gpt"])
+    }
+
     @MainActor func testPreviewConversation() {
         let app = launch(["--chat-preview"])
         waitFor(app.staticTexts["Keep the list handy, please."])

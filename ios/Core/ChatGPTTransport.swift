@@ -74,7 +74,8 @@ struct OAuthCredentials: Codable, Equatable, Sendable {
 struct ChatGPTAPI: Sendable {
     static let auth = "https://auth.openai.com"
     static let signInAgain = BotError("Reconnect this account in Models → ChatGPT to continue.")
-    static let planRequired = BotError("This account hasn’t granted ChatGPT plan access. Check eligibility and consent in ChatGPT.")
+    static let planRequired = BotError(
+        "This account hasn’t granted ChatGPT plan access. Check eligibility and consent in ChatGPT.")
     let transport: any ChatGPTTransport
 
     // These requests cannot be sent to a custom provider, including one that
@@ -91,10 +92,12 @@ struct ChatGPTAPI: Sendable {
         guard !fields.isEmpty else { return request }
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
-        request.httpBody = Data(fields.keys.sorted().map {
-            $0 + "=" + (fields[$0]!.addingPercentEncoding(withAllowedCharacters: safe) ?? "")
-        }.joined(separator: "&").utf8)
+        let safe = CharacterSet(
+            charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
+        request.httpBody = Data(
+            fields.keys.sorted().map {
+                $0 + "=" + (fields[$0]!.addingPercentEncoding(withAllowedCharacters: safe) ?? "")
+            }.joined(separator: "&").utf8)
         return request
     }
 
@@ -107,7 +110,9 @@ struct ChatGPTAPI: Sendable {
         let id_token: String?
     }
 
-    func exchange(_ proof: LoginProof, helper: any SignInHelper) async throws -> (OAuthCredentials, VerifiedProfile) {
+    func exchange(_ proof: LoginProof, helper: any SignInHelper) async throws -> (
+        OAuthCredentials, VerifiedProfile
+    ) {
         let (credential, id) = try await tokens([
             "grant_type": "authorization_code", "code": proof.code, "code_verifier": proof.verifier,
             "client_id": proof.client, "redirect_uri": proof.redirect, "resource": EmbeddedGateway.provider,
@@ -120,10 +125,12 @@ struct ChatGPTAPI: Sendable {
     }
 
     func refresh(_ old: OAuthCredentials, for client: String) async throws -> OAuthCredentials {
-        try await tokens([
-            "grant_type": "refresh_token", "refresh_token": old.refresh, "client_id": client,
-            "resource": EmbeddedGateway.provider,
-        ], previous: old).0
+        try await tokens(
+            [
+                "grant_type": "refresh_token", "refresh_token": old.refresh, "client_id": client,
+                "resource": EmbeddedGateway.provider,
+            ], previous: old
+        ).0
     }
 
     private func tokens(_ fields: [String: String], previous: OAuthCredentials? = nil) async throws
@@ -150,9 +157,11 @@ struct ChatGPTAPI: Sendable {
     }
 
     func revoke(_ old: OAuthCredentials, for client: String) async -> Bool {
-        let request = request(.revoke, fields: [
-            "client_id": client, "token_type_hint": "refresh_token", "token": old.refresh,
-        ])
+        let request = request(
+            .revoke,
+            fields: [
+                "client_id": client, "token_type_hint": "refresh_token", "token": old.refresh,
+            ])
         for attempt in 0...2 {
             if attempt != 0 {
                 do { try await Task.sleep(for: .milliseconds(400 * attempt)) } catch { break }
@@ -179,7 +188,9 @@ struct ChatGPTAPI: Sendable {
         case 401: signInAgain
         case 403: planRequired
         case 402, 429:
-            BotError("ChatGPT usage is limited. Check your usage in ChatGPT settings, try later or switch to an on-device model.")
+            BotError(
+                "ChatGPT usage is limited. Check your usage in ChatGPT settings, try later or switch to an on-device model."
+            )
         default: DirectSession.failure(status)
         }
     }

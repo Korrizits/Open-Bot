@@ -242,6 +242,13 @@ struct ChatScreen: View {
     private func composer(_ room: Room) -> some View {
         VStack(spacing: 8) {
             if let server = app.state.model(room.modelID) {
+                if server.gateway == .chatGPT {
+                    HStack(spacing: 12) {
+                        Text("Using ChatGPT plan").foregroundStyle(.secondary)
+                        Link("Manage usage", destination: GPTSetup.usage)
+                    }
+                    .font(.caption)
+                }
                 Button {
                     showProfile = true
                 } label: {

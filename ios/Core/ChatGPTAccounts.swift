@@ -72,7 +72,9 @@ struct DeviceAccountVault: OAuthVault {
             item[kSecValueData as String] = data
             item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw unavailable }
-        } else if status != errSecSuccess { throw unavailable }
+        } else if status != errSecSuccess {
+            throw unavailable
+        }
     }
 }
 
@@ -90,8 +92,10 @@ actor ChatGPTAccounts {
     private var renewing = [UUID: Task<String, Error>]()
     private var signingOut = Set<UUID>()
 
-    init(vault: any OAuthVault = DeviceAccountVault(), helper: any SignInHelper = EmbeddedProxy(),
-         transport: any ChatGPTTransport = OpenAITransport()) {
+    init(
+        vault: any OAuthVault = DeviceAccountVault(), helper: any SignInHelper = EmbeddedProxy(),
+        transport: any ChatGPTTransport = OpenAITransport()
+    ) {
         self.vault = vault
         self.helper = helper
         api = ChatGPTAPI(transport: transport)
@@ -192,7 +196,14 @@ actor ChatGPTAccounts {
     func access(_ id: UUID) async throws -> String {
         try Task.checkCancellation()
         guard !signingOut.contains(id), attempt?.selected != id else { throw ChatGPTAPI.signInAgain }
-        if let task = renewing[id] { return try await task.value }
+        if let task = renewing[id] {
+            let token = try await task.value
+            try Task.checkCancellation()
+            guard !signingOut.contains(id),
+                try book().accounts.contains(where: { $0.id == id && $0.credentials?.access == token })
+            else { throw ChatGPTAPI.signInAgain }
+            return token
+        }
         guard let record = try book().accounts.first(where: { $0.id == id }),
             record.subject != nil, let old = record.credentials
         else { throw ChatGPTAPI.signInAgain }
@@ -210,8 +221,9 @@ actor ChatGPTAccounts {
 
     private func renew(_ account: OAuthAccountBook.Registration, old: OAuthCredentials) async throws -> String {
         let renewed: OAuthCredentials
-        do { renewed = try await api.refresh(old, for: account.client) }
-        catch let error as BotError where error == ChatGPTAPI.signInAgain || error == ChatGPTAPI.planRequired {
+        do { renewed = try await api.refresh(old, for: account.client) } catch let error as BotError
+            where error == ChatGPTAPI.signInAgain || error == ChatGPTAPI.planRequired
+        {
             try replaceSession(account.id, matching: old, new: nil)
             throw error
         }

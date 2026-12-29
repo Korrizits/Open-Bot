@@ -34,12 +34,15 @@ import OpenBotProxy
         bridge.cancel(cancelled)
         if (try? bridge.poll(cancelled)) != nil { throw BotError("Cancelled login reused.") }
 
-        let generation = Generation(instructions: "Keep replies short.", messages: [
-            Exchange(role: .user, text: "One"), Exchange(role: .assistant, text: "Two"),
-            Exchange(role: .user, text: "Hello 🌎"),
-        ])
+        let generation = Generation(
+            instructions: "Keep replies short.",
+            messages: [
+                Exchange(role: .user, text: "One"), Exchange(role: .assistant, text: "Two"),
+                Exchange(role: .user, text: "Hello 🌎"),
+            ])
         for route in [EmbeddedGateway.chatGPT, .openAIKey] {
-            let model = Connection.embedded(route, model: "sample", name: "GPT",
+            let model = Connection.embedded(
+                route, model: "sample", name: "GPT",
                 account: route == .chatGPT ? UUID() : nil)
             let request = try model.request(key: "test-only", generation: generation)
             guard request.url?.absoluteString == "https://api.openai.com/v1/responses",
