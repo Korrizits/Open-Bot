@@ -80,3 +80,18 @@ Desktop.ini
 *.app/
 *.dmg
 .DS_Store
+
+# Apple development, provisioning and device packages
+ios/.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.ipa
+*.xcarchive/
+*.dSYM/
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.entitlements.local
