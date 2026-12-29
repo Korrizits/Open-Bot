@@ -89,6 +89,32 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(send.waitForNonExistence(timeout: 10), "Sending must clear the draft")
     }
 
+    @MainActor func testLocalVoiceMemoRendersAndSeeksWithoutPlayingOnTheHost() {
+        let app = launch(["--chat-preview"])
+        waitFor(app.staticTexts["Keep the list handy, please."])
+        send("Send me a voice memo about the trail", in: app)
+        let play = app.buttons["memo.play"]
+        waitFor(play)
+        XCTAssertEqual(play.label, "Play voice memo")
+        open(app.buttons["memo.transcript"], expecting: app.staticTexts["Ready on device"])
+        open(app.buttons["memo.actions"], expecting: app.buttons["memo.prepare"])
+        let duration = element("memo.duration", in: app)
+        open(app.buttons["memo.prepare"], expecting: duration)
+        XCTAssertTrue(duration.label.contains("/"))
+        let rate = app.buttons["memo.speed"]
+        waitFor(rate)
+        rate.tap()
+        XCTAssertEqual(rate.value as? String, "1.5")
+        let waveform = element("memo.waveform", in: app)
+        waitFor(waveform)
+        waveform.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
+        XCTAssertEqual(play.label, "Play voice memo")
+        capture("Voice memo")
+        open(app.buttons["memo.actions"], expecting: app.buttons["memo.save"])
+        XCTAssertTrue(app.buttons["memo.save"].isEnabled)
+        XCTAssertFalse(app.buttons["memo.prepare"].exists)
+    }
+
     @MainActor func testReplyThreadKeepsBothDraftsAndReopensFromTheIndex() {
         let app = launch(["--chat-preview"])
         let root = app.staticTexts["Keep the list handy, please."]

@@ -4,6 +4,7 @@ struct ThreadView: View {
     let room: Room
     let startAt: UUID?
     let thread: UUID?
+    let voiceActive: Bool
     let summaries: [UUID: ThreadSummary]
     let openThread: (UUID) -> Void
     let show: (Document) -> Void
@@ -20,6 +21,7 @@ struct ThreadView: View {
     @State private var page: PageRoute?
     @State private var scheduled: RoutineRoute?
     @State private var player = SpeechPlayer()
+    @State private var memo = MemoPlayer()
     @State private var link: SiteReference?
     @State private var source: WebSource?
     @State private var reading: URL?
@@ -197,6 +199,16 @@ struct ThreadView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+        .modifier(MemoPresentation(player: memo))
+        .onChange(of: voiceActive) { _, active in
+            if active {
+                memo.clear()
+                player.stop()
+            }
+        }
+        .onChange(of: room.posts.count) { _, _ in
+            if let id = memo.id, room.post(id)?.showsMemo != true { memo.clear() }
+        }
         .onDisappear { player.stop() }
     }
 
@@ -267,6 +279,9 @@ struct ThreadView: View {
                     MeetingCard(room: room.id, post: post.id, options: options)
                 } else if let email = post.mail, post.status == .done {
                     MailCard(room: room.id, post: post.id, draft: email)
+                } else if post.showsMemo {
+                    VoiceMemoCard(post: post, player: memo, stopReading: player.stop)
+                        .contextMenu { menu(post) }
                 } else if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing).contextMenu { menu(post) }
                 }
@@ -395,11 +410,22 @@ struct ThreadView: View {
             } label: {
                 Label("Save as Text", systemImage: "square.and.arrow.down")
             }
+            if post.canMakeMemo, !voiceActive {
+                Button {
+                    do {
+                        if memo.id == post.id { memo.clear() }
+                        try app.showMemo(!post.showsMemo, for: post.id, in: room.id)
+                    } catch { problem = error.localizedDescription }
+                } label: {
+                    Label(post.showsMemo ? "Show as text" : "Create voice memo", systemImage: "waveform")
+                }.accessibilityIdentifier("message.memo")
+            }
             Button {
+                memo.clear()
                 player.speak(post)
             } label: {
                 Label(player.speaking == post.id ? "Stop reading" : "Read aloud", systemImage: "speaker.wave.2")
-            }
+            }.disabled(voiceActive)
         }
         if post.role == .bot && post.status != .streaming {
             Button {

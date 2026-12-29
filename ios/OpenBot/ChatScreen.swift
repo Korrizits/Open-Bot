@@ -251,6 +251,7 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             ThreadView(
                 room: thread == nil ? room.mainTranscript : room, startAt: route.message, thread: thread,
+                voiceActive: voice != nil,
                 summaries: thread == nil ? room.threads : [:], openThread: openThread, show: { preview = $0 },
                 consult: { openRequest($0) }, navigate: navigate,
                 read: { source in
