@@ -262,6 +262,10 @@ test("only selected attachments reach model context and deleting a bot removes i
   assert.equal(tail.entries[0].kind, "user-attachment");
   assert.equal(tail.entries[0].file_name, "memo.txt");
   assert.ok(!JSON.stringify(tail).includes("Cyan"));
+  const exported = c.store.exportChat(id);
+  assert.match(exported, /memo\.txt/);
+  assert.match(exported, /Hello/);
+  assert.doesNotMatch(exported, /Cyan|attachmentPaths|clientNonce/);
   c.discardAttachment(key);
   assert.equal(f.preview(key, "text").text, "Cyan");
   assert.equal(f.preview(key, "bytes").bytes.toString(), "Cyan");

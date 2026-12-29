@@ -198,6 +198,43 @@ async function smoke() {
     console.log(
       "✓ New bot, file picker, transmission, streamed reply and local preview",
     );
+    await label("Open account menu").click();
+    await exact("Settings").click();
+    await page
+      .locator('.sand-settings-nav__item[aria-label="Models"]')
+      .waitFor();
+    const [privacy] = await Promise.all([
+      app.waitForEvent("window", { timeout: 45000 }),
+      page
+        .locator('.sand-settings-nav__item[aria-label="Privacy & data"]')
+        .click(),
+    ]);
+    testWindow(privacy);
+    const savedFile = path.join(temp, "test-export.txt");
+    // Route the file picker into the disposable home, leaving the real
+    // user's Finder, recent files and Downloads folder alone.
+    await app.evaluate(({ dialog }, filePath) => {
+      global.restoreTestDialog = dialog.showSaveDialog;
+      dialog.showSaveDialog = async () => ({ filePath, canceled: false });
+    }, savedFile);
+    try {
+      await privacy.getByText("Export this chat…").click();
+      await privacy.getByText(/Saved a text copy/).waitFor();
+      const saved = fs.readFileSync(savedFile, "utf8");
+      assert.match(saved, /memo\.txt/);
+      assert.match(saved, /Read this test memo/);
+      assert.doesNotMatch(saved, /The test color is cyan/);
+    } finally {
+      await app.evaluate(({ dialog }) => {
+        dialog.showSaveDialog = global.restoreTestDialog;
+        delete global.restoreTestDialog;
+      });
+      await privacy.close();
+    }
+    await page.keyboard.press("Escape");
+    console.log(
+      "✓ Local settings export only the visible chat and attachment names",
+    );
     await chat("Stop this reply");
     await visible("Waiting for cancellation");
     await clickMenu("Stop reply");
