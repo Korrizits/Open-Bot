@@ -112,6 +112,9 @@ private struct PhoneConnectionEditor: View {
                 }
                 if provider.endpoint(location: connection.location) != nil {
                     LabeledContent("Endpoint", value: connection.host)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Endpoint").accessibilityValue(connection.host)
+                        .accessibilityIdentifier("provider.endpoint")
                 } else {
                     Text(
                         provider == .cloudflare

@@ -375,7 +375,9 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["provider.save"].firstMatch.isEnabled)
         type(String(repeating: "ab01", count: 8), into: account, in: app)
         XCTAssertTrue(apiKey.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        waitFor(app.staticTexts["api.cloudflare.com"])
+        let endpoint = element("provider.endpoint", in: app)
+        waitFor(endpoint)
+        XCTAssertEqual(endpoint.value as? String, "api.cloudflare.com")
         XCTAssertFalse(app.buttons["provider.browse"].exists)
         XCTAssertFalse(app.buttons["provider.save"].firstMatch.isEnabled)
         capture("Cloudflare account setup")
@@ -1125,8 +1127,13 @@ final class OpenBotUITests: XCTestCase {
         waitFor(app.buttons["mail.review"])
         open(app.buttons["mail.discard"], expecting: app.buttons["Cancel"])
         open(app.buttons["Cancel"], expecting: app.buttons["mail.review"])
-        open(app.buttons["mail.discard"], expecting: app.buttons["Discard draft"])
-        app.buttons["Discard draft"].firstMatch.tap()
+        open(app.buttons["mail.discard"], expecting: app.buttons["Cancel"])
+        // The underlying trash icon has the same spoken label as the system confirmation.
+        let confirm = app.buttons.matching(
+            NSPredicate(format: "label == %@ AND identifier != %@", "Discard draft", "mail.discard")
+        ).firstMatch
+        waitFor(confirm)
+        confirm.tap()
         XCTAssertTrue(app.buttons["mail.review"].waitForNonExistence(timeout: 20))
         waitFor(element("message.bot", in: app))
     }
