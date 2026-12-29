@@ -150,7 +150,14 @@ class Coordinator {
     });
     this.notify("bots");
   }
-  publicEntry({ context, images, interrupted, attachmentSizes, ...rest }) {
+  publicEntry({
+    context,
+    images,
+    interrupted,
+    attachmentSizes,
+    fileReactions,
+    ...rest
+  }) {
     if (rest.senderAgentId)
       return {
         kind: "send-message",
@@ -163,6 +170,7 @@ class Coordinator {
         message: { type: "text", content: rest.content },
         timestampMs: rest.timestampMs,
         streaming: !!rest.isStreaming,
+        reactions: rest.reactions,
       };
     return rest;
   }
@@ -174,6 +182,7 @@ class Coordinator {
       id: message.id + "-" + i,
       file_path,
       file_name: message.attachmentNames[i],
+      reactions: message.fileReactions?.[i],
       byteSize: message.attachmentSizes?.[i],
       clientNonce: message.clientNonce,
       timestampMs: message.timestampMs,
@@ -370,6 +379,8 @@ class Coordinator {
       case "searchMessages":
       case "searchFiles":
         return this.search(a, method === "searchFiles");
+      case "reactToMessage":
+        return this.react(id, a);
       case "sendPrompt":
         return this.send(a);
       case "promptAcceptanceStatus": {
@@ -389,6 +400,57 @@ class Coordinator {
       default:
         throw Error("This feature is unavailable in the local workspace.");
     }
+  }
+  target(id, key) {
+    // Attachment cards use an entry ID followed by a file index. Resolve all
+    // references within this conversation, even when a client supplies an ID.
+    const match = /^([0-9a-f-]{36})-([0-9])$/.exec(string(key, 256));
+    const entry = this.store.entry(id, match?.[1] ?? key);
+    const file = match ? Number(match[2]) : null;
+    if (!entry || (file !== null && !entry.attachmentNames?.[file]))
+      throw Error("This message is no longer available.");
+    return { entry, file };
+  }
+  react(id, { entryId, emoji }) {
+    string(emoji, 64);
+    if (/[\x00-\x1f\x7f]/.test(emoji)) throw Error("Choose an emoji.");
+    const { entry, file } = this.target(id, entryId);
+    const current = this.active.get(id)?.current;
+    const m = current?.id === entry.id ? current : entry;
+    const reactions =
+      file === null
+        ? (m.reactions ??= [])
+        : ((m.fileReactions ??= {})[file] ??= []);
+    const index = reactions.findIndex(
+      (r) => r.emoji === emoji && r.by === "me",
+    );
+    if (index >= 0) reactions.splice(index, 1);
+    else {
+      if (reactions.length >= 32)
+        throw Error("Remove a reaction before adding another.");
+      reactions.push({ emoji, by: "me" });
+    }
+    this.store.saveEntry(id, m);
+    this.transcript(
+      id,
+      "updated",
+      file === null ? m : this.displayEntries(m)[file],
+    );
+  }
+  quote(id, entryId) {
+    const { entry, file } = this.target(id, entryId);
+    const text =
+      file === null ? entry.content : "[File] " + entry.attachmentNames[file];
+    const name =
+      entry.role === "user" ? "the user" : entry.senderName || "the assistant";
+    return (
+      "Replying to " +
+      name +
+      ":\n> " +
+      text.slice(0, 2000).replaceAll("\n", "\n> ") +
+      (text.length > 2000 ? "…" : "") +
+      "\n\n"
+    );
   }
   search(a, files) {
     const q = string(a.query ?? "", 512, true)
@@ -446,7 +508,12 @@ class Coordinator {
       clientNonce: nonce,
       ...files,
       ...(files ? { batchId: randomUUID() } : {}),
-      ...(a.replyToId ? { replyTo: a.replyToId } : {}),
+      ...(a.replyToId
+        ? {
+            replyTo: a.replyToId,
+            context: this.quote(id, a.replyToId) + (files?.context || prompt),
+          }
+        : {}),
       ...(typeof a.richText === "string" && a.richText.length < 250000
         ? { richText: a.richText }
         : {}),

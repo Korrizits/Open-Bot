@@ -322,6 +322,13 @@ class Store {
         .get(id, nonce),
     );
   }
+  entry(bot, key) {
+    return decode(
+      this.db
+        .prepare("SELECT body FROM entries WHERE bot=? AND id=?")
+        .get(string(bot, 200), string(key, 256)),
+    );
+  }
   exportChat(id) {
     const bot = this.bot(id);
     const lines = [bot.name, ""];

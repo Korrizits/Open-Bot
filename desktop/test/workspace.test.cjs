@@ -345,3 +345,80 @@ test("removing a bot's model cannot expose it to a different remote workspace de
   s.choose(id, null);
   assert.equal(s.modelId(id), remote);
 });
+
+test("quoted replies use the selected text and cannot reach into a different conversation", async (t) => {
+  const requests = [];
+  const {
+    store: s,
+    c,
+    id,
+    prompt,
+  } = setup(t, async (_, request) => {
+    requests.push(request.messages);
+    return "First line\nNext line";
+  });
+  c.send(prompt);
+  await c.active.get(id).done;
+  const answer = s.page({ id }).entries.at(-1);
+  const other = s.create({ name: "Other" });
+  const reply = {
+    agentId: id,
+    clientNonce: randomUUID(),
+    replyToId: answer.id,
+    prompt: "Which line?",
+  };
+  assert.throws(
+    () => c.send({ ...reply, agentId: other.id }),
+    /no longer available/,
+  );
+  assert.equal(s.page({ id: other.id }).entries.length, 0);
+  c.send(reply);
+  await c.active.get(id).done;
+  assert.match(
+    requests.at(-1).at(-1).content,
+    /> First line\n> Next line\n\nWhich line\?/,
+  );
+  const user = c.call("getAgentTranscriptTail", { id }).entries.at(-2);
+  assert.equal(user.content, "Which line?");
+  assert.equal(user.replyTo, answer.id);
+  assert.equal(user.context, undefined);
+});
+
+test("reactions toggle on individual messages and file cards without being sent to models", async (t) => {
+  const {
+    store: s,
+    c,
+    id,
+    prompt,
+    attachments,
+  } = setup(t, async (_, request) => {
+    assert.doesNotMatch(JSON.stringify(request.messages), /👍|😃|reactions/);
+    return "Hello back";
+  });
+  const key = attachments.stage("test.txt", Buffer.from("memo")).path;
+  c.send({ ...prompt, attachmentPaths: [key] });
+  await c.active.get(id).done;
+  const view = () => c.call("getAgentTranscriptTail", { id }).entries;
+  const [file, user, answer] = view();
+  function react(entryId, emoji, agentId = id) {
+    c.call("reactToMessage", { agentId, entryId, emoji });
+  }
+  react(file.id, "👍");
+  react(answer.id, "😃");
+  assert.deepEqual(
+    view().map((x) => x.reactions?.[0]?.emoji),
+    ["👍", undefined, "😃"],
+  );
+  assert.throws(
+    () => react(file.id, "👍", s.create({ name: "Other" }).id),
+    /no longer available/,
+  );
+  assert.throws(() => react(user.id + "-7", "👍"), /no longer available/);
+  react(answer.id, "😃");
+  assert.deepEqual(view()[2].reactions, []);
+  c.send({ ...prompt, clientNonce: randomUUID(), replyToId: file.id });
+  await c.active.get(id).done;
+  const quote = s.page({ id }).entries.at(-2).context;
+  assert.match(quote, /\[File\] test.txt/);
+  assert.doesNotMatch(quote, /memo/);
+});
