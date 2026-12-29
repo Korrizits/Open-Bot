@@ -10,7 +10,7 @@ struct ThreadView: View {
     @State private var nearBottom = true
     @State private var selection: Post?
     @State private var player = SpeechPlayer()
-    @State private var link: URL?
+    @State private var link: SiteReference?
     @State private var export: ReplyContents?
     @State private var problem: String?
     @Environment(Workshop.self) private var app
@@ -86,18 +86,43 @@ struct ThreadView: View {
         .environment(
             \.openURL,
             OpenURLAction { url in
-                guard SiteReference(url) != nil else { return .discarded }
-                link = url
+                guard let destination = SiteReference(url) else { return .discarded }
+                link = destination
                 return .handled
             }
         )
-        .confirmationDialog(
-            "Open this link?", isPresented: .hasValue($link), titleVisibility: .visible, presenting: link
-        ) { url in
-            Button("Open in browser") { openURL(url) }
-            Button("Keep chatting") { link = nil }
-        } message: { url in
-            Text(url.absoluteString)
+        .sheet(item: $link) { destination in
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        Image(systemName: "globe").font(.largeTitle)
+                        Text(verbatim: destination.host).font(.title3.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                        Text(verbatim: destination.url.absoluteString)
+                            .font(.footnote.monospaced()).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                            .background(.quaternary, in: .rect(cornerRadius: 16))
+                    }
+                    .padding()
+                }
+                .safeAreaInset(edge: .bottom) {
+                    VStack {
+                        Button {
+                            link = nil
+                            openURL(destination.url)
+                        } label: {
+                            Label("Open in browser", systemImage: "arrow.up.right").frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent)
+                        Button("Keep chatting", role: .cancel) { link = nil }
+                    }
+                    .controlSize(.large)
+                    .padding(.horizontal).padding(.bottom, 8)
+                    .background(.background)
+                }
+                .navigationTitle("Review link").navigationBarTitleDisplayMode(.inline)
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .onDisappear { player.stop() }
     }
@@ -141,12 +166,13 @@ struct ThreadView: View {
                             .padding(12)
                             .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 17))
                     }.buttonStyle(.plain)
+                        .contextMenu { menu(post) }
                 }
                 if !post.text.isEmpty || post.status == .streaming {
-                    bubble(post, outgoing: outgoing)
+                    bubble(post, outgoing: outgoing).contextMenu { menu(post) }
                 }
                 if !outgoing, post.status == .done, !post.text.isEmpty {
-                    ReplyCards(post: post, preview: { link = $0 }, save: { export = $0 })
+                    ReplyCards(post: post, preview: { link = SiteReference($0) }, save: { export = $0 })
                 }
                 if post.status == .interrupted && post.text != "Stopped" {
                     Text("Stopped").font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
@@ -168,7 +194,6 @@ struct ThreadView: View {
                     .font(.caption.weight(.medium))
                 }
             }
-            .contextMenu { menu(post) }
             if !outgoing { Spacer(minLength: 34) }
         }
         .accessibilityElement(children: .contain)
