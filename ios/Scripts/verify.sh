@@ -23,6 +23,7 @@ fi
 ditto -x -k "$archive" "$work"
 app="$work/Payload/OpenBot.app"
 widget="$app/PlugIns/OpenBotActivity.appex"
+share="$app/PlugIns/OpenBotShare.appex"
 test "$(readkey "$app" NSSupportsLiveActivities)" = true || fail "Live Activities disabled."
 test "$(readkey "$app" CFBundleURLTypes.0.CFBundleURLSchemes.0)" = openbot-live || fail "Missing activity link."
 test "$(readkey "$app" UIBackgroundModes.0)" = audio || fail "Missing dictation audio mode."
@@ -35,6 +36,16 @@ test "$(readkey "$widget" NSExtension.NSExtensionPointIdentifier)" = com.apple.w
 test "$(readkey "$widget" CFBundleIdentifier)" = "$(readkey "$app" CFBundleIdentifier).activity" || fail "Wrong extension ID."
 test "$(readkey "$widget" CFBundleVersion)" = "$(readkey "$app" CFBundleVersion)" || fail "Wrong extension build."
 test "$(readkey "$widget" CFBundleShortVersionString)" = "$(readkey "$app" CFBundleShortVersionString)" || fail "Wrong extension version."
+test "$(readkey "$share" NSExtension.NSExtensionPointIdentifier)" = com.apple.share-services || fail "Missing Share extension."
+test "$(readkey "$share" NSExtension.NSExtensionPrincipalClass)" = OpenBotShare.ShareViewController || fail "Wrong share controller."
+test "$(readkey "$share" CFBundleIdentifier)" = "$(readkey "$app" CFBundleIdentifier).share" || fail "Wrong share ID."
+test "$(readkey "$share" CFBundleVersion)" = "$(readkey "$app" CFBundleVersion)" || fail "Wrong share build."
+test "$(readkey "$share" CFBundleShortVersionString)" = "$(readkey "$app" CFBundleShortVersionString)" || fail "Wrong share version."
+test "$(readkey "$share" OpenBotShareGroup)" = "$(readkey "$app" OpenBotShareGroup)" || fail "Mismatched share groups."
+test "$(readkey "$app" UTExportedTypeDeclarations.0.UTTypeIdentifier)" = com.korrizits.openbot.share-package || fail "Missing share type."
+if LC_ALL=C grep -aEq 'chatgpt.tokens.use.direct|CLIProxyAPI/v8/sdk/translator|llama_model_load_from_file' "$share/OpenBotShare"; then
+    fail "Unexpected provider or runtime in the Share extension."
+fi
 test -s "$app/Assets.car" || fail "Missing application icon catalog."
 test -s "$app/ModelLicenses.txt" || fail "Missing model and runtime notices."
 cmp "$(dirname "$0")/../OpenBot/ModelLicenses.txt" "$app/ModelLicenses.txt" || fail "Unexpected notices."
@@ -46,7 +57,7 @@ grep -aq 'https://openrouter.ai/api/v1/auth/keys' "$app/OpenBot" || fail "Missin
 for permission in NSCalendarsFullAccessUsageDescription NSRemindersFullAccessUsageDescription NSContactsUsageDescription NSLocationWhenInUseUsageDescription NSAlarmKitUsageDescription NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription NSCameraUsageDescription NSLocalNetworkUsageDescription; do
     test -n "$(readkey "$app" "$permission")" || fail "Missing usage description for $permission."
 done
-if strings "$app/OpenBot" | grep -Eq -- '--test-phone-store|--offline-research|--bot-messages|--routine-check|--meeting-check|--mail-check|--test-web-stores|--test-web-result-forms|--test-handoff|--test-island|--busy-bot|--chat-preview|--reply-cards|--offline-check|--apple-check|--photo-review|--ui-test|openbot-ui-check|Demo appointment'; then
+if strings "$app/OpenBot" | grep -Eq -- '--share-queue|--share-link|--share-send|--test-phone-store|--offline-research|--bot-messages|--routine-check|--meeting-check|--mail-check|--test-web-stores|--test-web-result-forms|--test-handoff|--test-island|--busy-bot|--chat-preview|--reply-cards|--offline-check|--apple-check|--photo-review|--ui-test|openbot-ui-check|Demo appointment'; then
     fail "Simulator workspace included in device build."
 fi
 model="$app/qwen.gguf"
@@ -58,7 +69,7 @@ test "$(shasum -a 256 "$runtime" | awk '{print $1}')" = cf91a07a14757b144e2fd50f
 xcrun otool -L "$app/OpenBot" | grep -q '@rpath/llama.framework/llama ' || fail "Offline runtime not linked."
 test "$(find "$app" -iname '*.gguf' | wc -l)" -eq 1 || fail "Unexpected additional model file."
 echo "Verified bundled Qwen weights, licenses and native inference runtime."
-for target in "$app" "$widget"; do
+for target in "$app" "$widget" "$share"; do
     plutil -lint "$target/Info.plist"
     executable="$target/$(readkey "$target" CFBundleExecutable)"
     test -x "$executable" || fail "Missing executable."
@@ -72,4 +83,4 @@ for target in "$app" "$widget"; do
         fail "Simulator fixture in distribution build."
     fi
 done
-echo "Verified unsigned device IPA and embedded Live Activity extension."
+echo "Verified unsigned device IPA and embedded Live Activity and Share extensions."

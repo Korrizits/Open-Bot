@@ -49,11 +49,14 @@ xcodebuild -project "$root/ios/OpenBot.xcodeproj" -scheme OpenBot \
 
 app="$archive/Products/Applications/OpenBot.app"
 widget="$app/PlugIns/OpenBotActivity.appex"
+share="$app/PlugIns/OpenBotShare.appex"
 codesign --verify --strict "$app/Frameworks/llama.framework"
 codesign --verify --strict "$widget"
+codesign --verify --strict "$share"
 codesign --verify --strict "$app"
 [ "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = "$bundle" ]
 [ "$(plutil -extract CFBundleIdentifier raw -o - "$widget/Info.plist")" = "$bundle.activity" ]
+[ "$(plutil -extract CFBundleIdentifier raw -o - "$share/Info.plist")" = "$bundle.share" ]
 printf 'Local signed archive at %s\n' "$archive"
 if [ "$#" -eq 3 ]; then
     xcodebuild -exportArchive -archivePath "$archive" -exportPath "$work/export" \
