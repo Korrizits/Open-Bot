@@ -127,6 +127,7 @@ struct Post: Identifiable, Codable, Equatable {
     // A nil parent means a message belongs to the main transcript. A
     // quoted message is independent of which conversation it appears in.
     var threadID: UUID?
+    var voiceMemo: Bool?
 
     var partOfHistory: Bool {
         delegation == nil && !privateCommand && role != .local && status == .done

@@ -352,7 +352,7 @@ final class Workshop {
                 answersPhoneData: turn.draft.phoneData == nil ? nil : true,
                 routine: current.post(user)?.routine,
                 mail: current.isGroup ? nil : MailDraft.request(turn.draft),
-                threadID: turn.threadID
+                threadID: turn.threadID, voiceMemo: VoiceMemo.requested(by: turn.draft) ? true : nil
             )
             state.edit(id) { $0.posts.append(answer) }
             if let team = turn.team, team.member(speaker.id) != nil {

@@ -48,6 +48,27 @@ private actor ThreadRecorder: Inference {
     }
 }
 
+@Test @MainActor func voiceMemosFollowTheRequestedReplyAndRetainTheirTranscriptAfterRelaunch() async throws {
+    let f = try ThreadFixture()
+    defer { f.close() }
+    try await f.send("Could you please send me a voice memo about the route?", thread: f.root.id)
+    let reply = try #require(f.app.conversation(f.id, at: f.root.id)?.posts.last)
+    #expect(reply.showsMemo)
+    #expect(reply.text == "Answer 1")
+    #expect(await f.engine.calls.last?.instructions.contains(VoiceMemo.instruction) == true)
+    let restored = try Workshop(disk: f.disk, engine: f.engine)
+    #expect(restored.room(f.id)?.post(reply.id)?.showsMemo == true)
+    try restored.showMemo(false, for: reply.id, in: f.id)
+    #expect(restored.room(f.id)?.post(reply.id)?.voiceMemo == nil)
+    #expect(restored.room(f.id)?.post(reply.id)?.text == reply.text)
+    #expect(throws: BotError.self) { try restored.showMemo(true, for: f.alternate.id, in: f.id) }
+    #expect(throws: BotError.self) { try restored.showMemo(true, for: reply.id, in: f.robin.id) }
+    try restored.showMemo(true, for: f.root.id, in: f.id)
+    #expect(restored.room(f.id)?.post(f.root.id)?.showsMemo == true)
+    #expect(restored.room(f.id)?.draft.text == "Private unsent main draft")
+    #expect(restored.room(f.id)?.documents.isEmpty == true)
+}
+
 @Test @MainActor func threadRepliesSurviveRestartAndStayOutOfOtherModelContexts() async throws {
     let f = try ThreadFixture()
     defer { f.close() }

@@ -342,6 +342,7 @@ struct Turn: Equatable, Sendable {
         }
         while history.last?.role == .assistant { history.removeLast() }
         var instructions = speaker.instructions
+        if VoiceMemo.requested(by: draft) { instructions += VoiceMemo.instruction }
         if !room.isGroup && MailDraft.request(draft) != nil { instructions += MailDraft.instruction }
         if draft.hasWebSources { instructions += Self.webInstructions }
         if draft.phoneData != nil {
