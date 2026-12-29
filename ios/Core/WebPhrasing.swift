@@ -39,6 +39,26 @@ enum WebPhrasing {
     ]
     private static let token = try? NSRegularExpression(pattern: #"[^\s<>"“”]+"#)
 
+    static func stayOnPage(_ goal: String) -> Bool {
+        let text = goal.key.replacingOccurrences(of: "’", with: "'")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if [
+            "this page only", "only this page", "only the attached page", "stay on this page",
+            "no other pages", "no other sites", "no links", "just this page", "just the attached page",
+        ]
+        .contains(where: text.contains) {
+            return true
+        }
+        let stop = ["don't ", "do not ", "never ", "without ", "dont "]
+        return stop.contains { start in
+            [
+                "follow", "click", "open link", "open any link", "opening link", "opening any link",
+                "visit other", "leave this page",
+            ]
+            .contains { text.contains(start + $0) }
+        }
+    }
+
     static func addresses(in text: String) -> [Address] {
         guard text.utf8.count <= 32_768, let token else { return [] }
         let range = NSRange(text.startIndex..., in: text)

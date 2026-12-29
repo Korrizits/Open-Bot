@@ -54,3 +54,20 @@ import Testing
     #expect(WebIntent.suggest(Draft(text: "Use the browser to find new places"))?.address == "new places")
     #expect(WebIntent.suggest(Draft(text: "Please research online about the Moon"))?.address == "the Moon")
 }
+
+@Test func webPhrasingHonorsOnePageConstraintsBeforeConsideringMoreLinks() throws {
+    for request in [
+        "Read only example.org", "Open example.org and don't follow any links",
+        "Read example.org without opening links", "Summarize example.org but do not click any link",
+        "Can you check example.org and don’t follow links?", "Get data from example.org. No other pages.",
+    ] {
+        let task = try #require(WebIntent.suggest(Draft(text: request)))
+        #expect(task.pageLimit == 1)
+        #expect(WebPhrasing.stayOnPage(task.question))
+    }
+    let follow = try #require(WebIntent.suggest(Draft(text: "Follow the hiking map link on example.org")))
+    #expect(follow.pageLimit == WebSource.maximum)
+    #expect(follow.address == "https://example.org")
+    #expect(!WebPhrasing.stayOnPage(follow.question))
+    #expect(!WebPhrasing.stayOnPage("Check the following sites without a summary."))
+}

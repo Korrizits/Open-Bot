@@ -112,6 +112,7 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         if let readingOrder { return readingOrder.pages.count }
         if siteSearch != nil { return 2 }
         let prompt = question.key
+        if WebPhrasing.stayOnPage(prompt) { return 1 }
         guard let url = URL(string: address), WebDestination.allows(url),
             ["summarize ", "summarise ", "what is on ", "what’s on "].contains(where: prompt.hasPrefix)
         else { return WebSource.maximum }
@@ -172,7 +173,7 @@ struct WebIntent: Equatable, Sendable, Identifiable {
             "read ", "summarize ", "summarise ", "open ", "get ", "analyze ", "analyse ", "check ",
             "visit ", "fetch ", "what does ", "what do ", "what’s on ", "what is on ", "go to ",
             "browse ", "compare ", "research ", "review ", "look at ", "show me ", "look up ",
-            "extract ", "find on ", "pull the data ", "/read ", "/browse ", "/web ", "/search ",
+            "extract ", "find on ", "follow ", "pull the data ", "/read ", "/browse ", "/web ", "/search ",
         ]
         let links = WebPhrasing.addresses(in: input)
         if let link = links.first, let range = Range(link.range, in: input),

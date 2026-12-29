@@ -84,10 +84,18 @@ import WebKit
                         browser.visit(next)
                         continue
                     }
-                    if progress.full || observation.options.isEmpty { break }
-                    self.status = "Checking links on this iPhone"
-                    let prompt = try observation.navigationPrompt(goal: question, localModel: localModel)
-                    let choice = try await app.engine.complete(prompt, with: nil) { _ in }
+                    if progress.full || observation.options.isEmpty || WebPhrasing.stayOnPage(question) {
+                        break
+                    }
+                    let choice: String
+                    if self.step == 1, let explicit = observation.requestedLink(in: question) {
+                        choice = explicit
+                    } else {
+                        self.status = "Checking links on this iPhone"
+                        let prompt = try observation.navigationPrompt(goal: question, localModel: localModel)
+                        let proposed = try await app.engine.complete(prompt, with: nil) { _ in }
+                        choice = observation.checkedChoice(proposed, for: question)
+                    }
                     try self.validate(token, app: app, room: room, thread: thread)
                     guard !browser.loading, browser.currentURL == page.url else {
                         throw BotError(

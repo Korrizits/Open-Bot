@@ -283,12 +283,17 @@ struct WebResearchView: View {
                         if let warning = intent.invalidLinks {
                             Text(warning).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Picker("Maximum pages", selection: $limit) {
-                            Text("1 page").tag(1)
-                            Text("2 pages").tag(2)
-                            Text("4 pages").tag(WebSource.maximum)
+                        if WebPhrasing.stayOnPage(intent.question) {
+                            Label("Read this page without following links", systemImage: "doc.text")
+                                .font(.subheadline).accessibilityIdentifier("web.onePage")
+                        } else {
+                            Picker("Maximum pages", selection: $limit) {
+                                Text("1 page").tag(1)
+                                Text("2 pages").tag(2)
+                                Text("4 pages").tag(WebSource.maximum)
+                            }
+                            .pickerStyle(.segmented).accessibilityIdentifier("web.pageLimit")
                         }
-                        .pickerStyle(.segmented).accessibilityIdentifier("web.pageLimit")
                     }
                     Button {
                         beginTask(at: target)
