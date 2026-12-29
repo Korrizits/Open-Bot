@@ -41,3 +41,16 @@ import Testing
     #expect(ReplyContents.card(reply) == nil)
     #expect(ReplyContents(reply).text == "Done.")
 }
+
+@Test func routineFileCardNamesComeOnlyFromTheSavedSchedule() throws {
+    let receipt = RoutineReceipt(
+        routineID: UUID(), name: "../../旅行.計画/\u{202e}abc ", scheduled: nil, expected: 1)
+    let content = "1. **Pack** a raincoat\n2. Pick up lunch"
+    let result = Post(role: .bot, text: content, routine: receipt)
+    let card = try #require(ReplyContents.card(result))
+    #expect(card.title == "旅行 計画 abc")
+    #expect(card.text == content)
+    #expect(ReplyContents.card(Post(role: .user, text: content, routine: receipt)) == nil)
+    let raw = RoutineReceipt(routineID: UUID(), name: "..///.. ", scheduled: nil, expected: 1)
+    #expect(ReplyContents.card(Post(role: .local, text: "OK", routine: raw))?.title == "Routine result")
+}

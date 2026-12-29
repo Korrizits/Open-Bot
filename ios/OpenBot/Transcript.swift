@@ -321,7 +321,7 @@ struct ThreadView: View {
     }
 
     @ViewBuilder private func bubble(_ post: Post, outgoing: Bool) -> some View {
-        let background = outgoing ? Color.primary : Color(uiColor: .secondarySystemBackground)
+        let background = outgoing ? Color.primary : Color.primary.opacity(colorScheme == .dark ? 0.125 : 0.055)
         let foreground = outgoing ? Color(uiColor: .systemBackground) : .primary
         Group {
             if post.text.isEmpty {
@@ -329,6 +329,8 @@ struct ThreadView: View {
                     ProgressView().controlSize(.small)
                     Text("Thinking").font(.subheadline)
                 }
+            } else if post.role == .bot && post.status == .done, let layout = ReplyLayout(post.text) {
+                ReplyParagraphs(layout: layout)
             } else if post.role == .bot && post.status == .done && post.text.utf8.count < 80_000,
                 let rich = try? AttributedString(
                     markdown: post.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
@@ -342,7 +344,7 @@ struct ThreadView: View {
         .foregroundStyle(foreground)
         .tint(.blue)
         .lineSpacing(2)
-        .padding(.horizontal, 15).padding(.vertical, 11)
+        .padding(.horizontal, 15).padding(.vertical, 10)
         .background(background, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 21))
         .accessibilityIdentifier("message." + post.role.rawValue)
