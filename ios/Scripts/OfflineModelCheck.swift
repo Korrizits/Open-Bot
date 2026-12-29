@@ -6,7 +6,14 @@ private actor Progress {
 }
 
 @main struct OfflineModelCheck {
-    static func main() async throws {
+    static func main() async {
+        do { try await run() } catch {
+            print("Offline model check failed:", error.localizedDescription)
+            exit(1)
+        }
+    }
+
+    static func run() async throws {
         guard Bundle.main.url(forResource: "qwen", withExtension: "gguf") != nil else {
             throw BotError("The test application has no bundled weights.")
         }
@@ -93,5 +100,29 @@ private actor Progress {
             throw BotError("The two local models didn’t return a complete answer.")
         }
         print("Two real on-device bot generations, mirrored question, answer and preserved draft passed.")
+        try app.reset(owner.id)
+        try app.reset(helper.id)
+        let source = try WebSource(
+            title: "Visitor information", url: URL(string: "https://example.org/hours")!,
+            excerpt: "The museum is open from 9am until 7pm every day. Entry is free on Sundays.")
+        app.editDraft(owner.id) {
+            $0 = Draft(
+                text: "@Robin What time does the museum close? Just the closing time.",
+                webSources: [source])
+        }
+        try app.send(app.prepare(owner.id, interactive: true))
+        await app.operation(owner.id)?.value
+        let results = app.room(owner.id)?.posts.filter { $0.role == .bot } ?? []
+        guard results.count == 2,
+            results.allSatisfy({ post in
+                post.status == .done
+                    && (post.text.contains("7") || post.text.contains("19:00")
+                        || post.text.key.contains("seven"))
+            })
+        else {
+            print("Museum check:", results.map { String($0.text.prefix(140)) })
+            throw BotError("Both the researcher and owner must use the selected source.")
+        }
+        print("Both bots answered the question about a selected excerpt on device.")
     }
 }

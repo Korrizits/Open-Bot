@@ -39,10 +39,16 @@ import Foundation
         do {
             var input = base
             var first = opening
+            var last: (BotDispatch, String)?
+            var answered: Set<UUID> = []
             while true {
                 try check()
                 _ = try current(member)
-                let targets = eligible(path)
+                // An explicit assignment ends with the owner's answer.
+                // Open-ended work can consult multiple specialists, once
+                // per recipient at this level of the conversation.
+                let targets =
+                    opening != nil && last != nil ? [] : eligible(path).filter { !answered.contains($0.id) }
                 let action: BotDispatch
                 if let initial = first {
                     guard let helper = team.member(initial.recipient), !path.contains(helper.id) else {
@@ -66,15 +72,18 @@ import Foundation
                     _ = try current(member)
                     guard !output.trimmed.isEmpty else { throw BotError("This bot returned an empty answer.") }
                     guard let recipient = try BotDispatch.parse(output, available: targets) else {
-                        try finish(post.id, text: output)
-                        return output
+                        let final = last.map { $0.0.conclusion(output, evidence: $0.1) } ?? output
+                        try finish(post.id, text: final)
+                        return final
                     }
                     action = recipient
                 }
                 try budget.reserve(member.id, action)
                 let reply = try await exchange(action, from: member, pending: post, path: path)
                 try check()
-                input = action.continuing(input, with: reply)
+                answered.insert(action.recipient.id)
+                last = (action, reply)
+                input = action.continuing(input, with: reply, assigned: opening != nil && team.sources.isEmpty)
             }
         } catch {
             guard app.active[chat]?.token == token, !Task.isCancelled else { throw CancellationError() }

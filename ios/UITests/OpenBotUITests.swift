@@ -388,6 +388,8 @@ final class OpenBotUITests: XCTestCase {
         )
         XCTAssertTrue(grounded.firstMatch.waitForExistence(timeout: 30))
         XCTAssertGreaterThanOrEqual(
+            grounded.count, 2, "Both Robin and the final owner response should use the source.")
+        XCTAssertGreaterThanOrEqual(
             app.descendants(matching: .any).matching(identifier: "message.bot").count, 2)
         capture("Real research handoff")
         if !answer.isHittable { app.swipeDown() }

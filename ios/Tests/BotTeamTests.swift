@@ -73,6 +73,18 @@ private actor Coworkers: Inference {
 private let requestWriter = #"{"message_bot":"Writer","text":"Draft a route brief"}"#
 private let requestRobin = #"{"message_bot":"Robin","text":"How long is the trail?"}"#
 
+@Test @MainActor func directTeammateAnswerReplacesAnEmptyAcknowledgement() async throws {
+    let f = try TeamFixture(["Bridge is closed.", "I asked Robin: check the bridge."])
+    defer { f.close() }
+    try await f.start("Ask Robin to check the bridge")?.value
+    let calls = await f.engine.calls
+    try #require(calls.count == 2)
+    #expect(calls[1].generation.messages.allSatisfy { !$0.text.hasPrefix("I asked Robin:") })
+    #expect(calls[1].generation.messages.last?.text.contains("> Bridge is closed.") == true)
+    #expect(f.app.room(f.lead.id)?.posts.last?.text == "Robin’s answer\nBridge is closed.")
+    #expect(f.app.room(f.analyst.id)?.posts.last?.text == "Bridge is closed.")
+}
+
 @Test @MainActor func teamWebAssignmentExchangesOnlyChosenExcerptsWithTheNamedRecipient() async throws {
     let fixture = try TeamFixture(["The official guide states 3 miles [1].", "The trail is 3 miles [1]."])
     defer { fixture.close() }
@@ -194,6 +206,7 @@ private let requestRobin = #"{"message_bot":"Robin","text":"How long is the trai
     #expect(calls[0].generation.messages.map(\.text) == ["check the bridge"])
     #expect(calls[0].generation.instructions.contains("You are Robin"))
     #expect(calls[1].generation.instructions.contains("You are Scout"))
+    #expect(!calls[1].generation.instructions.contains("message_bot"))
     #expect(calls[1].generation.messages.last?.text.contains("Bridge is closed.") == true)
     #expect(f.app.room(f.lead.id)?.posts.last?.text == "Use the ridge.")
     #expect(f.app.room(f.analyst.id)?.posts.map(\.byline) == ["Scout → Robin", "Robin → Scout"])
