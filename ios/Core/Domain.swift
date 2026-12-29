@@ -182,6 +182,7 @@ struct Workspace: Equatable, Codable {
     var rooms: [Room]
     var primaryID: UUID?
     var models: [Connection] = []
+    var alertLabels: [String: String]?
 
     init() {
         let first = Room(name: "Open Bot", avatar: Avatar(tone: .blue, shape: .drop))

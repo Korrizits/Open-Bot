@@ -4,6 +4,8 @@ import Foundation
 // action opens a review step. It never grants a permission or performs a write.
 enum PhoneRequest: Equatable {
     case today
+    case clock(ClockRequest)
+    case location
     case reminders
     case contact
     case event
@@ -19,9 +21,11 @@ enum PhoneRequest: Equatable {
         else { return nil }
         if let item = Routine.parse(value) { return .routine(item) }
         guard !room.isGroup else { return nil }
+        if let clock = ClockRequest.parse(value) { return .clock(clock) }
         let phrase = value.key.trimmingCharacters(in: CharacterSet(charactersIn: "?.!"))
         let normalized = phrase.replacingOccurrences(of: "’", with: "'")
         switch normalized {
+        case "where am i", "get my location", "show my location", "my current location", "/location": return .location
         case "show my calendar", "show my calendar today", "what's on my calendar today",
             "what is on my calendar today", "/today":
             return .today
@@ -43,6 +47,9 @@ enum PhoneRequest: Equatable {
 
     var title: String {
         switch self {
+        case .clock(.timer): "Review timer"
+        case .clock(.alarm): "Review alarm"
+        case .location: "Review my location"
         case .today: "Review today’s calendar"
         case .reminders: "Review open reminders"
         case .contact: "Choose a contact"
@@ -55,9 +62,9 @@ enum PhoneRequest: Equatable {
 
     var explanation: String {
         switch self {
-        case .today, .reminders, .contact:
+        case .today, .reminders, .contact, .location:
             "Choose the information to add to your draft on this iPhone. You can review it before sending anything."
-        case .event, .mail, .remind:
+        case .event, .mail, .remind, .clock:
             "No changes are made until you confirm them on this iPhone."
         case .routine:
             "Open Bot can save a reusable prompt and remind you locally. Review and send it when you’re ready."
