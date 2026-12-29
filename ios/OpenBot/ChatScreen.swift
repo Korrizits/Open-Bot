@@ -605,6 +605,10 @@ struct ChatScreen: View {
                         return
                     }
                     if let assigned = try WebIntent.assigned(request, from: room, in: app.state) {
+                        if let issue = assigned.invalidLinks {
+                            problem = issue
+                            return
+                        }
                         keyboard = false
                         web = assigned
                         return
@@ -616,6 +620,10 @@ struct ChatScreen: View {
             }
         }
         if let room = conversation, let intent = WebIntent.suggest(room.draft) {
+            if let issue = intent.invalidLinks {
+                problem = issue
+                return
+            }
             keyboard = false
             web = intent
             return

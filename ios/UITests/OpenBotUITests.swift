@@ -498,6 +498,23 @@ final class OpenBotUITests: XCTestCase {
         capture("Cleared site data")
     }
 
+    @MainActor func testCompareTwoReviewedWebsitesWithoutFollowingUnrelatedLinks() throws {
+        let app = try browserTask("Compare https://example.org and https://example.net")
+        waitFor(element("web.requested.0", in: app))
+        waitFor(element("web.requested.1", in: app))
+        XCTAssertFalse(element("web.pageLimit", in: app).exists)
+        capture("Compare websites")
+        startBrowserTask(in: app)
+        let second = app.buttons["web.saved.1"]
+        XCTAssertTrue(second.waitForExistence(timeout: 100))
+        waitFor(app.buttons["web.saved.0"])
+        message("Ready on device", in: app)
+        XCTAssertFalse(app.buttons["web.saved.2"].exists)
+        capture("Two sites compared")
+        open(second, expecting: app.navigationBars["Saved source"])
+        XCTAssertEqual(URL(string: element("web.saved.url", in: app).label)?.host, "example.net")
+    }
+
     @MainActor func testBotReadsRealLinksAndCitesBothPages() throws {
         let app = try browserTask("Read https://example.org and follow the first link")
         startBrowserTask(in: app)

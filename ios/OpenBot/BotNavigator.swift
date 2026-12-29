@@ -13,17 +13,27 @@ import WebKit
     private(set) var step: Int = 0
     @ObservationIgnored private var current: Task<Void, Never>?
     @ObservationIgnored private var runID = UUID()
+    @ObservationIgnored private var readingOrder: ReadingOrder?
 
     func start(
         browser: ResearchBrowser, app: Workshop, room: Room, initial: URL?, question: String, limit: Int,
-        search: WebsiteSearch? = nil, thread: UUID? = nil,
+        search: WebsiteSearch? = nil, thread: UUID? = nil, order: ReadingOrder? = nil,
         complete: @escaping @MainActor (BrowserTrail) -> Void
     ) {
         guard !running, !app.running(room.id) else {
             status = "Wait for this chat to finish or stop its reply first."
             return
         }
-        if trail == nil { trail = BrowserTrail(question: question, limit: limit) }
+        if trail == nil {
+            if let order {
+                guard initial == order.pages.first, order.pages.count == limit else {
+                    status = "Return to chat and review the links again."
+                    return
+                }
+            }
+            readingOrder = order
+            trail = BrowserTrail(question: question, limit: limit)
+        }
         let token = UUID()
         runID = token
         paused = false
@@ -67,6 +77,12 @@ import WebKit
                     resuming = false
                     self.trail = progress
                     self.step = progress.observations.count
+                    if let order = self.readingOrder {
+                        guard !progress.full, let next = order.next(after: self.step) else { break }
+                        self.status = "Opening source \(self.step + 1) of \(order.pages.count)"
+                        browser.visit(next)
+                        continue
+                    }
                     if progress.full || observation.options.isEmpty { break }
                     self.status = "Checking links on this iPhone"
                     let prompt = try observation.navigationPrompt(goal: question, localModel: localModel)
@@ -117,6 +133,7 @@ import WebKit
         takeOver(browser, user: false)
         browser.stop()
         trail = nil
+        readingOrder = nil
         paused = false
         status = ""
         step = 0

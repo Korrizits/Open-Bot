@@ -48,7 +48,9 @@ struct WebResearchView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                addressBar.disabled(navigator.running)
+                if browser.address != nil || intent.readingOrder == nil {
+                    addressBar.disabled(navigator.running)
+                }
                 Divider()
                 if browser.address == nil {
                     introduction
@@ -78,7 +80,7 @@ struct WebResearchView: View {
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    if intent.researcher == nil && navigator.trail == nil {
+                    if intent.researcher == nil && intent.readingOrder == nil && navigator.trail == nil {
                         Button {
                             typing = false
                             showTabs = true
@@ -256,12 +258,32 @@ struct WebResearchView: View {
                         )
                         .font(.subheadline.weight(.medium)).accessibilityIdentifier("web.siteQuery")
                     }
-                    Picker("Maximum pages", selection: $limit) {
-                        Text("1 page").tag(1)
-                        Text("2 pages").tag(2)
-                        Text("4 pages").tag(WebSource.maximum)
+                    if let order = intent.readingOrder {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Read these pages in order").font(.headline)
+                            ForEach(Array(order.pages.enumerated()), id: \.offset) { number, page in
+                                HStack(alignment: .top, spacing: 10) {
+                                    Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary)
+                                    Text(verbatim: page.absoluteString).font(.subheadline)
+                                        .multilineTextAlignment(.leading).textSelection(.enabled)
+                                }.accessibilityIdentifier("web.requested.\(number)")
+                            }
+                            Text(
+                                "Only the links you supplied will be requested. Sites may redirect to another page."
+                            )
+                            .font(.footnote).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        if let warning = intent.invalidLinks {
+                            Text(warning).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Picker("Maximum pages", selection: $limit) {
+                            Text("1 page").tag(1)
+                            Text("2 pages").tag(2)
+                            Text("4 pages").tag(WebSource.maximum)
+                        }
+                        .pickerStyle(.segmented).accessibilityIdentifier("web.pageLimit")
                     }
-                    .pickerStyle(.segmented).accessibilityIdentifier("web.pageLimit")
                     Button {
                         beginTask(at: target)
                     } label: {
@@ -271,12 +293,13 @@ struct WebResearchView: View {
                     .disabled(
                         target == nil || !mayRead
                             || (intent.siteSearch != nil && target != intent.siteSearch?.site)
+                            || (intent.readingOrder != nil && target != intent.readingOrder?.pages.first)
                     )
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .accessibilityIdentifier("web.run")
                     Text(
                         needsDraft
-                            ? "The bot chooses links locally. Review the sources in your draft before sending."
+                            ? "Review the sources in your draft before sending."
                             : "The bot will answer in this chat on your iPhone and save cited excerpts."
                     )
                     .font(.footnote).foregroundStyle(.secondary)
@@ -438,7 +461,8 @@ struct WebResearchView: View {
         }
         navigator.start(
             browser: browser, app: app, room: bot, initial: url, question: goal, limit: limit,
-            search: intent.siteSearch, thread: intent.researcher == nil ? thread : nil
+            search: intent.siteSearch, thread: intent.researcher == nil ? thread : nil,
+            order: url == nil ? nil : intent.readingOrder
         ) {
             trail in
             finishTask(trail, answer: url != nil && browser.profile == nil)
