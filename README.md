@@ -52,7 +52,7 @@ Use **+** to attach a photo, open a file or choose an iPhone tool. Dictate a mes
 
 ## Model choice
 
-On iPhone, **Settings → Models** offers ChatGPT sign-in, OpenRouter authorization and 26 provider presets. The app embeds CLIProxyAPI request translation and talks directly to the selected provider. Hosted inference needs internet access and appropriate credentials. Leave a bot on **On device** for local inference.
+On iPhone, **Settings → Models** offers ChatGPT sign-in, OpenRouter authorization and 31 provider presets. The app embeds CLIProxyAPI request translation and talks directly to the selected provider. Hosted inference needs internet access and appropriate credentials. Leave a bot on **On device** for local inference.
 
 Custom connections support Chat Completions, Responses, Anthropic Messages and Ollama, plus Gemini on iPhone. Use an exact model ID or request a list from the endpoint. An external CLIProxyAPI instance is optional. `127.0.0.1` always refers to the device running Open Bot. A proxy can forward requests off-device.
 
