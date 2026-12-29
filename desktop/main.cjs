@@ -201,6 +201,11 @@ async function launch({
         if (windows && value === "Choose a model in Models.") settings();
         return toast(value);
       }
+      if (event === "draftRoutine") {
+        if (store.get("selected") === value.id)
+          settings({ view: "routines", draft: value });
+        return;
+      }
       if (event === "finished") return alerts.show(value.id, value.failed);
       if (c) refresh();
     },

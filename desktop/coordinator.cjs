@@ -3,7 +3,7 @@ const { randomUUID } = require("node:crypto");
 const { taskFor } = require("./browser/tasks.cjs");
 const { Library, command } = require("./library.cjs");
 const { speakers, isStop, delegateTo } = require("./chat.cjs");
-const { Routines } = require("./routines.cjs");
+const { Routines, routineDraft } = require("./routines.cjs");
 const { generate } = require("./models.cjs");
 const { string } = require("./store.cjs");
 
@@ -547,6 +547,43 @@ class Coordinator {
       return this.localReply(id, user, () =>
         stopped ? "Stopped." : "No work is running in this chat.",
       );
+    }
+    if (direct && !files && !user.replyTo) {
+      const draft = routineDraft(prompt);
+      if (draft) {
+        this.stop(id);
+        const result = this.localReply(
+          id,
+          user,
+          () =>
+            "I prepared a routine. Review the time and prompt, then choose Save routine to schedule it.",
+        );
+        this.notify("draftRoutine", { id, ...draft });
+        return result;
+      }
+      if (
+        /^(?:(?:list|show)(?: me)? (?:my |your )?routines|\/routines)[.!?]*$/i.test(
+          prompt.trim(),
+        )
+      ) {
+        this.stop(id);
+        const list = this.routines.all(id);
+        return this.localReply(
+          id,
+          user,
+          () =>
+            list
+              .map(
+                (a) =>
+                  a.name +
+                  " · " +
+                  a.triggerDescription +
+                  (a.isEnabled ? "" : " · paused"),
+              )
+              .join("\n\n") ||
+            "No routines yet. Try “Every weekday at 9 AM, plan today’s priorities.”",
+        );
+      }
     }
     if (direct && !bot.isGroup && !files && !user.replyTo) {
       const operation = command(prompt);

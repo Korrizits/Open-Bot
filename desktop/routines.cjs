@@ -23,6 +23,50 @@ function nextRun(schedule, now) {
   }
   throw Error("Could not calculate the next occurrence.");
 }
+
+// A natural-language schedule is only a draft. The user still sees the full
+// prompt, local clock and model destinations before saving it in Routines.
+function routineDraft(input) {
+  const match = input
+    .trim()
+    .match(
+      /^(?:please\s+)?(?:(remind me|schedule|\/routine)\s+)?(daily|weekdays|every\s+(?:day|weekday|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\s+(?:at\s+)?(\d{1,2})(?::(\d\d))?\s*(am|pm)?\b[\s,:-]+([\s\S]+)$/i,
+    );
+  if (!match) return null;
+  let [, mode, period, hour, minute, meridian, task] = match;
+  hour = Number(hour);
+  minute = Number(minute || 0);
+  if (hour > 23 || minute > 59 || (meridian && (!hour || hour > 12)))
+    throw Error("Enter a valid local time, such as 9:30 AM.");
+  if (meridian) hour = (hour % 12) + (meridian.toLowerCase() === "pm" ? 12 : 0);
+  const repeat = period.toLowerCase().replace(/^every\s+/, "");
+  const day = repeat.startsWith("weekday")
+    ? "1-5"
+    : repeat === "daily" || repeat === "day"
+      ? "*"
+      : String(
+          [
+            "sunday",
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+          ].indexOf(repeat),
+        );
+  const reminder =
+    mode?.toLowerCase() === "remind me" || /^remind me\b/i.test(task);
+  task = string(task, 5900)
+    .replace(/^(?:remind me\s+)?(?:to\s+)?/i, "")
+    .trim();
+  if (!task) throw Error("Include a reminder or a prompt for the bot.");
+  return {
+    name: task.split("\n")[0].slice(0, 80),
+    prompt: reminder ? "Send this reminder now: " + task : task,
+    schedule: [minute, hour, "*", "*", day].join(" "),
+  };
+}
 class Routines {
   constructor(store, coordinator, clock = Date.now) {
     this.db = store.db;
@@ -223,4 +267,4 @@ class Routines {
       );
   }
 }
-module.exports = { Routines, nextRun };
+module.exports = { Routines, nextRun, routineDraft };

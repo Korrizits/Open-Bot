@@ -93,3 +93,52 @@ test("routines pause before a changed endpoint or membership can receive prior h
   r.tick();
   assert.equal(r.all(group.id)[0].isEnabled, false);
 });
+
+test("asking in chat opens a local draft without creating work or contacting a model", (t) => {
+  const { routineDraft } = require("../routines.cjs");
+  assert.equal(
+    routineDraft("Every weekday at 9:15am, write a brief").schedule,
+    "15 9 * * 1-5",
+  );
+  assert.equal(
+    routineDraft("every Saturday at 12 PM review tasks").schedule,
+    "0 12 * * 6",
+  );
+  assert.equal(routineDraft("Daily at 12am: test").schedule, "0 0 * * *");
+  assert.equal(
+    routineDraft("Every Monday 20:25 review").schedule,
+    "25 20 * * 1",
+  );
+  assert.equal(routineDraft("Every day I enjoy walking"), null);
+  assert.throws(() => routineDraft("Every weekday 31:55 check the news"));
+  const s = new Store(":memory:");
+  let draft;
+  const c = new Coordinator(s, {
+    notify: (type, data) => {
+      if (type === "draftRoutine") draft = data;
+    },
+  });
+  t.after(() => {
+    c.close();
+    s.close();
+  });
+  const id = s.get("selected");
+  const prompt = {
+    agentId: id,
+    clientNonce: "draft",
+    prompt: "Remind me every Tuesday at 4 pm to read the report",
+  };
+  c.call("sendPrompt", prompt);
+  assert.deepEqual(draft, {
+    id,
+    name: "read the report",
+    prompt: "Send this reminder now: read the report",
+    schedule: "0 16 * * 2",
+  });
+  assert.deepEqual(c.routines.all(id), []);
+  assert.equal(c.active.size, 0);
+  assert.equal(
+    s.page({ id }).entries.every((e) => e.localOnly),
+    true,
+  );
+});

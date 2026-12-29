@@ -1,6 +1,8 @@
 "use strict";
 function showWorkspace(page) {
   if (!state) return;
+  const draft = page?.draft?.id === state.selected ? page.draft : null;
+  if (typeof page === "object") page = page.view;
   if (page === "models") {
     edit(
       (state.models.length === 1 && !state.windows) ||
@@ -313,17 +315,18 @@ function showWorkspace(page) {
       (state.recipients || "the selected model") +
       " and may incur a charge.";
     const routines = state.routines.filter((r) => r.agentId === id);
-    const editor = (old) => {
+    const editor = (old, proposal) => {
+      const fields = old || proposal;
       container.dataset.editing = "true";
       form.replaceChildren();
       row.replaceChildren();
       result.textContent = "";
       const name = text(form, "Name");
-      name.value = old?.name ?? "";
+      name.value = fields?.name ?? "";
       name.placeholder = "Daily check-in";
       name.maxLength = 100;
       const prompt = text(form, "Prompt", "textarea");
-      prompt.value = old?.prompt ?? "";
+      prompt.value = fields?.prompt ?? "";
       prompt.rows = 5;
       prompt.maxLength = 6000;
       const pair = add(form, "div", null, "pair");
@@ -345,8 +348,8 @@ function showWorkspace(page) {
       const time = text(pair, "At");
       time.type = "time";
       time.value = "09:00";
-      if (old) {
-        const [min, h, , , d] = old.schedule.split(" ");
+      if (fields) {
+        const [min, h, , , d] = fields.schedule.split(" ");
         days.value = d;
         time.value = h.padStart(2, "0") + ":" + min.padStart(2, "0");
       }
@@ -391,7 +394,17 @@ function showWorkspace(page) {
         "primary",
       );
     };
-    if (!routines.length) add(form, "p", "No scheduled prompts yet.", "info");
+    if (draft) {
+      editor(null, draft);
+      return;
+    }
+    if (!routines.length)
+      add(
+        form,
+        "p",
+        "Try “Every weekday at 9 AM, plan my day” in chat, or choose New routine.",
+        "info",
+      );
     for (const { automation: a } of routines) {
       const panel = add(form, "div", null, "routine");
       add(panel, "strong", a.name);
