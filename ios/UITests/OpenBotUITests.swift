@@ -186,7 +186,8 @@ final class OpenBotUITests: XCTestCase {
         open(app.buttons["clock.review"], expecting: app.buttons["clock.start"].firstMatch)
         XCTAssertEqual(app.buttons["clock.start"].firstMatch.label, "Start a timer for 1:30")
         capture("Confirm timer")
-        open(app.buttons["Cancel"], expecting: app.buttons["clock.review"])
+        app.alerts.buttons["Keep editing"].firstMatch.press(forDuration: 0.18)
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 10))
         XCTAssertFalse(element("clock.saved", in: app).exists)
         open(app.buttons["Done"], expecting: app.buttons["Close"])
         open(app.buttons["Close"], expecting: app.buttons["chat.send"])
@@ -218,8 +219,9 @@ final class OpenBotUITests: XCTestCase {
             capture("Active timer")
             open(app.buttons["Pause"], expecting: app.buttons["Resume"])
             open(app.buttons["Resume"], expecting: app.buttons["Pause"])
-            open(app.buttons["clock.cancel"], expecting: app.buttons["Cancel alert"])
-            app.buttons["Cancel alert"].tap()
+            let cancel = app.buttons["clock.confirmCancel"].firstMatch
+            open(app.buttons["clock.cancel"], expecting: cancel)
+            cancel.press(forDuration: 0.18)
             XCTAssertTrue(app.buttons["clock.cancel"].waitForNonExistence(timeout: 15))
         }
     #endif

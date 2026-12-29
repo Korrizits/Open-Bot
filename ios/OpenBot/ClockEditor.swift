@@ -179,11 +179,12 @@ struct ClockEditor: View {
                     active = alarms
                 }
             }
-            .confirmationDialog(
+            .alert(
                 "Schedule on this iPhone?", isPresented: .hasValue($review),
-                titleVisibility: .visible, presenting: review
+                presenting: review
             ) { item in
                 Button(item.description) { schedule(item) }.accessibilityIdentifier("clock.start")
+                Button("Keep editing", role: .cancel) {}
             } message: { item in
                 Text("\(item.label)\nThe alert can sound in Silent mode and show its label on the Lock Screen.")
             }
@@ -192,6 +193,7 @@ struct ClockEditor: View {
                 titleVisibility: .visible, presenting: cancelling
             ) { alarm in
                 Button("Cancel alert", role: .destructive) { modify { try manager.cancel(id: alarm.id) } }
+                    .accessibilityIdentifier("clock.confirmCancel")
             } message: { item in
                 Text(describe(item))
             }
