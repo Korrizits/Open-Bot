@@ -270,7 +270,13 @@ class Coordinator {
       case "getBotTemplateExportPolicy":
         return { allowed: false };
       case "getTeachRecordingStatus":
-        return { session: null };
+        return {
+          state: "idle",
+          agentId: null,
+          startedAtMs: null,
+          maxDurationMs: 0,
+          available: false,
+        };
       case "getAgentChannels":
         return { manifests: [], connections: [] };
       case "getBoxSecretsStatus":

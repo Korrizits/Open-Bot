@@ -43,6 +43,15 @@ async function launch({
   await app.whenReady();
   if (!fs.existsSync(path.join(dir, "index.html")))
     throw Error("Run npm run desktop:prepare before starting Open Bot.");
+  const ui = JSON.parse(
+    fs.readFileSync(path.join(dir, "interface.json"), "utf8"),
+  );
+  app.setAboutPanelOptions({
+    applicationName: "Open Bot",
+    applicationVersion: require("./package.json").version,
+    credits: "Independent local workspace · Grok Bot interface " + ui.version,
+    copyright: "Open Bot contributors",
+  });
   const store = new Store(path.join(profile, "workspace.sqlite"), safeStorage);
   const files = new Files(path.join(profile, "files"));
   const web = {
@@ -313,6 +322,8 @@ async function launch({
     stop,
     ready: refresh,
     settings,
+    routines: () => settings("routines"),
+    instructions: () => settings("bot"),
   }))
     ipcMain.on("openbot:" + name, (e) => {
       if (from(win, e)) fn();

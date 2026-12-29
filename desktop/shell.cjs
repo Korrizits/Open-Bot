@@ -116,6 +116,7 @@ function bindShell({
     getGrokBotTermsRecord: { seenAtMs: null },
     getServerPinnedAgents: [],
     listGrokBotTeamAgents: [],
+    listGrokBotConnections: [],
     getClickableCursor: true,
     hasMigratedClientPersistence: true,
     getLanguageState: boot().language,
@@ -127,10 +128,6 @@ function bindShell({
     getEgressTunnelEnabled: false,
     getEgressTunnelForcedByAdmin: false,
     getWebauthnProxyEnabled: false,
-    getTimeZone: {
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      override: null,
-    },
     getBotColorInChatEnabled: true,
   };
   const windowState = () => ({
@@ -167,6 +164,19 @@ function bindShell({
         return null;
       case "getThemeState":
         return boot().theme;
+      case "getTimeZone":
+      case "setTimeZoneOverride": {
+        if (method === "setTimeZoneOverride") {
+          const zone = a.timeZone?.trim() || null;
+          if (zone) new Intl.DateTimeFormat("en-US", { timeZone: zone });
+          s.set("time-zone", zone);
+        }
+        return {
+          detectedTimeZone:
+            Intl.DateTimeFormat().resolvedOptions().timeZone ?? null,
+          overrideTimeZone: s.get("time-zone"),
+        };
+      }
       case "setThemePreference": {
         if (!["dark", "light", "system"].includes(a.preference))
           throw Error("Unknown theme.");
