@@ -1,0 +1,250 @@
+"use strict";
+const { _electron } = require("playwright-core");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createServer } = require("node:http");
+const { setTimeout: wait } = require("node:timers/promises");
+const assert = require("node:assert/strict");
+const { Store } = require("../store.cjs");
+const fixture = path.resolve(
+  __dirname,
+  "../../assets/provider-icons/anthropic-claude.png",
+);
+const requests = [];
+let images = 0;
+const server = createServer(async (req, res) => {
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  const data = JSON.parse(body);
+  if (req.url === "/v1/images/generations") {
+    images++;
+    res.writeHead(200, { "content-type": "application/json" });
+    return res.end(
+      JSON.stringify({
+        data: [{ b64_json: fs.readFileSync(fixture).toString("base64") }],
+      }),
+    );
+  }
+  requests.push(data.messages);
+  const delta = (content) =>
+    "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n";
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  if (data.messages.at(-1).content.startsWith("Hold ")) {
+    res.write(delta("In progress " + requests.length));
+    return;
+  }
+  res.end(delta("Completed request " + requests.length) + "data: [DONE]\n\n");
+});
+async function behavior() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-behavior-"));
+  const profile = path.join(
+    root,
+    "Library/Application Support/Open Bot Desktop",
+  );
+  const executablePath =
+    process.env.OPENBOT_TEST_EXECUTABLE ||
+    path.resolve(
+      __dirname,
+      "../../build/desktop/Open Bot.app/Contents/MacOS/Open Bot",
+    );
+  const dbfile = path.join(profile, "workspace.sqlite");
+  const env = { ...process.env, HOME: root, CFFIXED_USER_HOME: root };
+  fs.mkdirSync(profile, { recursive: true });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const before = new Store(dbfile);
+  const first = before.get("selected");
+  const second = before.create({ name: "Nova" }).id;
+  before.create({ name: "Team", memberIds: [first, second] }, true);
+  before.choose(
+    null,
+    before.saveModel({
+      name: "Behavior fixture",
+      base: "http://127.0.0.1:" + server.address().port + "/v1",
+      model: "test",
+      protocol: "chat",
+      imageModel: "test-image",
+    }),
+  );
+  before.close();
+  const errors = [];
+  let app, p;
+  const q = (label) =>
+    p.locator('[aria-label="' + label + '"]:visible').first();
+  const t = (value) => p.getByText(value, { exact: true }).first();
+  const chat = async (text) => {
+    await q("Prompt").fill(text);
+    await q("Prompt").press("Enter");
+  };
+  const visible = async (text) =>
+    p.locator("body").filter({ hasText: text }).waitFor();
+  const check = (page) => {
+    page.setDefaultTimeout(20000);
+    page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
+  };
+  const open = async () => {
+    app = await _electron.launch({ executablePath, env, timeout: 110000 });
+    p = await app.firstWindow({ timeout: 55000 });
+    check(p);
+    assert.equal(
+      fs.realpathSync(await app.evaluate(({ app }) => app.getPath("userData"))),
+      fs.realpathSync(profile),
+    );
+    await q("Prompt").waitFor({ timeout: 65000 });
+  };
+  try {
+    await open();
+    await q("Open Bot").click();
+    await chat("Hold this");
+    await visible("In progress 1");
+    await chat("Switch to a faster answer");
+    await visible("Completed request 2");
+    assert.doesNotMatch(JSON.stringify(requests[1]), /In progress 1/);
+    await chat("Hold that");
+    await visible("In progress 3");
+    await chat("Stop now");
+    await t("Stopped.").last().waitFor();
+    await chat("Remember that my report should use metric units.");
+    await visible("I’ll remember that for this bot.");
+    await chat(
+      "Save a skill called Checklist: Suggest an owner for every step",
+    );
+    await visible("Saved “Checklist”");
+    assert.equal(requests.length, 3);
+    await chat("Use Checklist to review this plan.");
+    await visible("Completed request 4");
+    assert.match(requests.at(-1)[0].content, /metric units/);
+    assert.match(requests.at(-1)[0].content, /Suggest an owner/);
+    assert.doesNotMatch(
+      JSON.stringify(requests.at(-1).slice(1)),
+      /Stop now|Suggest an owner/,
+    );
+    console.log("✓ Redirection, stop, local commands and per-turn skills");
+    const [panel] = await Promise.all([
+      app.waitForEvent("window"),
+      q("Connect models").click(),
+    ]);
+    check(panel);
+    await panel.getByText("Memory & skills", { exact: true }).click();
+    await panel.getByText("my report should use metric units.").waitFor();
+    await panel.getByText("New skill", { exact: true }).click();
+    await panel.locator("#workspace input").fill("Summary");
+    await panel.locator("#workspace textarea").fill("Write a concise summary.");
+    await panel.getByText("Save skill", { exact: true }).click();
+    await panel.getByText("Summary", { exact: true }).waitFor();
+    await panel.close();
+    await q("Team").click();
+    await q("View conversation details").filter({ hasText: "Team" }).waitFor();
+    await q("Prompt").pressSequentially("@");
+    await p.getByText("everyone", { exact: true }).first().waitFor();
+    await q("Prompt").pressSequentially("Nova");
+    await wait(250);
+    await q("Prompt").press("Enter");
+    await q("Prompt").pressSequentially("review");
+    await q("Prompt").press("Enter");
+    await visible("Completed request 5");
+    await wait(650);
+    assert.equal(requests.length, 5);
+    assert.match(requests.at(-1)[0].content, /You are Nova/);
+    await chat("@everyone check in");
+    await visible("Completed request 7");
+    assert.doesNotMatch(JSON.stringify(requests.slice(-2)), /metric units/);
+    console.log(
+      "✓ Settings editor, native @ picker, @everyone and group isolation",
+    );
+    await q("Open Bot").click();
+    await q("View conversation details")
+      .filter({ hasText: "Open Bot" })
+      .click();
+    await p
+      .locator(
+        '[aria-label="Edit Bot avatar"]:visible,[aria-label="Bot settings"]:visible',
+      )
+      .first()
+      .waitFor();
+    if (!(await q("Edit Bot avatar").isVisible()))
+      await q("Bot settings").click();
+    await q("Edit Bot avatar").click();
+    await t("Upload").click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+      dialog.showMessageBox = async () => ({ response: 1 });
+    }, fixture);
+    await t("Browse files").click();
+    await t("Set avatar").click();
+    await t("Set avatar").waitFor({ state: "hidden" });
+    await wait(500);
+    const probe = new Store(dbfile);
+    try {
+      assert.ok(probe.avatar(first).dataUrl?.startsWith("data:image/png;"));
+    } finally {
+      probe.close();
+    }
+    await q("Edit Bot avatar").click();
+    await t("Generate").click();
+    const desc = p.locator("textarea:visible,input:visible").last();
+    await desc.fill("A sunny garden");
+    await p.getByText("Generate", { exact: true }).last().click();
+    await t("Set avatar").waitFor({ timeout: 18000 });
+    assert.equal(images, 1);
+    await t("Set avatar").click();
+    await t("Set avatar").waitFor({ state: "hidden" });
+    console.log("✓ File picker, crop, saved avatar and approved generation");
+    await app.close();
+    app = null;
+    await open();
+    await q("Open Bot").click();
+    await chat("What do you remember about me?");
+    await visible("Here’s what I remember");
+    await chat("Forget memory 1");
+    await visible("I removed that memory.");
+    await chat("Use Summary for my week");
+    await visible("Completed request 8");
+    assert.match(requests.at(-1)[0].content, /concise summary/);
+    assert.doesNotMatch(
+      JSON.stringify(requests.at(-1)),
+      /metric units|owner for every/,
+    );
+    assert.deepEqual(errors, []);
+    console.log("✓ Restart, memory correction and durable skills");
+  } catch (e) {
+    if (p && !p.isClosed()) {
+      console.error(
+        "Last view:",
+        (
+          await p
+            .locator("body")
+            .innerText({ timeout: 2000 })
+            .catch(() => "")
+        ).slice(-660),
+      );
+      console.error(
+        "Controls:",
+        await p
+          .locator("button:visible")
+          .evaluateAll((nodes) =>
+            nodes.slice(-15).map((x) => x.ariaLabel || x.innerText),
+          )
+          .catch(() => []),
+      );
+      if (process.env.OPENBOT_TEST_SCREENSHOT)
+        await p
+          .screenshot({ path: process.env.OPENBOT_TEST_SCREENSHOT })
+          .catch(() => {});
+    }
+    throw e;
+  } finally {
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+behavior().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+  server.close();
+});

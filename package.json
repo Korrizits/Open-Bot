@@ -24,7 +24,8 @@
     "desktop:smoke": "node desktop/test/smoke.cjs",
     "desktop:check": "node desktop/check.cjs && prettier --check \"desktop/**/*.{cjs,js,html,css}\"",
     "desktop:install": "node desktop/install.cjs",
-    "desktop:build:vendor": "node desktop/build.cjs --from-vendor"
+    "desktop:build:vendor": "node desktop/build.cjs --from-vendor",
+    "desktop:behavior": "node desktop/test/behavior.cjs"
   },
   "dependencies": {
     "@composio/core": "0.14.0",
