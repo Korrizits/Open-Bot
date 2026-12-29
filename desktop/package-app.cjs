@@ -17,6 +17,9 @@ const common = [
   "shell.cjs",
   "files.cjs",
   "pdf/main.cjs",
+  "office/read.cjs",
+  "office/write.cjs",
+  "office/LICENSE-saxes",
   "store.cjs",
   "settings/index.html",
   "settings/preload.cjs",
@@ -53,6 +56,27 @@ function sources(setup) {
       path.join(__dirname, key),
     ]),
   );
+  // These are the only third-party files loaded from the archive. Include
+  // their notices, without shipping entire development dependency trees.
+  const office = {
+    yauzl: ["index.js", "fd-slicer.js", "crc32.js", "LICENSE"],
+    yazl: ["index.js", "LICENSE"],
+    pend: ["index.js", "LICENSE"],
+    "buffer-crc32": ["dist/index.cjs", "LICENSE"],
+    saxes: ["saxes.js"],
+    xmlchars: [
+      "xml/1.0/ed5.js",
+      "xml/1.1/ed2.js",
+      "xmlns/1.0/ed3.js",
+      "LICENSE",
+    ],
+  };
+  for (const [dependency, paths] of Object.entries(office)) {
+    for (const name of ["package.json", ...paths]) {
+      const key = "node_modules/" + dependency + "/" + name;
+      files.set(key, path.join(__dirname, "..", key));
+    }
+  }
   files.set(
     "public-web-proxy.cjs",
     path.join(__dirname, "../src/browser-seats/public-web-proxy.cjs"),

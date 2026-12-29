@@ -431,7 +431,7 @@ class Coordinator {
   target(id, key) {
     // Attachment cards use an entry ID followed by a file index. Resolve all
     // references within this conversation, even when a client supplies an ID.
-    const match = /^([0-9a-f-]{36})-([0-9])$/.exec(string(key, 256));
+    const match = /^([0-9a-f-]{36})-([0-9]|1[0-9])$/.exec(string(key, 256));
     const entry = this.store.entry(id, match?.[1] ?? key);
     const file = match ? Number(match[2]) : null;
     if (!entry || (file !== null && !entry.attachmentNames?.[file]))

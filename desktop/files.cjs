@@ -5,8 +5,14 @@ const path = require("node:path");
 const runHelper = require("node:util").promisify(
   require("node:child_process").execFile,
 );
+const office = require("./office/read.cjs");
 const MAX = 8 * 1024 * 1024;
-function mime(b) {
+function mime(b, name) {
+  if (office.kind(name)) {
+    return b.subarray(0, 4).toString("hex") === "504b0304"
+      ? "application/office"
+      : null;
+  }
   if (b.subarray(0, 5).toString() === "%PDF-") return "application/pdf";
   if (b.subarray(0, 8).toString("hex") === "89504e470d0a1a0a")
     return "image/png";
@@ -36,13 +42,13 @@ class Files {
       return { ok: false, reason: "empty" };
     if (bytes.length > MAX) return { ok: false, reason: "too-large" };
     const b = Buffer.from(bytes);
-    const type = mime(b);
+    const type = mime(b, filename);
     if (!type || (/\.pdf$/i.test(filename) && type !== "application/pdf"))
       return {
         ok: false,
         reason: "failed",
         notice:
-          "Choose UTF-8 text under 300 KB, or a searchable PDF, PNG, JPEG or WebP under 8 MB.",
+          "Choose UTF-8 text under 300 KB, or a readable PDF, DOCX, XLSX, PPTX, PNG, JPEG or WebP under 8 MB.",
       };
     const name =
       path
@@ -50,7 +56,8 @@ class Files {
         .replace(/[^a-z0-9_.-]/gi, "_")
         .slice(-150) || "file";
     const key = randomUUID() + "-" + name;
-    if (type === "application/pdf") return this.stagePdf(key, b);
+    if (type === "application/pdf" || type === "application/office")
+      return this.stageDocument(key, b, type === "application/pdf");
     fs.writeFileSync(path.join(this.dir, key), b, { mode: 0o600, flag: "wx" });
     return { ok: true, path: key };
   }
@@ -66,18 +73,20 @@ class Files {
     job.child.stdin.end(bytes);
     return JSON.parse((await job).stdout);
   }
-  async stagePdf(key, bytes) {
+  async stageDocument(key, bytes, pdf) {
     const extracted = path.join(this.documents, key);
     let saved = false;
     try {
-      const { text, problem } = await this.extractPdf(bytes);
+      const { text, problem } = pdf
+        ? await this.extractPdf(bytes)
+        : { text: await office.extract(key, bytes) };
       if (problem) return { ok: false, reason: "failed", notice: problem };
       if (
         typeof text !== "string" ||
         !text.trim() ||
         Buffer.byteLength(text) > 300000
       )
-        throw Error("Invalid PDF text.");
+        throw Error("Invalid document text.");
       fs.mkdirSync(this.documents, { recursive: true, mode: 0o700 });
       fs.writeFileSync(extracted, text, { mode: 0o600, flag: "wx" });
       saved = true;
@@ -91,17 +100,21 @@ class Files {
       return {
         ok: false,
         reason: "failed",
-        notice:
-          "Couldn’t read this PDF. Try a smaller document with selectable text.",
+        notice: pdf
+          ? "Couldn’t read this PDF. Try a smaller document with selectable text."
+          : "Couldn’t read this Office file. Try a smaller file with visible text and no password.",
       };
     }
   }
-  pdfText(key) {
+  documentText(key) {
     this.file(key);
     const p = path.join(this.documents, key);
     const info = fs.lstatSync(p, { throwIfNoEntry: false });
     if (!info?.isFile() || info.size > 300000)
-      throw Error("PDF text unavailable. Attach the document again.");
+      throw Error(
+        (office.kind(key) ? "Office" : "PDF") +
+          " text unavailable. Attach the document again.",
+      );
     return fs.readFileSync(p, "utf8");
   }
   file(key) {
@@ -113,8 +126,8 @@ class Files {
     return p;
   }
   commit(keys) {
-    if (!Array.isArray(keys) || !keys.length || keys.length > 10)
-      throw Error("Attach up to ten files.");
+    if (!Array.isArray(keys) || !keys.length || keys.length > 20)
+      throw Error("Attach up to twenty files.");
     for (const k of keys) this.file(k);
     return keys;
   }
@@ -129,13 +142,16 @@ class Files {
   }
   preview(key, mode, limit = MAX) {
     const data = this.read(key);
-    const type = mime(data);
+    const type = mime(data, key);
     const size = data.byteLength;
     const resolvedName = key.slice(37);
-    if (mode === "text" && type === "application/pdf")
+    if (
+      mode === "text" &&
+      (type === "application/pdf" || type === "application/office")
+    )
       return {
         kind: "text",
-        text: this.pdfText(key),
+        text: this.documentText(key),
         truncated: false,
         bytes: size,
       };
@@ -161,16 +177,20 @@ class Files {
     for (const k of this.commit(keys)) {
       const p = this.file(k),
         b = fs.readFileSync(p),
-        type = mime(b);
+        type = mime(b, k);
       size += b.length;
       if (!type || size > 16 * 1024 * 1024)
         throw Error("The combined attachments exceed the supported size.");
-      if (type === "text/plain" || type === "application/pdf")
+      if (
+        type === "text/plain" ||
+        type === "application/pdf" ||
+        type === "application/office"
+      )
         texts.push(
           "Attached file: " +
             k.slice(37) +
             "\n" +
-            (type === "application/pdf" ? this.pdfText(k) : b.toString()),
+            (type === "text/plain" ? b.toString() : this.documentText(k)),
         );
       else images.push({ mime: type, path: p });
     }
