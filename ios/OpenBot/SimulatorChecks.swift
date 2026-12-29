@@ -139,6 +139,19 @@
         func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws
             -> String
         {
+            if generation.instructions.contains("numbered link"), model == nil,
+                let task = generation.messages.last?.text
+            {
+                if task.contains("pause here") {
+                    try await Task.sleep(for: .seconds(90))
+                }
+                if task.contains("follow the first link"), task.contains(#""site":"example.org""#),
+                    task.contains(#""option":"1""#)
+                {
+                    return "1"
+                }
+                return "0"
+            }
             await update("Preparing")
             try await Task.sleep(
                 for: generation.messages.last?.text == "Hold" ? .seconds(180) : .milliseconds(250))

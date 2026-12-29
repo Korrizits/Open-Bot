@@ -35,7 +35,9 @@ final class OpenBotUITests: XCTestCase {
                 control.press(forDuration: 0.14)
             } else if control.isHittable {
                 control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.19)
-            } else { break }
+            } else {
+                break
+            }
             if destination.waitForExistence(timeout: 7) { return }
         }
         waitFor(destination)
@@ -196,7 +198,8 @@ final class OpenBotUITests: XCTestCase {
 
     #if targetEnvironment(simulator)
         @MainActor func testSystemTimerCanPauseResumeAndCancel() throws {
-            try XCTSkipUnless(ProcessInfo.processInfo.environment["OPENBOT_ALARM"] == "1",
+            try XCTSkipUnless(
+                ProcessInfo.processInfo.environment["OPENBOT_ALARM"] == "1",
                 "Only run with TEST_RUNNER_OPENBOT_ALARM=1 on an isolated Simulator.")
             let app = launch()
             let prompt = element("chat.prompt", in: app)
@@ -211,7 +214,9 @@ final class OpenBotUITests: XCTestCase {
             let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             let promptAlert = system.alerts.firstMatch
             if promptAlert.waitForExistence(timeout: 6) {
-                XCTAssertTrue(promptAlert.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'alarm'")).firstMatch.exists)
+                XCTAssertTrue(
+                    promptAlert.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'alarm'"))
+                        .firstMatch.exists)
                 promptAlert.buttons["Allow"].tap()
             }
             waitFor(element("clock.saved", in: app))
@@ -227,8 +232,9 @@ final class OpenBotUITests: XCTestCase {
     #endif
 
     @MainActor func testCaptureRealWebsiteAndKeepSourceOffline() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
-                          "Opt in with TEST_RUNNER_OPENBOT_LIVE_WEB=1 when a network is available.")
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
+            "Opt in with TEST_RUNNER_OPENBOT_LIVE_WEB=1 when a network is available.")
         let app = launch()
         let prompt = element("chat.prompt", in: app)
         open(app.buttons["welcome.start"], expecting: prompt)
@@ -249,8 +255,70 @@ final class OpenBotUITests: XCTestCase {
         message("Ready on device", in: app)
         capture("Source in chat")
         open(app.buttons["web.saved.0"], expecting: app.navigationBars["Saved source"])
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'documentation'"))
-            .firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'documentation'"))
+                .firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor private func browserTask(_ question: String, arguments: [String] = []) throws -> XCUIApplication
+    {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
+            "Opt in with TEST_RUNNER_OPENBOT_LIVE_WEB=1 when a network is available.")
+        let app = launch(arguments)
+        let field = element("chat.prompt", in: app)
+        open(app.buttons["welcome.start"], expecting: field)
+        type(question, into: field, in: app)
+        open(app.buttons["chat.send"], expecting: app.buttons["web.run"])
+        return app
+    }
+
+    @MainActor func testBotReadsRealLinksAndCitesBothPages() throws {
+        let app = try browserTask("Read https://example.org and follow the first link")
+        app.buttons["web.run"].press(forDuration: 0.17)
+        XCTAssertTrue(app.buttons["web.saved.1"].waitForExistence(timeout: 100))
+        waitFor(app.buttons["web.saved.0"])
+        message("Ready on device", in: app)
+        capture("Two sources read by bot")
+        open(app.buttons["web.saved.1"], expecting: app.navigationBars["Saved source"])
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'iana.org'"))
+                .firstMatch.waitForExistence(timeout: 5))
+        capture("Real link destination")
+    }
+
+    @MainActor func testHandBackBrowserAfterReadingRealPage() throws {
+        let app = try browserTask("Read https://example.org and pause here")
+        let run = app.buttons["web.run"]
+        open(run, expecting: app.buttons["web.takeover"])
+        waitFor(app.staticTexts["Checking links on this iPhone"])
+        capture("Bot checking links")
+        open(app.buttons["web.takeover"], expecting: app.buttons["web.resume"])
+        waitFor(app.buttons["web.useSources"])
+        capture("Taking over")
+        open(app.buttons["web.resume"], expecting: app.buttons["web.takeover"])
+        waitFor(app.staticTexts["Checking links on this iPhone"])
+        open(app.buttons["web.takeover"], expecting: app.buttons["web.useSources"])
+        open(app.buttons["web.useSources"], expecting: app.buttons["web.draft.0"])
+        XCTAssertFalse(app.buttons["web.saved.0"].exists)
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+    }
+
+    @MainActor func testRealOnDeviceModelReadsLiveWebsite() throws {
+        let app = try browserTask(
+            "Summarize https://example.org in one sentence", arguments: ["--offline-check"])
+        app.buttons["web.run"].press(forDuration: 0.17)
+        XCTAssertTrue(app.buttons["web.saved.0"].waitForExistence(timeout: 160))
+        let response = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ AND (label CONTAINS[c] 'example' OR label CONTAINS[c] 'document')",
+                "message.bot")
+        ).firstMatch
+        XCTAssertTrue(
+            response.waitForExistence(timeout: 120), "An offline model should answer using the fetched website."
+        )
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 90))
+        capture("Local model on live website")
     }
 
     @MainActor func testSaveReplyOpenLibraryAndAttachPageCopy() {
