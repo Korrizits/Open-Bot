@@ -14,6 +14,8 @@ struct Generation: Equatable, Sendable {
     // Navigation uses a small integer vocabulary. Zero always means stop.
     // Only local inference can inspect the page and choose a destination.
     var choiceLimit: Int?
+    // Transient copies for one approved model call. Never stored as history.
+    var photos: [MessagePhoto] = []
 
     // Leave space for instructions, tokenization overhead and a useful reply.
     // Never silently truncate the current user message on a small local model.
@@ -51,6 +53,9 @@ struct ModelDriver: Inference {
 
     func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws -> String {
         try Task.checkCancellation()
+        guard generation.photos.isEmpty || (model != nil && generation.choiceLimit == nil) else {
+            throw BotError("Choose a connected vision model before sending photos.")
+        }
         if let model {
             guard generation.choiceLimit == nil else {
                 throw BotError("Link selection must use an on-device model.")

@@ -199,6 +199,14 @@ struct Turn: Equatable, Sendable {
     let speakers: [Speaker]
     let interactive: Bool
     let team: BotTeam?
+    let photos: [Document]
+
+    // A single named recipient can receive this message’s photos. Excerpts
+    // remain the default for every other path, including group turns.
+    var canIncludePhotos: Bool {
+        interactive && team == nil && speakers.count == 1 && speakers.first?.id == roomID
+            && speakers.first?.connection != nil && !photos.isEmpty && photos.count <= MessagePhoto.maximum
+    }
 
     var remote: [Connection] {
         var seen = Set<UUID>()
@@ -223,6 +231,7 @@ struct Turn: Equatable, Sendable {
         guard draft.attachments.allSatisfy({ room.document($0) != nil }) else {
             throw BotError("A file is no longer available. Remove it and try again.")
         }
+        photos = room.isGroup ? [] : draft.attachments.compactMap(room.document).filter { $0.kind == .image }
         guard room.contains(draft.quote, in: thread) else {
             throw BotError("This message is no longer available.")
         }

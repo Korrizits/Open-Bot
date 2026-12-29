@@ -1,10 +1,53 @@
 import Foundation
+import ImageIO
 import OpenBotProxy
+import UniformTypeIdentifiers
 
 // Use synthetic grants on the actual ephemeral callback without exchanging
 // credentials. Only the opt-in public catalog check contacts providers.
 // Never print the URL, state, codes or bearer value.
 @main struct NativeProxyCheck {
+    /// No library photos or provider requests. Check the final request bytes
+    /// produced after the real embedded bridge has translated the text.
+    private static func testPhoto() throws -> MessagePhoto {
+        let data = NSMutableData()
+        guard
+            let context = CGContext(
+                data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+            let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+        else { throw BotError("Couldn’t create a test image.") }
+        context.setFillColor(red: 0.7, green: 0.35, blue: 0.1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        guard let image = context.makeImage() else { throw BotError("No test pixels.") }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { throw BotError("Missing test JPEG.") }
+        return try MessagePhoto(data as Data)
+    }
+
+    private static func inspectPhoto(_ connection: Connection, input: Generation, image: MessagePhoto) throws {
+        var generation = input
+        generation.photos = [image]
+        let request = try connection.request(key: "synthetic-header", generation: generation)
+        let key: String =
+            connection.format == .responses ? "input" : connection.format == .gemini ? "contents" : "messages"
+        guard let body = request.httpBody,
+            let payload = try JSONSerialization.jsonObject(with: body) as? [String: Any],
+            let rows = payload[key] as? [[String: Any]], let last = rows.last,
+            last["role"] as? String == "user", payload["tools"] == nil,
+            request.url?.host == connection.host,
+            !String(decoding: body, as: UTF8.self).contains("synthetic-header")
+        else { throw BotError("Invalid native image envelope.") }
+        let history = try JSONSerialization.data(
+            withJSONObject: Array(rows.dropLast()), options: .withoutEscapingSlashes)
+        let final = try JSONSerialization.data(withJSONObject: last, options: .withoutEscapingSlashes)
+        let encoded = image.jpeg.base64EncodedString()
+        guard !String(decoding: history, as: UTF8.self).contains(encoded),
+            String(decoding: final, as: UTF8.self).contains(encoded),
+            String(decoding: final, as: UTF8.self).contains("Hello 🌎")
+        else { throw BotError("Photo reached the wrong part of the conversation.") }
+    }
+
     static func main() async throws {
         let bridge = EmbeddedProxy()
         let host = UUID()
@@ -57,6 +100,7 @@ import OpenBotProxy
         bridge.cancel(stop)
         if (try? bridge.poll(stop)) != nil { throw BotError("Cancelled OpenRouter login reused.") }
 
+        let photo = try testPhoto()
         let generation = Generation(
             instructions: "Keep replies short.",
             messages: [
@@ -79,6 +123,7 @@ import OpenBotProxy
                 input.compactMap({ ($0["content"] as? [[String: String]])?.first?["text"] })
                     == ["Keep replies short.", "One", "Two", "Hello 🌎"]
             else { throw BotError("CLIProxyAPI changed or lost message content.") }
+            try inspectPhoto(model, input: generation, image: photo)
         }
         for provider in PhoneProvider.allCases {
             for streaming in [true, false] {
@@ -86,6 +131,7 @@ import OpenBotProxy
                     model: "fixture", streams: streaming,
                     location: provider == .azure ? "fixture-account" : nil)
                 let request = try connection.request(key: "native-test", generation: generation)
+                try inspectPhoto(connection, input: generation, image: photo)
                 let fields =
                     try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
                 let text = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
@@ -125,6 +171,7 @@ import OpenBotProxy
                 print("\(provider.rawValue) · \(entries.count) live public model IDs")
             }
         }
+        print("Verified final text and image envelopes locally. No image upload or billed completion.")
         print(
             "Verified native Swift → Go → CLIProxyAPI for \(PhoneProvider.allCases.count) provider presets, callback and cancellation."
         )
