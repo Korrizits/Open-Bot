@@ -6,6 +6,9 @@
     objects = {
 
 /* Begin PBXBuildFile section */
+        110000000000000000000001 /* llama in Frameworks */ = {isa = PBXBuildFile; fileRef = 110000000000000000000004; };
+        110000000000000000000002 /* llama in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 110000000000000000000004; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+        110000000000000000000003 /* Qwen in Resources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000005; };
         C00000000000000000000001 /* OpenBotActivity.appex in Embed App Extensions */ = {
             isa = PBXBuildFile;
             fileRef = C00000000000000000000002 /* OpenBotActivity.appex */;
@@ -31,6 +34,15 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+        110000000000000000000006 /* Embed Frameworks */ = {
+            isa = PBXCopyFilesBuildPhase;
+            buildActionMask = 2147483647;
+            dstPath = "";
+            dstSubfolderSpec = 10;
+            files = (110000000000000000000002, );
+            name = "Embed Frameworks";
+            runOnlyForDeploymentPostprocessing = 0;
+        };
         C00000000000000000000004 /* Embed App Extensions */ = {
             isa = PBXCopyFilesBuildPhase;
             buildActionMask = 2147483647;
@@ -43,6 +55,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+        110000000000000000000004 /* llama.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = llama.xcframework; path = "../build/ios-model/Runtime/llama.xcframework"; sourceTree = SOURCE_ROOT; };
+        110000000000000000000005 /* qwen.gguf */ = {isa = PBXFileReference; lastKnownFileType = file; name = qwen.gguf; path = "../build/ios-model/qwen.gguf"; sourceTree = SOURCE_ROOT; };
         C00000000000000000000002 /* OpenBotActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenBotActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
         C00000000000000000000005 /* OpenBot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenBot.app; sourceTree = BUILT_PRODUCTS_DIR; };
         C00000000000000000000006 /* App.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = App.plist; sourceTree = "<group>"; };
@@ -59,7 +73,7 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-        B00000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        B00000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
         B00000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         100000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
@@ -70,6 +84,8 @@
             children = (
                 B00000000000000000000001 /* OpenBot */,
                 B00000000000000000000002 /* Core */,
+                110000000000000000000004 /* llama.xcframework */,
+                110000000000000000000005 /* qwen.gguf */,
                 B00000000000000000000003 /* Live */,
                 B00000000000000000000004 /* Activity */,
                 100000000000000000000002 /* UITests */,
@@ -91,7 +107,7 @@
         A00000000000000000000002 /* OpenBot */ = {
             isa = PBXNativeTarget;
             buildConfigurationList = E00000000000000000000002;
-            buildPhases = (D00000000000000000000001, B00000000000000000000005, D00000000000000000000003, C00000000000000000000004, );
+            buildPhases = (D00000000000000000000001, B00000000000000000000005, D00000000000000000000003, 110000000000000000000006, C00000000000000000000004, );
             buildRules = ();
             dependencies = (C00000000000000000000008, );
             fileSystemSynchronizedGroups = (B00000000000000000000001, B00000000000000000000002, B00000000000000000000003, );
@@ -145,7 +161,7 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-        D00000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        D00000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000003, ); runOnlyForDeploymentPostprocessing = 0; };
         D00000000000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         100000000000000000000006 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */

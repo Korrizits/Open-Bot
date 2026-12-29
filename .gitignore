@@ -95,3 +95,7 @@ xcuserdata/
 *.p12
 *.cer
 *.entitlements.local
+
+# The iPhone build pins and verifies these large local dependencies.
+*.gguf
+*.xcframework/

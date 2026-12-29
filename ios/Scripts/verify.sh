@@ -34,6 +34,17 @@ test "$(readkey "$widget" CFBundleIdentifier)" = "$(readkey "$app" CFBundleIdent
 test "$(readkey "$widget" CFBundleVersion)" = "$(readkey "$app" CFBundleVersion)" || fail "Wrong extension build."
 test "$(readkey "$widget" CFBundleShortVersionString)" = "$(readkey "$app" CFBundleShortVersionString)" || fail "Wrong extension version."
 test -s "$app/Assets.car" || fail "Missing application icon catalog."
+test -s "$app/ModelLicenses.txt" || fail "Missing model and runtime notices."
+cmp "$(dirname "$0")/../OpenBot/ModelLicenses.txt" "$app/ModelLicenses.txt" || fail "Unexpected notices."
+model="$app/qwen.gguf"
+runtime="$app/Frameworks/llama.framework/llama"
+test -f "$model" && test ! -L "$model" || fail "Missing offline weights."
+test "$(shasum -a 256 "$model" | awk '{print $1}')" = 74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db || fail "Unexpected Qwen model."
+test -x "$runtime" && test ! -L "$runtime" || fail "Missing offline inference runtime."
+test "$(shasum -a 256 "$runtime" | awk '{print $1}')" = cf91a07a14757b144e2fd50ffe4fa9f4f824dfb08542e81cd37d99d12fe95b4d || fail "Unexpected llama.cpp binary."
+xcrun otool -L "$app/OpenBot" | grep -q '@rpath/llama.framework/llama ' || fail "Offline runtime not linked."
+test "$(find "$app" -iname '*.gguf' | wc -l)" -eq 1 || fail "Unexpected additional model file."
+echo "Verified bundled Qwen weights, licenses and native inference runtime."
 for target in "$app" "$widget"; do
     plutil -lint "$target/Info.plist"
     executable="$target/$(readkey "$target" CFBundleExecutable)"
@@ -41,7 +52,7 @@ for target in "$app" "$widget"; do
     test "$(readkey "$target" DTPlatformName)" = iphoneos || fail "Expected device platform."
     test "$(xcrun lipo -archs "$executable")" = arm64 || fail "Expected arm64."
     xcrun vtool -show-build "$executable" | grep -Eq 'platform[[:space:]]+IOS$' || fail "Expected device binary."
-    if strings "$executable" | grep -Eq -- '--ui-test|--test-island|--chat-preview|--reply-cards|--offline-check|TestModel'; then
+    if strings "$executable" | grep -Eq -- '--ui-test|--test-island|--chat-preview|--reply-cards|--offline-check|--qwen-check|--apple-check|TestModel'; then
         fail "Simulator fixture in distribution build."
     fi
 done

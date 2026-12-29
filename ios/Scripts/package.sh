@@ -4,6 +4,7 @@ set -eu
 # Build only the iPhone target. The Simulator binary is not installable on
 # a phone even when both builds happen to use the arm64 CPU architecture.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+"$root/ios/Scripts/prepare-model.sh"
 out="$root/build/ios-work"
 derived="$out/DerivedData"
 mkdir -p "$out/release"

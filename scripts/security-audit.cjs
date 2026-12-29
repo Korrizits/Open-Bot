@@ -15,6 +15,8 @@ const SKIP_DIRECTORIES = new Set([
 const FORBIDDEN_EXTENSIONS = new Set([
   ".asar",
   ".ipa",
+  ".gguf",
+  ".dylib",
   ".dmg",
   ".mobileprovision",
   ".provisionprofile",
