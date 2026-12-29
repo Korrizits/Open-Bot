@@ -75,11 +75,15 @@ struct EventEditor: UIViewControllerRepresentable {
 
 struct MailEditor: UIViewControllerRepresentable {
     let bodyText: String
+    var subject = ""
+    var recipient = ""
     @Environment(\.dismiss) private var dismiss
     func makeCoordinator() -> Delegate { Delegate(dismiss) }
     func makeUIViewController(context: Context) -> MFMailComposeViewController {
         let editor = MFMailComposeViewController()
         editor.mailComposeDelegate = context.coordinator
+        editor.setSubject(subject)
+        if !recipient.isEmpty { editor.setToRecipients([recipient]) }
         editor.setMessageBody(bodyText, isHTML: false)
         return editor
     }

@@ -337,7 +337,9 @@ final class Workshop {
             let generation = turn.generation(in: current, for: speaker, request: user)
             let answer = Post(
                 role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming,
-                answersPhoneData: turn.draft.phoneData == nil ? nil : true, routine: current.post(user)?.routine
+                answersPhoneData: turn.draft.phoneData == nil ? nil : true,
+                routine: current.post(user)?.routine,
+                mail: current.isGroup ? nil : MailDraft.request(turn.draft)
             )
             state.edit(id) { $0.posts.append(answer) }
             if let team = turn.team, team.member(speaker.id) != nil {
@@ -388,6 +390,9 @@ final class Workshop {
                     room.posts[index].text = text
                 }
                 room.posts[index].status = status
+                if status == .done, let pending = room.posts[index].mail {
+                    room.posts[index].mail = pending.filled(with: text)
+                }
             }
         }
     }

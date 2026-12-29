@@ -171,6 +171,9 @@ import Foundation
                     else { return }
                     room.posts[index].text = text
                     room.posts[index].status = .done
+                    if let pending = room.posts[index].mail {
+                        room.posts[index].mail = pending.filled(with: text)
+                    }
                     room.posts[index].date = now
                     room.updated = now
                     room.unread = app.focused != id
