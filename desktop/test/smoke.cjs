@@ -97,6 +97,22 @@ async function smoke() {
     );
     await open();
     console.log("✓ Packaged chat launched in a temporary profile");
+    const voice = async (mode) => {
+      const [popup] = await Promise.all([
+        app.waitForEvent("window", { timeout: 45000 }),
+        label("Start voice " + mode).click(),
+      ]);
+      testWindow(popup);
+      await popup.getByText("Start listening", { exact: true }).waitFor();
+      return popup;
+    };
+    let dictation = await voice("input");
+    await dictation.locator("textarea").fill("Review this draft");
+    await dictation.getByText("Add to message").click();
+    await label("Prompt").filter({ hasText: "Review this draft" }).waitFor();
+    assert.equal(requests.length, 0);
+    await label("Prompt").fill("");
+    console.log("✓ Voice input returns a draft without transmitting it");
     if (process.env.OPENBOT_TEST_APPLE === "1") {
       await chat("Calculate six times seven. Reply with only the two digits.");
       await visible(/\b42\b/, 120000);
@@ -214,6 +230,23 @@ async function smoke() {
     assert.equal(requests.length, 6);
     assert.ok(
       requests.at(-1).messages.some((m) => m.content?.includes("cyan")),
+    );
+    dictation = await voice("chat");
+    await dictation.getByLabel("Read replies aloud").uncheck();
+    await dictation.locator("textarea").fill("A reviewed transcript");
+    await dictation.getByText("Send", { exact: true }).click();
+    await dictation
+      .locator("#answer")
+      .filter({ hasText: "Studio response number 7" })
+      .waitFor();
+    assert.equal(
+      requests.at(-1).messages.at(-1).content,
+      "A reviewed transcript",
+    );
+    await dictation.close();
+    await visible("Studio response number 7");
+    console.log(
+      "✓ Reviewed voice text and reply appear in the original conversation",
     );
     await label("Nova").click({ button: "right" });
     await exact("Delete").click();
