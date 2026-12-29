@@ -138,6 +138,7 @@ struct Room: Identifiable, Codable, Equatable {
     // This short role is visible to teammates. Instructions and memories
     // never form part of the directory.
     var specialty: String?
+    var saveWebsiteData: Bool?
     var pinned = false
     var hidden = false
     var unread = false

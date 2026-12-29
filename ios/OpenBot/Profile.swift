@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 struct Profile: View {
     @Environment(Workshop.self) private var app
@@ -42,13 +43,18 @@ struct Profile: View {
                 if profile.isGroup { memberSection } else { modelSection }
                 if !profile.isGroup {
                     Section {
-                        TextField("For example, research and fact-checking", text: Binding(
-                            get: { profile.specialty ?? "" }, set: { profile.specialty = $0 }))
-                            .accessibilityIdentifier("profile.role")
+                        TextField(
+                            "For example, research and fact-checking",
+                            text: Binding(
+                                get: { profile.specialty ?? "" }, set: { profile.specialty = $0 })
+                        )
+                        .accessibilityIdentifier("profile.role")
                     } header: {
                         Text("Role on the team")
                     } footer: {
-                        Text("Other bots can see this role and ask for help. Keep private details in Instructions.")
+                        Text(
+                            "Other bots can see this role and ask for help. Keep private details in Instructions."
+                        )
                     }
                 }
                 Section("Instructions") {
@@ -158,13 +164,18 @@ struct Profile: View {
                         let schedules = app.room(profile.id)?.routines ?? []
                         try app.erase(profile.id)
                         schedules.forEach(RoutineScheduler.cancel)
+                        let id = profile.id
+                        Task {
+                            let stored = await WKWebsiteDataStore.allDataStoreIdentifiers
+                            if stored.contains(id) { try? await WKWebsiteDataStore.remove(forIdentifier: id) }
+                        }
                         dismiss()
                         navigate(nil)
                     } catch { problem = error.localizedDescription }
                 }
             } message: {
                 Text(
-                    "This permanently removes the conversation, memories, routines, and files from this iPhone."
+                    "This permanently removes the conversation, memories, routines, files and saved website data from this iPhone."
                 )
             }
             .problem($problem)

@@ -7,12 +7,16 @@ struct CapturedPage: Identifiable {
     let title: String
     let content: String
     let date = Date()
+    var links: [PageAnchor] = []
 }
 
-// Every research sheet owns one short-lived browsing context. There is no
-// JavaScript message handler, custom URL scheme, account cookie or file access.
+// Private by default. If the owner opts in, WebKit keeps website data in a
+// store dedicated to this bot, separate from Safari and all provider sessions.
 @MainActor @Observable final class ResearchBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored let page: WKWebView
+    let profile: UUID?
+    private(set) var controlled = false
+    var manualInteraction = false
     private(set) var address: URL?
     private(set) var loading = false
     private(set) var canGoBack = false
@@ -21,9 +25,14 @@ struct CapturedPage: Identifiable {
     var failure: String?
     @ObservationIgnored private var epoch = 0
 
-    override init() {
+    init(profile: UUID? = nil) {
+        self.profile = profile
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
+        if let profile {
+            configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: profile)
+        } else {
+            configuration.websiteDataStore = .nonPersistent()
+        }
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.allowsAirPlayForMediaPlayback = false
@@ -36,6 +45,27 @@ struct CapturedPage: Identifiable {
         page.allowsBackForwardNavigationGestures = true
         page.allowsLinkPreview = false
         page.accessibilityIdentifier = "web.browser"
+    }
+
+    func setControl(_ active: Bool) {
+        controlled = active
+        if active { manualInteraction = false }
+        page.isUserInteractionEnabled = !active
+        page.allowsBackForwardNavigationGestures = !active
+    }
+
+    func waitUntilReadable() async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(35))
+        while loading || !readable {
+            try Task.checkCancellation()
+            if let failure { throw BotError(failure) }
+            guard ContinuousClock.now < deadline else {
+                throw BotError("The page is taking too long. Try reloading.")
+            }
+            try await Task.sleep(for: .milliseconds(130))
+        }
+        try await Task.sleep(for: .milliseconds(440))
+        try Task.checkCancellation()
     }
 
     func visit(_ url: URL) {
@@ -59,42 +89,85 @@ struct CapturedPage: Identifiable {
         canGoForward = page.canGoForward
     }
 
-    func capture() async throws -> CapturedPage {
+    func capture(forTask: Bool = false) async throws -> CapturedPage {
         let stamp = epoch
         guard readable, !loading, let url = page.url, WebDestination.allows(url) else {
             throw BotError("Finish loading a web page before capturing it.")
         }
         // Text only, in WebKit's isolated world. Never interpolate input,
         // credentials, a user's question or another page's contents here.
-        let script = """
+        let script = #"""
             const container = document.querySelector("article") || document.querySelector("main")
                 || document.querySelector('[role="main"]') || document.body;
             if (!container) return null;
-            const selected = String(window.getSelection() || "").trim();
-            const visible = selected || container.innerText || "";
+            const shown = el => {
+                const rect = el.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility === "visible";
+            };
+            const protectedPage = Array.from(document.querySelectorAll(
+                'input[type=password],input[autocomplete=one-time-code],input[autocomplete=cc-number],iframe[src*="captcha"]'
+            )).some(shown);
+            if (protectedPage) return { protected: true, url: document.location.href };
+            const links = [];
+            if (collectLinks) {
+                for (const anchor of container.querySelectorAll('a[href]')) {
+                    if (links.length >= 100) break;
+                    if (anchor.hasAttribute('download') || !shown(anchor)) continue;
+                    const name = (anchor.innerText || anchor.getAttribute('aria-label') || "").trim();
+                    if (name && anchor.href.length <= 2048) links.push({title: name.slice(0,130), href: anchor.href});
+                }
+            }
+            const selected = collectLinks ? "" : String(window.getSelection() || "").trim();
+            // Avoid labels, placeholders and entered form data in the model's document.
+            const segments = [];
+            if (!selected) {
+                let chars = 0;
+                const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+                while (walker.nextNode() && chars < 120000) {
+                    const node = walker.currentNode, parent = node.parentElement;
+                    if (!parent || parent.closest('noscript,script,style,template,form,input,button,select,textarea,[contenteditable],[aria-hidden=true],[hidden]')) continue;
+                    const text = node.nodeValue.trim();
+                    if (text && shown(parent)) { segments.push(text); chars += text.length; }
+                }
+            }
+            const visible = selected || segments.join("\n");
             return { text: visible.substring(0, 120000), title: document.title.substring(0, 500),
-                     url: document.location.href };
-            """
+                     links, url: document.location.href };
+            """#
         let output = try await page.callAsyncJavaScript(
-            script, arguments: [:], in: nil, contentWorld: .defaultClient)
+            script, arguments: ["collectLinks": forTask], in: nil, contentWorld: .defaultClient)
         try Task.checkCancellation()
-        guard epoch == stamp, !loading, url == page.url, let contents = output as? [String: String],
-            contents["url"].flatMap(URL.init(string:)) == url
+        guard epoch == stamp, !loading, url == page.url, let contents = output as? [String: Any],
+            (contents["url"] as? String).flatMap(URL.init(string:)) == url
         else { throw BotError("The page changed. Review it again before capturing.") }
-        guard let body = contents["text"]?.trimmed, !body.isEmpty else {
+        guard contents["protected"] as? Bool != true else {
+            throw BotError(
+                "This page needs your attention. Take over, then open the content you want the bot to read.")
+        }
+        guard let body = (contents["text"] as? String)?.trimmed, !body.isEmpty else {
             throw BotError("No readable text was found. Select some page text or try a different source.")
         }
-        return CapturedPage(url: url, title: contents["title"] ?? "", content: body)
+        let links = (contents["links"] as? [[String: String]] ?? []).compactMap { item -> PageAnchor? in
+            guard let href = item["href"], let url = URL(string: href), let name = item["title"] else {
+                return nil
+            }
+            return PageAnchor(url: url, name: name)
+        }
+        return CapturedPage(url: url, title: contents["title"] as? String ?? "", content: body, links: links)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async
         -> WKNavigationActionPolicy
     {
+        let human = !controlled && manualInteraction
         guard let url = action.request.url, WebDestination.allows(url),
-            action.request.httpMethod == "GET", !action.shouldPerformDownload
+            action.request.httpMethod == "GET" || (human && action.request.httpMethod == "POST"),
+            !action.shouldPerformDownload,
+            !controlled || action.targetFrame?.isMainFrame != true || PageAnchor.safeLink(url)
         else {
             if action.targetFrame?.isMainFrame == true {
-                failure = "This viewer opens public HTTPS pages. Forms, app links and downloads are blocked."
+                failure =
+                    "The browser stopped at a restricted page. Take over to continue on a public HTTPS site."
                 loading = false
             }
             return .cancel
@@ -142,8 +215,10 @@ struct CapturedPage: Identifiable {
 
     #if compiler(>=6.4)
         @available(iOS 27, *)
-        func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
-                     initiatedBy frame: WKFrameInfo) async -> WKPermissionDecision {
+        func webView(
+            _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
+            initiatedBy frame: WKFrameInfo
+        ) async -> WKPermissionDecision {
             .deny
         }
     #endif
