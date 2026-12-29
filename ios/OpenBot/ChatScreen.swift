@@ -328,11 +328,14 @@ struct ChatScreen: View {
                 }
             }
             PendingRequests(chat: id, thread: thread)
-            if web != nil {
-                // Keep the transcript scrollable above the minimized browser.
-                Color.clear.frame(height: 94).accessibilityHidden(true)
-            } else if voice?.conversation != true {
+            if voice?.conversation != true {
+                // Let the keyboard resign before the browser covers the composer.
+                // Keeping the same field mounted also preserves the insertion point.
                 composer(room)
+                    .frame(minHeight: web == nil ? nil : 94)
+                    .opacity(web == nil ? 1 : 0)
+                    .accessibilityHidden(web != nil)
+                    .allowsHitTesting(web == nil)
             }
         }
         .background(Color(uiColor: .systemBackground))
