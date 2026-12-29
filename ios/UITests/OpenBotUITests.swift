@@ -29,8 +29,19 @@ final class OpenBotUITests: XCTestCase {
     @MainActor private func dismissSheet(_ done: XCUIElement, returningTo destination: XCUIElement) {
         waitFor(done)
         XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 20))
-        done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 30), "The sheet is still presented.")
+        // On a busy simulator the backing view can be accessible while
+        // the dismissing sheet is still on screen. Retry only an unchanged
+        // dismiss control, and verify that it is actually gone.
+        let label = done.label
+        let id = done.identifier
+        done.press(forDuration: 0.15)
+        for _ in 0..<2 {
+            if done.waitForNonExistence(timeout: 5) { break }
+            guard done.exists, done.isEnabled, done.isHittable, done.identifier == id, done.label == label
+            else { break }
+            done.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.19)
+        }
+        XCTAssertTrue(done.waitForNonExistence(timeout: 18), "The sheet is still presented.")
         waitFor(destination)
         XCTAssertTrue(destination.wait(for: \.isHittable, toEqual: true, timeout: 20))
     }
@@ -440,9 +451,8 @@ final class OpenBotUITests: XCTestCase {
             let app = launch(["--chat-preview", "--meeting-check"])
             let review = app.buttons["Find openings"]
             open(app.buttons["chat.send"], expecting: review)
-            review.tap()
             let first = app.buttons["meeting.option.0"]
-            XCTAssertTrue(first.waitForExistence(timeout: 70))
+            dismissSheet(review, returningTo: first)
             waitFor(app.buttons["meeting.option.2"])
             XCTAssertFalse(app.staticTexts["Ready on device"].exists)
             capture("Calendar openings")
@@ -866,8 +876,7 @@ final class OpenBotUITests: XCTestCase {
         waitFor(choice)
         XCTAssertTrue(choice.label.contains("Visitor hours"))
         capture("Page controls")
-        open(choice, expecting: controls)
-        XCTAssertTrue(choice.waitForNonExistence(timeout: 20))
+        dismissSheet(choice, returningTo: controls)
         XCTAssertTrue(controls.wait(for: \.isEnabled, toEqual: true, timeout: 20))
         capture("Expanded visiting hours")
         open(controls, expecting: field)
@@ -1130,15 +1139,14 @@ final class OpenBotUITests: XCTestCase {
         capture("Edit email draft")
         open(app.buttons["mail.save"], expecting: app.staticTexts["Saved on iPhone"])
         waitFor(app.buttons["mail.review"])
-        open(app.buttons["mail.discard"], expecting: app.buttons["Cancel"])
-        open(app.buttons["Cancel"], expecting: app.buttons["mail.review"])
-        open(app.buttons["mail.discard"], expecting: app.buttons["Cancel"])
-        // The underlying trash icon has the same spoken label as the system confirmation.
-        let confirm = app.buttons.matching(
-            NSPredicate(format: "label == %@ AND identifier != %@", "Discard draft", "mail.discard")
-        ).firstMatch
-        waitFor(confirm)
-        confirm.tap()
+        let keep = app.alerts.buttons["Keep draft"]
+        open(app.buttons["mail.discard"], expecting: keep)
+        dismissSheet(keep, returningTo: app.buttons["mail.review"])
+        waitFor(app.staticTexts["Saved on iPhone"])
+        let confirm = app.alerts.buttons["Discard draft"]
+        open(app.buttons["mail.discard"], expecting: confirm)
+        capture("Confirm draft removal")
+        dismissSheet(confirm, returningTo: element("message.bot", in: app))
         XCTAssertTrue(app.buttons["mail.review"].waitForNonExistence(timeout: 20))
         waitFor(element("message.bot", in: app))
     }

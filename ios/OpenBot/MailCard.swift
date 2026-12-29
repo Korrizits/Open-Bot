@@ -67,7 +67,8 @@ struct MailCard: View {
                 .font(.subheadline.weight(.medium)).tint(.primary)
             }
         }
-        .confirmationDialog("Discard this draft?", isPresented: $discarding, titleVisibility: .visible) {
+        .alert("Discard this draft?", isPresented: $discarding) {
+            Button("Keep draft", role: .cancel) {}
             Button("Discard draft", role: .destructive) {
                 do { try app.discardMail(for: post, replacing: draft, in: room) } catch {
                     problem = error.localizedDescription
