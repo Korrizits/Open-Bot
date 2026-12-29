@@ -4,6 +4,7 @@ const { taskFor } = require("./browser/tasks.cjs");
 const { Library, command } = require("./library.cjs");
 const { speakers, isStop, delegateTo } = require("./chat.cjs");
 const { Routines, routineDraft } = require("./routines.cjs");
+const { saveRequest } = require("./results.cjs");
 const { generate } = require("./models.cjs");
 const { string } = require("./store.cjs");
 
@@ -550,6 +551,30 @@ class Coordinator {
       );
     }
     if (direct && !files && !user.replyTo) {
+      if (/^\/help[.!?]*$/i.test(prompt.trim())) {
+        return this.localReply(id, user, () =>
+          [
+            "**Quick guide**",
+            "• Try “Remember that I prefer short replies” or “What do you remember?” in a bot’s own chat.",
+            "• Save a skill called Brief: List the decision and the next steps. Then say “Use Brief”.",
+            "• Try “Ask Nova to review this outline” if you have a bot named Nova. You’ll see the task before you send it.",
+            "• In a group, mention @names or @everyone. Send “Stop now” to interrupt a reply.",
+            "• Try “Read https://example.com/” or “Search the web for trail maps”. Choose what to share.",
+            "• Type “Every weekday at 9 AM, plan my day” to review a routine. Use /routines to see your list.",
+            "• Type /save report.pdf or /save to choose a completed reply and file format. You can also open Files & replies in the File menu.",
+          ].join("\n\n"),
+        );
+      }
+      const output = saveRequest(prompt);
+      if (output || /^\/save(?:\s|$)/i.test(prompt.trim())) {
+        const receipt = this.localReply(id, user, () =>
+          output
+            ? "Choose the reply and where to save it in Files & replies."
+            : "Choose Markdown, text, Word, PDF or an Excel table in Files & replies.",
+        );
+        this.notify("showResults", { id, ...output });
+        return receipt;
+      }
       const draft = routineDraft(prompt);
       if (draft) {
         this.stop(id);

@@ -37,6 +37,7 @@ function showWorkspace(page) {
     "h1",
     {
       bot: "Bot instructions",
+      results: "Files & replies",
       library: "Memory & skills",
       group: "New group",
       routines: "Routines",
@@ -121,6 +122,99 @@ function showWorkspace(page) {
   }
   if (page !== "group" && !bot) {
     info.textContent = "Select a bot in the sidebar first.";
+    return;
+  }
+  if (page === "results") {
+    heading.textContent = "Files & replies";
+    info.textContent =
+      "Save a reply from " +
+      bot.name +
+      " or download a copy of an attachment. Files are prepared on this computer.";
+    const currentRevision = revision;
+    window.models
+      .request("results", { id })
+      .then((data) => {
+        if (currentRevision !== revision) return;
+        if (data.error) {
+          result.textContent = data.error;
+          return;
+        }
+        if (data.replies.length) {
+          const choice = text(form, "Reply", "select");
+          for (const r of data.replies) {
+            const when = new Date(r.time).toLocaleString(undefined, {
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            });
+            choice.append(
+              new Option(
+                when +
+                  " · " +
+                  (r.sender || bot.name) +
+                  " · " +
+                  r.sample.replace(/\s+/g, " ").slice(0, 64),
+                r.id,
+              ),
+            );
+          }
+          const preview = add(form, "div", null, "reply-preview");
+          choice.onchange = () => {
+            preview.textContent = data.replies[choice.selectedIndex].sample;
+          };
+          choice.onchange();
+          const pair = add(form, "div", null, "pair");
+          const filename = text(pair, "File name");
+          filename.maxLength = 80;
+          filename.value = draft?.filename || data.name;
+          const format = text(pair, "Format", "select");
+          for (const [key, title] of Object.entries(data.formats))
+            format.append(new Option(title + " (." + key + ")", key));
+          format.value = draft?.format || "md";
+          const bar = add(form, "div", null, "row library");
+          const hint = add(bar, "span", null, "notice");
+          format.onchange = () => {
+            hint.textContent =
+              format.value === "xlsx"
+                ? "Exports the first Markdown table. Cells are saved as text."
+                : "Only the selected reply will be saved.";
+          };
+          format.onchange();
+          button(
+            bar,
+            "Save reply…",
+            async () => {
+              const reply = await request("saveResult", {
+                id,
+                entryId: choice.value,
+                filename: filename.value,
+                format: format.value,
+              });
+              result.textContent = reply.saved ? "Reply saved." : "";
+            },
+            "primary",
+          );
+        } else add(form, "p", "Completed model replies will appear here.");
+        if (data.files.length) {
+          add(form, "strong", "Recent attachments");
+          for (const file of data.files) {
+            const bar = add(form, "div", null, "row library");
+            add(bar, "span", file.name);
+            button(bar, "Save a copy…", async () => {
+              const reply = await request("saveResult", {
+                id,
+                entryId: file.message,
+                position: file.position,
+              });
+              result.textContent = reply.saved ? "File saved." : "";
+            });
+          }
+        }
+      })
+      .catch(() => {
+        result.textContent = "Couldn’t load this conversation.";
+      });
     return;
   }
   if (page === "library") {

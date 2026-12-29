@@ -424,3 +424,23 @@ details[open] summary {
 details p {
   margin-top: 8px;
 }
+.reply-preview {
+  background: var(--side);
+  color: var(--ink);
+  padding: 13px 15px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 125px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+#workspace[data-view="results"] section,
+#workspace[data-view="results"] label {
+  min-width: 0;
+}
+#workspace[data-view="results"] select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}

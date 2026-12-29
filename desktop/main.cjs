@@ -19,6 +19,7 @@ const { Coordinator } = require("./coordinator.cjs");
 const { bindVoice } = require("./voice/main.cjs");
 const { bindBrowser } = require("./browser/main.cjs");
 const { bindShell, isolate, protect, from } = require("./shell.cjs");
+const results = require("./results.cjs");
 const { duplicate, reset } = require("./profiles.cjs");
 const { validate, listModels, generate, presets } = require("./models.cjs");
 
@@ -202,6 +203,11 @@ async function launch({
         if (windows && value === "Choose a model in Models.") settings();
         return toast(value);
       }
+      if (event === "showResults") {
+        if (store.get("selected") === value.id)
+          settings({ view: "results", draft: value });
+        return;
+      }
       if (event === "draftRoutine") {
         if (store.get("selected") === value.id)
           settings({ view: "routines", draft: value });
@@ -364,6 +370,24 @@ async function launch({
       if (action === "reveal") {
         shell.showItemInFolder(path.join(profile, "workspace.sqlite"));
         return { state: state() };
+      }
+      if (action === "results") {
+        if (input.id !== store.get("selected"))
+          throw Error("Select the conversation again.");
+        return { state: state(), ...results.recent(store, input.id) };
+      }
+      if (action === "saveResult") {
+        const saved = await results.save(
+          {
+            parent: panel,
+            dialog,
+            store,
+            files,
+            print: require("./office/print.cjs").print,
+          },
+          input,
+        );
+        return { saved, state: state() };
       }
       if (action === "export") {
         const id = string(input.id, 200);
@@ -621,6 +645,11 @@ async function launch({
             label: "Choose model",
             accelerator: "CmdOrCtrl+Shift+M",
             click: menu,
+          },
+          {
+            label: "Files && replies…",
+            accelerator: "CmdOrCtrl+Shift+S",
+            click: () => settings("results"),
           },
           { label: "Duplicate Bot…", click: () => manage("duplicate") },
           { label: "Reset conversation…", click: () => manage("reset") },
