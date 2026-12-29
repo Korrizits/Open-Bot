@@ -595,6 +595,9 @@ private struct ReviewPage: View {
                 } footer: {
                     Text("Passages are selected on this iPhone. Searching again replaces your edited excerpt.")
                 }
+                if !page.tables.isEmpty {
+                    WebTableLinks(tables: page.tables) { text = $0 }
+                }
                 Section {
                     TextEditor(text: $text).frame(minHeight: 195).accessibilityIdentifier("web.excerpt")
                     Text("\(text.count) / \(WebSource.excerptLimit)").font(.caption).foregroundStyle(.secondary)

@@ -440,6 +440,38 @@ final class OpenBotUITests: XCTestCase {
         }
     #endif
 
+    @MainActor func testChooseOneLiveTableRowAndAttachOnlyThatRow() throws {
+        let app = try browserTask("Read www.w3.org/WAI/tutorials/tables/one-header/")
+        let capturePage = app.buttons["web.capture"]
+        open(app.buttons["web.open"], expecting: capturePage)
+        XCTAssertTrue(capturePage.wait(for: \.isEnabled, toEqual: true, timeout: 60))
+        let table = element("web.table.0", in: app)
+        open(capturePage, expecting: table)
+        let row = element("web.table.row.1", in: app)
+        open(table, expecting: row)
+        let use = app.buttons.matching(identifier: "web.table.use").firstMatch
+        let csv = app.buttons.matching(identifier: "web.table.csv").firstMatch
+        waitFor(use)
+        waitFor(csv)
+        XCTAssertTrue(
+            use.wait(for: \.isEnabled, toEqual: false, timeout: 5), app.navigationBars.debugDescription)
+        XCTAssertTrue(csv.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        XCTAssertTrue(row.label.contains("West Wing"))
+        row.tap()
+        XCTAssertTrue(use.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertTrue(csv.isEnabled)
+        capture("Browser table rows")
+        open(use, expecting: app.buttons["web.attach"])
+        let field = element("web.excerpt", in: app)
+        waitFor(field)
+        let text = field.value as? String ?? ""
+        XCTAssertTrue(text.contains("Venue = West Wing"))
+        XCTAssertFalse(text.contains("Main Hall"))
+        capture("Selected website row")
+        open(app.buttons["web.attach"], expecting: app.buttons["web.draft.0"])
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+    }
+
     @MainActor func testBrowserTabsAndOfflinePageReturnToDraftWithoutSending() throws {
         let app = try browserTask("Summarize https://example.org")
         let use = app.buttons["web.capture"]
