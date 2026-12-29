@@ -27,6 +27,11 @@ struct Preferences: View {
                     } label: {
                         Label("Connected apps", systemImage: "link")
                     }.accessibilityIdentifier("settings.connected")
+                    NavigationLink {
+                        SharedBrowserSettings()
+                    } label: {
+                        Label("Shared browser", systemImage: "globe.americas")
+                    }.accessibilityIdentifier("settings.browser")
                     Button {
                         importing = true
                     } label: {

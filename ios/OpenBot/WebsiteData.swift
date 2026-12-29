@@ -37,6 +37,7 @@ import WebKit
 struct WebsiteData: View {
     @Binding var presented: Bool
     let store: WKWebsiteDataStore
+    var shared = false
     let clear: @MainActor (StoredWebsite) async -> Void
     @State private var records: [StoredWebsite]?
     @State private var selection: StoredWebsite?
@@ -73,10 +74,12 @@ struct WebsiteData: View {
                         ProgressView("Reading website data…")
                     }
                 } header: {
-                    Text("Saved by this chat")
+                    Text(shared ? "Saved in the shared browser" : "Saved by this chat")
                 } footer: {
                     Text(
-                        "Removing a site may sign you out here. Safari, other chats and saved excerpts stay unchanged."
+                        shared
+                            ? "Removing a site signs all participating bots out of this shared session. Safari and personal sessions stay separate."
+                            : "Removing a site may sign you out here. Safari, other chats and saved excerpts stay unchanged."
                     )
                 }
             }

@@ -35,6 +35,18 @@ struct WebResearchView: View {
         }
         return bot
     }
+    private var sharedProfile: UUID? {
+        app.state.sharedWebsiteProfile(for: roomID, researcher: intent.researcher?.id)
+    }
+    private var usingShared: Bool {
+        browser.profile != nil && browser.profile == app.state.sharedBrowser?.id
+    }
+    private var personalProfile: UUID? {
+        app.state.personalWebsiteProfile(for: roomID, researcher: intent.researcher?.id)
+    }
+    private var storageAllowed: Bool {
+        browser.profile == nil || browser.profile == sharedProfile || browser.profile == personalProfile
+    }
     private var needsDraft: Bool {
         original.map(intent.requiresDraft) != false || app.conversation(roomID, at: thread)?.isGroup != false
             || app.conversation(roomID, at: thread)?.modelID != nil || reader?.modelID != nil
@@ -42,7 +54,8 @@ struct WebResearchView: View {
     }
     private var mayRead: Bool {
         guard let room = app.conversation(roomID, at: thread), let reader else { return false }
-        return !app.running(roomID) && !app.running(reader.id) && !room.draft.hasWebSources && !busy
+        return storageAllowed && !app.running(roomID) && !app.running(reader.id) && !room.draft.hasWebSources
+            && !busy
     }
 
     var body: some View {
@@ -74,7 +87,7 @@ struct WebResearchView: View {
                     if !navigator.running { actions }
                 }
             }
-            .navigationTitle(browser.address?.host ?? "Browser")
+            .navigationTitle(browser.address?.host ?? (usingShared ? "Shared browser" : "Browser"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -141,10 +154,7 @@ struct WebResearchView: View {
                     input = intent.address
                     limit = intent.pageLimit
                     original = app.conversation(roomID, at: thread)?.draft
-                    if intent.researcher == nil && app.conversation(roomID, at: thread)?.saveWebsiteData == true
-                    {
-                        tabs.reset(profile: roomID)
-                    }
+                    if let personalProfile { tabs.reset(profile: personalProfile) }
                     typing = input.isEmpty
                 }
             }
@@ -177,16 +187,28 @@ struct WebResearchView: View {
                 Text("Open the text in Tabs or this chat’s Files. Nothing was sent to a model.")
             }
             .sheet(isPresented: $showWebsites) {
-                WebsiteData(presented: $showWebsites, store: WKWebsiteDataStore(forIdentifier: roomID)) {
+                WebsiteData(
+                    presented: $showWebsites, store: browser.page.configuration.websiteDataStore,
+                    shared: usingShared
+                ) {
                     website in
                     await clearData(website)
+                }
+            }
+            .onChange(of: storageAllowed) { _, allowed in
+                if !allowed {
+                    navigator.cancel(browser)
+                    tabs.reset(profile: nil)
+                    dismiss()
                 }
             }
             .onChange(of: scene) { _, phase in
                 if phase != .active, navigator.running { navigator.takeOver(browser, user: false) }
             }
             .confirmationDialog(
-                "Clear saved websites for this chat?", isPresented: $clearing, titleVisibility: .visible
+                usingShared
+                    ? "Clear shared websites for all participating bots?"
+                    : "Clear saved websites for this chat?", isPresented: $clearing, titleVisibility: .visible
             ) {
                 Button("Clear website data", role: .destructive) {
                     Task { await clearData() }
@@ -219,7 +241,12 @@ struct WebResearchView: View {
     private var addressBar: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                if usingShared {
+                    Image(systemName: "person.2.fill").foregroundStyle(.tint)
+                        .accessibilityLabel("Shared browser")
+                } else {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                }
                 TextField("Search or enter an HTTPS address", text: $input)
                     .keyboardType(.webSearch).autocorrectionDisabled().textInputAutocapitalization(.never)
                     .submitLabel(.go).onSubmit(visit).focused($typing)
@@ -328,13 +355,16 @@ struct WebResearchView: View {
                 .accessibilityIdentifier("web.open")
                 .disabled(input.trimmed.isEmpty)
                 .buttonStyle(.bordered).controlSize(.large)
+                if sharedProfile != nil {
+                    sharedBrowserToggle
+                }
                 if let researcher = intent.researcher {
                     Label(
-                        "\(researcher.name) will send the answer back to \(app.conversation(roomID, at: thread)?.name ?? "this chat"). Both chats will keep the excerpts. This task uses a private browser.",
+                        "\(researcher.name) will send the answer back to \(app.conversation(roomID, at: thread)?.name ?? "this chat"). Both chats will keep the excerpts. \(usingShared ? "Review any signed-in content before sending." : "This task uses a private browser.")",
                         systemImage: "bubble.left.and.bubble.right"
                     )
                     .font(.footnote).foregroundStyle(.secondary)
-                } else {
+                } else if !usingShared {
                     Toggle(
                         "Keep website data for this chat",
                         isOn: Binding(
@@ -449,7 +479,31 @@ struct WebResearchView: View {
         .padding(.horizontal).padding(.vertical, 7)
     }
 
+    private var sharedBrowserToggle: some View {
+        VStack(spacing: 6) {
+            Toggle(
+                "Use shared browser",
+                isOn: Binding(
+                    get: { usingShared },
+                    set: { enabled in
+                        guard !busy, tabs.others.isEmpty, let sharedProfile else { return }
+                        tabs.reset(profile: enabled ? sharedProfile : personalProfile)
+                    })
+            )
+            .font(.subheadline)
+            .disabled(busy || !tabs.others.isEmpty)
+            .accessibilityIdentifier("web.useShared")
+            if usingShared {
+                Text(
+                    "Signed-in websites are shared with the bots you allowed in Settings. Check excerpts in your draft before sending."
+                )
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func visit() {
+        guard storageAllowed else { return }
         typing = false
         do { browser.visit(try WebDestination.destination(input, engine: engine)) } catch {
             problem = error.localizedDescription
@@ -481,7 +535,8 @@ struct WebResearchView: View {
     }
 
     private func finishTask(_ trail: BrowserTrail, answer: Bool) {
-        guard let original, let bot = app.conversation(roomID, at: thread), bot.draft == original,
+        guard storageAllowed, let original, let bot = app.conversation(roomID, at: thread),
+            bot.draft == original,
             !app.running(roomID)
         else {
             problem = "The chat changed. Check your draft before attaching these pages."
