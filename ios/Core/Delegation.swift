@@ -31,6 +31,7 @@ struct DelegationStamp: Equatable, Sendable, Codable {
 extension Post {
     var canAskAnotherBot: Bool {
         status == .done && !privateCommand && delegation == nil && role != .local && !text.trimmed.isEmpty
+            && phoneData == nil && answersPhoneData != true
     }
 }
 
@@ -170,8 +171,9 @@ extension Workspace {
             let mention = try BotMention.resolve(draft, from: chat, in: self)
             if case .mention = start, mention == nil { return nil }
             let source = try visibleBot(id)
-            guard draft.attachments.isEmpty, !draft.hasWebSources else {
-                throw BotError("Requests between bots use text. Remove attachments and sources, or paste a short excerpt.")
+            guard draft.attachments.isEmpty, !draft.hasWebSources, draft.phoneData == nil else {
+                throw BotError(
+                    "Requests between bots use text. Remove attachments and sources, or paste a short excerpt.")
             }
             guard OfflineTool.parse(draft.text) == nil, LocalCommand.parse(draft.text, personal: true) == nil
             else {

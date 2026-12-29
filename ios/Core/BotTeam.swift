@@ -30,6 +30,7 @@ struct BotTeam: Equatable, Sendable {
     static let maxDepth = 3
     let members: [Member]
     let opening: BotMention?
+    let sources: [WebSource]
 
     static func blocked(_ text: String) -> Bool {
         let normalized = text.key.replacingOccurrences(of: "’", with: "'")
@@ -49,8 +50,9 @@ struct BotTeam: Equatable, Sendable {
         opening: BotMention?
     ) throws {
         let mayContact =
-            !room.hidden && draft.quote == nil && draft.attachments.isEmpty
-            && !draft.hasWebSources && !Self.blocked(draft.text) && !Self.blocked(room.instructions)
+            !room.hidden && draft.quote == nil && draft.attachments.isEmpty && draft.phoneData == nil
+            && (!draft.hasWebSources || opening != nil) && !Self.blocked(draft.text)
+            && !Self.blocked(room.instructions)
         if !mayContact {
             if opening != nil { throw BotError("Use Message a bot to choose what to share.") }
             return nil
@@ -61,6 +63,7 @@ struct BotTeam: Equatable, Sendable {
         for bot in workspace.bots where !bot.hidden {
             if room.isGroup && !room.members.contains(bot.id) { continue }
             let explicit = opening?.recipient == bot.id
+            if draft.hasWebSources && !explicit && bot.id != room.id { continue }
             if let id = bot.modelID {
                 guard workspace.model(id) != nil else {
                     if explicit { throw BotError("Choose a model for \(bot.name) first.") }
@@ -83,12 +86,14 @@ struct BotTeam: Equatable, Sendable {
         // Editing or receiving an unrelated message only changes display order.
         members = roster.sorted { $0.id.uuidString < $1.id.uuidString }
         self.opening = opening
+        sources = draft.webSources ?? []
     }
 
     func member(_ id: UUID) -> Member? { members.first { $0.id == id } }
 
     func targets(for path: [UUID]) -> [Member] {
-        guard let speaker = path.last, member(speaker) != nil, path.count < Self.maxDepth else { return [] }
+        guard sources.isEmpty, let speaker = path.last, member(speaker) != nil, path.count < Self.maxDepth
+        else { return [] }
         return members.filter { !path.contains($0.id) }
     }
 

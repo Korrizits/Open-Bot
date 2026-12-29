@@ -90,9 +90,34 @@ struct WebIntent: Equatable, Sendable, Identifiable {
     var id = UUID()
     var address: String
     var question: String
+    var researcher: BotIdentity?
+
+    // Resolve the owner's instruction before any web content is loaded.
+    // Page text, URLs and link titles cannot pick the bot that will receive it.
+    static func assigned(_ mention: BotMention, from room: Room, in workspace: Workspace) throws -> Self? {
+        guard let request = suggest(Draft(text: mention.question)), !room.isGroup,
+            room.draft.quote == nil, room.draft.attachments.isEmpty, room.draft.phoneData == nil,
+            !room.draft.hasWebSources
+        else { return nil }
+        guard !room.hidden, let bot = workspace.room(mention.recipient), bot.id != room.id, !bot.isGroup,
+            !bot.hidden,
+            !BotTeam.blocked(room.draft.text), BotTeam.Member(room, in: workspace).acceptsRequests,
+            BotTeam.Member(bot, in: workspace).acceptsRequests
+        else {
+            throw BotError("Choose a bot that can work with you on this page.")
+        }
+        return Self(address: request.address, question: request.question, researcher: BotIdentity(bot))
+    }
+
+    func addressQuestion(_ question: String) -> String {
+        if let researcher { return "@\(researcher.name) " + question }
+        return question
+    }
 
     static func suggest(_ draft: Draft) -> WebIntent? {
-        guard !draft.hasWebSources, draft.attachments.isEmpty, draft.quote == nil else { return nil }
+        guard !draft.hasWebSources, draft.attachments.isEmpty, draft.phoneData == nil, draft.quote == nil else {
+            return nil
+        }
         let original = draft.text.trimmed
         guard !original.isEmpty, !original.contains(where: \.isNewline), original.count <= 8192 else {
             return nil
@@ -101,6 +126,7 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         let searches = [
             "/web", "/search", "/read", "/browse", "search the web for", "search online for",
             "browse for", "use the browser to find", "search the internet for", "research online",
+            "research the web for", "find online", "look online for", "browse the internet for",
             "search the web", "search for", "web search", "look up", "browse the web for", "google",
         ]
         for prefix in searches where input.key == prefix || input.key.hasPrefix(prefix + " ") {

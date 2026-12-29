@@ -209,7 +209,8 @@ final class Workshop {
         let previous = active[id]
         let user = Post(
             role: .user, text: turn.draft.text.trimmed, attachments: turn.draft.attachments,
-            quote: turn.draft.quote, privateCommand: turn.command != nil, webSources: turn.draft.webSources)
+            quote: turn.draft.quote, privateCommand: turn.command != nil, webSources: turn.draft.webSources,
+            phoneData: turn.draft.phoneData)
         try change { workspace in
             if let previous {
                 for chat in previous.rooms { workspace.edit(chat) { Self.interrupt(&$0) } }
@@ -308,7 +309,8 @@ final class Workshop {
             guard active[id]?.token == token, let current = room(id), !Task.isCancelled else { return }
             let generation = turn.generation(in: current, for: speaker, request: user)
             let answer = Post(
-                role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming)
+                role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming,
+                answersPhoneData: turn.draft.phoneData == nil ? nil : true)
             state.edit(id) { $0.posts.append(answer) }
             if let team = turn.team, team.member(speaker.id) != nil {
                 await collaborate(

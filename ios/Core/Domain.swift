@@ -83,7 +83,8 @@ struct Draft: Codable, Equatable {
     var attachments: [UUID] = []
     var quote: UUID?
     var webSources: [WebSource]?
-    var ready: Bool { !text.trimmed.isEmpty || !attachments.isEmpty || hasWebSources }
+    var phoneData: String?
+    var ready: Bool { !text.trimmed.isEmpty || !attachments.isEmpty || hasWebSources || phoneData != nil }
 }
 
 struct Post: Identifiable, Codable, Equatable {
@@ -108,8 +109,13 @@ struct Post: Identifiable, Codable, Equatable {
     // side of a bot exchange becomes context for a later model automatically.
     var delegation: DelegationStamp?
     var webSources: [WebSource]?
+    var phoneData: String?
+    var answersPhoneData: Bool?
 
-    var partOfHistory: Bool { delegation == nil && !privateCommand && role != .local && status == .done }
+    var partOfHistory: Bool {
+        delegation == nil && !privateCommand && role != .local && status == .done
+            && phoneData == nil && answersPhoneData != true
+    }
 
     var byline: String? {
         guard let delegation else { return nil }
