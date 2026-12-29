@@ -71,7 +71,6 @@ struct ModelList: View {
     @Environment(Workshop.self) private var app
     @State private var adding = false
     @State private var gpt = false
-    @State private var providers = false
     @State private var removing: Connection?
     @State private var problem: String?
 
@@ -111,8 +110,8 @@ struct ModelList: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("models.gpt")
-                Button {
-                    providers = true
+                NavigationLink {
+                    ProviderDirectory()
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "point.3.connected.trianglepath.dotted").font(.title2).frame(
@@ -121,11 +120,10 @@ struct ModelList: View {
                             Text("Connect a provider").font(.headline)
                             Text("Grok, Claude, Gemini and more").font(.subheadline).foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                        Spacer(minLength: 0)
                     }.contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityIdentifier("models.providers")
+                .accessibilityIdentifier("models.providers")
             } header: {
                 Text("CLIProxyAPI on this iPhone")
             } footer: {
@@ -172,7 +170,6 @@ struct ModelList: View {
         .navigationTitle("Models")
         .sheet(isPresented: $adding) { NewConnection() }
         .sheet(isPresented: $gpt) { GPTSetup() }
-        .sheet(isPresented: $providers) { ProviderDirectory() }
         .confirmationDialog(
             "Remove \(removing?.name ?? "connection")?", isPresented: .hasValue($removing),
             titleVisibility: .visible, presenting: removing

@@ -13,35 +13,32 @@ struct ProviderDirectory: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(visible) { provider in
-                        NavigationLink {
-                            PhoneConnectionEditor(provider: provider) { dismiss() }
-                        } label: {
-                            HStack(spacing: 13) {
-                                Text(String(provider.rawValue.prefix(1))).font(.headline)
-                                    .frame(width: 34, height: 34)
-                                    .background(.quaternary, in: .rect(cornerRadius: 11))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(provider.rawValue).font(.headline)
-                                    Text(provider.connection().host).font(.footnote).foregroundStyle(.secondary)
-                                }
-                            }.padding(.vertical, 2)
-                        }.accessibilityIdentifier("provider." + provider.rawValue)
-                    }
-                } footer: {
-                    Text(
-                        "CLIProxyAPI runs inside Open Bot. This iPhone connects directly to your chosen provider. Each connection uses its own Keychain item."
-                    )
+        List {
+            Section {
+                ForEach(visible) { provider in
+                    NavigationLink {
+                        PhoneConnectionEditor(provider: provider) { dismiss() }
+                    } label: {
+                        HStack(spacing: 13) {
+                            Text(String(provider.rawValue.prefix(1))).font(.headline)
+                                .frame(width: 34, height: 34)
+                                .background(.quaternary, in: .rect(cornerRadius: 11))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(provider.rawValue).font(.headline)
+                                Text(provider.connection().host).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }.padding(.vertical, 2)
+                    }.accessibilityIdentifier("provider." + provider.rawValue)
                 }
+            } footer: {
+                Text(
+                    "CLIProxyAPI runs inside Open Bot. This iPhone connects directly to your chosen provider. Each connection uses its own Keychain item."
+                )
             }
-            .overlay { if visible.isEmpty { ContentUnavailableView.search(text: query) } }
-            .searchable(text: $query, prompt: "Provider or API format")
-            .navigationTitle("Providers").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
+        .overlay { if visible.isEmpty { ContentUnavailableView.search(text: query) } }
+        .searchable(text: $query, prompt: "Provider or API format")
+        .navigationTitle("Providers").navigationBarTitleDisplayMode(.inline)
     }
 }
 
