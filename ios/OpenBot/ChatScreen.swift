@@ -188,11 +188,14 @@ struct ChatScreen: View {
                         if thread != nil { Text("Thread").font(.subheadline.weight(.semibold)) }
                         Text(room.name).font(thread == nil ? .subheadline.weight(.semibold) : .caption)
                             .foregroundStyle(thread == nil ? Color.primary : Color.secondary).lineLimit(1)
-                    }.frame(maxWidth: 142)
+                    }
+                    .frame(minWidth: 52, maxWidth: 142, alignment: .leading)
+                    .layoutPriority(1)
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .frame(minHeight: 42).padding(.horizontal, 5).contentShape(.capsule)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).labelStyle(.titleAndIcon)
             .accessibilityLabel(thread == nil ? "Details for \(room.name)" : "Thread in \(room.name)")
             .accessibilityIdentifier("chat.details")
         }
