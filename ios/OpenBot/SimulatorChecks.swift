@@ -33,6 +33,24 @@
                 return app
             }
             let app = try Workshop(disk: disk, engine: TestModel())
+            if CommandLine.arguments.contains("--share-queue"), let inbox = ShareInbox.shared {
+                let link = CommandLine.arguments.contains("--share-link")
+                let bot = Room(name: "Robin", draft: Draft(text: link ? "" : "Unsent field notes"))
+                try app.change { state in
+                    state.welcomed = true
+                    state.rooms = [bot, Room(name: "Scout")]
+                    state.primaryID = bot.id
+                }
+                try inbox.publish(app.state.shareRecipients)
+                var item = SharePackage(
+                    kind: link ? .link : .text, name: link ? "example.org" : "Shared text.txt",
+                    bytes: Data((link ? "https://example.org" : "Rain expected after 3 pm.").utf8),
+                    note: link ? "Find the main point" : "When should I go?",
+                    recipient: inbox.recipients().first(where: \.primary))
+                item.sendLocally = CommandLine.arguments.contains("--share-send")
+                try inbox.enqueue(item)
+                return app
+            }
             if CommandLine.arguments.contains("--photo-review") {
                 let bytes = UIGraphicsImageRenderer(size: CGSize(width: 48, height: 48)).jpegData(
                     withCompressionQuality: 0.75
@@ -208,6 +226,12 @@
         func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws
             -> String
         {
+            if CommandLine.arguments.contains("--share-send") {
+                guard model == nil, let message = generation.messages.last?.text,
+                    message.contains("Rain expected after 3 pm."), !message.contains("Unsent field notes")
+                else { throw BotError("Incorrect share route.") }
+                return "Take the morning trail."
+            }
             if let model, CommandLine.arguments.contains("--photo-review") {
                 if generation == ConnectionCheck.request {
                     guard model.host == "example.org", generation.photos.isEmpty,

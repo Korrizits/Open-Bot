@@ -899,6 +899,40 @@ final class OpenBotUITests: XCTestCase {
         capture("Composer tools")
     }
 
+    @MainActor func testSharedTextAndNoteAppendToAnUnsentDraft() {
+        let app = launch(["--share-queue"])
+        let item = app.buttons["shares.item"].firstMatch
+        waitFor(item)
+        capture("Shared items")
+        let attach = app.buttons["Attach to Robin"]
+        open(item, expecting: attach)
+        waitFor(app.staticTexts["When should I go?"])
+        capture("Shared text review")
+        open(attach, expecting: app.buttons["Remove Shared text.txt"])
+        XCTAssertEqual(
+            element("chat.prompt", in: app).value as? String, "Unsent field notes\n\nWhen should I go?")
+        XCTAssertFalse(element("message.user", in: app).exists)
+        capture("Shared attachment in draft")
+    }
+
+    @MainActor func testSendFromTheShareExtensionTargetsTheLocalBotAndPreservesItsDraft() {
+        let app = launch(["--share-queue", "--share-send"])
+        message("Take the morning trail.", in: app)
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Unsent field notes")
+        XCTAssertFalse(app.buttons["shares.item"].firstMatch.exists)
+        capture("On device shared answer")
+    }
+
+    @MainActor func testSharedLinkWaitsForWebsiteApproval() {
+        let app = launch(["--share-queue", "--share-link"])
+        let attach = app.buttons["Attach to Robin"]
+        open(app.buttons["shares.item"].firstMatch, expecting: attach)
+        open(attach, expecting: app.buttons["chat.send"])
+        XCTAssertFalse(element("message.user", in: app).exists)
+        open(app.buttons["chat.send"], expecting: app.buttons["web.run"])
+        capture("Website approval from share")
+    }
+
     @MainActor func testIncomingFileKeepsDraftUnsent() {
         let app = launch(["--test-handoff"])
         let add = app.buttons["Attach to Open Bot"]
