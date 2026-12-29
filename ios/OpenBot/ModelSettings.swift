@@ -117,6 +117,7 @@ struct NewConnection: View {
                     }
                     TextField("Connection name", text: $connection.name)
                         .accessibilityLabel("Connection name")
+                        .accessibilityIdentifier("model.name")
                     Picker("API format", selection: $connection.format) {
                         ForEach(WireFormat.allCases, id: \.self) { Text($0.rawValue) }
                     }
@@ -125,9 +126,11 @@ struct NewConnection: View {
                 Section {
                     TextField("API base URL", text: $connection.base, axis: .vertical)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .accessibilityIdentifier("model.base")
                         .onChange(of: connection.base) { _, _ in key = "" }
                     TextField("Model ID", text: $connection.model)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .accessibilityIdentifier("model.id")
                     SecureField("API key, if required", text: $key)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     Toggle("Stream replies", isOn: $connection.streams)
@@ -141,7 +144,7 @@ struct NewConnection: View {
                 } footer: {
                     if Connection.presets[preset].name == "CLIProxyAPI" {
                         Text(
-                            "127.0.0.1 means this iPhone, not your Mac. For a proxy on another device enter its trusted HTTPS address ending in /v1. Open Bot does not run or require a proxy."
+                            "127.0.0.1 means this iPhone. For a proxy on a Mac or PC, enter its trusted HTTPS address ending in /v1. A proxy is optional. Saving makes no request."
                         )
                     } else {
                         Text("Saving a connection makes no request. The provider may charge for use.")

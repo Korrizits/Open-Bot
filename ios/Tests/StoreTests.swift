@@ -85,3 +85,40 @@ import Testing
     let weekly = Routine(name: "Weekly", prompt: "Hello", schedule: .weekly, weekday: 6)
     #expect(weekly.dates.first?.weekday == 6)
 }
+@Test @MainActor func coldLaunchKeepsProvidersOptionalAndNeverReplaysDrafts() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let disk = WorkspaceDisk(directory: root)
+    let fresh = try Workshop(disk: disk)
+    let id = try #require(fresh.state.primaryID)
+    #expect(fresh.state.models.isEmpty)
+    #expect(fresh.room(id)?.modelID == nil)
+    #expect(!fresh.state.welcomed)
+    var proxy = Connection.presets[0]
+    proxy.model = "fixture"
+    let key = try fresh.addModel(proxy, key: "")
+    try fresh.change { $0.welcomed = true }
+    fresh.editDraft(id) { $0.text = "Do not send this draft." }
+    fresh.flush()
+    let local = try Workshop(disk: disk)
+    #expect(local.state.welcomed)
+    #expect(local.state.models.map(\.id) == [key])
+    #expect(try local.prepare(id).remote.isEmpty)
+    #expect(local.room(id)?.posts.isEmpty == true)
+    try local.selectModel(key, for: id)
+    let remote = try Workshop(disk: disk)
+    #expect(!remote.running(id))
+    #expect(remote.room(id)?.draft.text == "Do not send this draft.")
+    let request = try remote.prepare(id)
+    #expect(request.remote.map(\.id) == [key])
+    #expect(throws: BotError.self) { try remote.send(request) }
+    #expect(remote.room(id)?.posts.isEmpty == true)
+    remote.editDraft(id) { $0.text = "/stats one two three" }
+    try remote.send(remote.prepare(id))
+    #expect(remote.room(id)?.posts.last?.text == "3 words · 13 characters")
+    try remote.removeModel(key)
+    let removed = try Workshop(disk: disk)
+    #expect(removed.state.models.isEmpty)
+    #expect(removed.room(id)?.modelID == nil)
+    #expect(removed.room(id)?.posts.count == 2)
+}
