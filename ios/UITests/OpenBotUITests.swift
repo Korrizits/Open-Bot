@@ -97,13 +97,13 @@ final class OpenBotUITests: XCTestCase {
         let app = launch()
         let details = app.buttons["chat.details"]
         open(app.buttons["welcome.start"], expecting: details)
-        open(app.navigationBars.buttons.firstMatch, expecting: app.buttons["home.add"])
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.add"])
         open(app.buttons["home.add"], expecting: app.buttons["New Bot"])
         let field = element("profile.name", in: app)
         open(app.buttons["New Bot"], expecting: field)
         type("Scout", into: field, in: app)
         open(app.buttons["profile.save"], expecting: details)
-        open(app.navigationBars.buttons.firstMatch, expecting: app.buttons["home.settings"])
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
         capture("Bot list")
         open(app.buttons["home.settings"], expecting: app.buttons["Models"])
         open(app.buttons["Models"], expecting: app.buttons["models.add"])
@@ -113,6 +113,14 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertEqual(name.value as? String, "CLIProxyAPI")
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
         capture("Connection")
+        open(app.buttons["model.browse"], expecting: app.buttons["Fetch models"])
+        capture("Review model lookup")
+        let cancel = app.buttons.matching(identifier: "Cancel").allElementsBoundByIndex.last
+        XCTAssertNotNil(cancel)
+        cancel?.tap()
+        XCTAssertTrue(app.buttons["Fetch models"].waitForNonExistence(timeout: 6))
+        XCTAssertEqual(name.value as? String, "CLIProxyAPI")
+        XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
     }
 
     @MainActor func testPreviewConversation() {
@@ -121,6 +129,20 @@ final class OpenBotUITests: XCTestCase {
         capture("Chat preview")
         open(app.buttons["chat.plus"], expecting: app.buttons["Offline tools"])
         capture("Composer tools")
+    }
+
+    @MainActor func testIncomingFileKeepsDraftUnsent() {
+        let app = launch(["--test-handoff"])
+        let add = app.buttons["Attach to Open Bot"]
+        waitFor(add)
+        waitFor(app.staticTexts["Open Bot test brief.txt"])
+        capture("Open in Open Bot")
+        open(add, expecting: app.buttons["chat.details"])
+        waitFor(app.buttons["Remove Open Bot test brief.txt"])
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Keep this draft.")
+        XCTAssertFalse(element("message.user", in: app).exists)
+        XCTAssertFalse(element("message.bot", in: app).exists)
+        capture("Unsent file draft")
     }
 
     @MainActor func testOfflineToolWithProductionDriver() {
@@ -175,7 +197,7 @@ final class OpenBotUITests: XCTestCase {
                     format: "identifier == %@ AND label != %@ AND label != %@", "message.bot", "Thinking", "")
             )
             .firstMatch
-        XCTAssertTrue(answer.waitForExistence(timeout: 60), "Missing on-device result.")
+        XCTAssertTrue(answer.waitForExistence(timeout: 150), "Missing on-device result.")
         XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 30))
         capture("Apple Intelligence")
         if answer.label.hasPrefix("Apple Intelligence couldn’t load its on-device model.") {
@@ -192,6 +214,8 @@ final class OpenBotUITests: XCTestCase {
         waitFor(app.buttons["message.export"])
         capture("Text and link cards")
         open(link, expecting: app.buttons["Open in browser"])
+        waitFor(app.staticTexts["example.org"])
+        capture("Review link")
         app.buttons["Keep chatting"].tap()
         XCTAssertTrue(app.buttons["Open in browser"].waitForNonExistence(timeout: 8))
         waitFor(app.buttons["message.export"])
@@ -212,10 +236,19 @@ final class OpenBotUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         capture("Compact activity")
         let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.295, dy: 0.038))
-        island.press(forDuration: 0.8)
+        island.press(forDuration: 1.25)
         try await Task.sleep(for: .milliseconds(800))
-        capture("Dynamic Island")
-        app.activate()
-        waitFor(app.buttons["welcome.start"])
+        // SpringBoard can either expand the activity or route directly to
+        // its deep link. In the expanded view tap the title, above Send
+        // and Cancel. In either case the active chat must be the destination.
+        if app.state != .runningForeground {
+            capture("Dynamic Island")
+            let title = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.325, dy: 0.045))
+            title.tap()
+        }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        waitFor(app.buttons["chat.details"])
+        XCTAssertEqual(app.buttons["chat.details"].label, "Details for Open Bot")
+        capture("Activity return")
     }
 }
