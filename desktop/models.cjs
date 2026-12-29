@@ -15,7 +15,7 @@ const presets = {
   openrouter: ["OpenRouter", "https://openrouter.ai/api/v1", "chat"],
   kimi: ["Kimi", "https://api.moonshot.ai/v1", "chat"],
   deepseek: ["DeepSeek", "https://api.deepseek.com/v1", "chat"],
-  ollama: ["Ollama", "http://127.0.0.1:11434/v1", "chat"],
+  ollama: ["Ollama", "http://127.0.0.1:11434", "ollama"],
   lmstudio: ["LM Studio", "http://127.0.0.1:1234/v1", "chat"],
   custom: ["Custom endpoint", "", "chat"],
 };
@@ -37,7 +37,7 @@ function clean(value, limit = 180) {
 }
 function validate(input, listing = false) {
   const protocol = input.protocol;
-  if (!["chat", "messages", "responses"].includes(protocol))
+  if (!["chat", "messages", "responses", "ollama"].includes(protocol))
     throw Error("Choose a supported API format.");
   let url;
   try {
@@ -56,9 +56,11 @@ function validate(input, listing = false) {
     throw Error(
       "Use HTTPS or a loopback HTTP server without credentials, query or fragment.",
     );
-  const base = url.href
-    .replace(/\/+$/, "")
-    .replace(/\/(chat\/completions|messages|responses)$/, "");
+  const suffix =
+    protocol === "ollama"
+      ? /\/api(?:\/(?:chat|tags))?$/
+      : /\/(chat\/completions|messages|responses)$/;
+  const base = url.href.replace(/\/+$/, "").replace(suffix, "");
   const model = listing ? "" : clean(input.model, 300);
   return {
     protocol,
@@ -138,7 +140,8 @@ function parse(s) {
   }
 }
 async function listModels(c) {
-  const res = await request(c, "/models", AbortSignal.timeout(20000));
+  const route = c.protocol === "ollama" ? "/api/tags" : "/models";
+  const res = await request(c, route, AbortSignal.timeout(20000));
   const payload = await json(res);
   const rows = Array.isArray(payload)
     ? payload
@@ -235,6 +238,12 @@ function formatMessage(c, m) {
     throw Error(
       "Enable images for a vision model in Models before sending pictures.",
     );
+  if (c.protocol === "ollama")
+    return {
+      role,
+      content: m.content,
+      images: m.images.map(({ path }) => readFileSync(path).toString("base64")),
+    };
   const responses = c.protocol === "responses";
   const content = m.content
     ? [{ type: responses ? "input_text" : "text", text: m.content }]
@@ -268,7 +277,8 @@ async function generate(c, { instructions, messages, signal, onText, helper }) {
   }
   const input = messages.map((m) => formatMessage(c, m));
   const data = { model: c.model, stream: c.stream !== false };
-  let route = "/chat/completions";
+  const ollama = c.protocol === "ollama";
+  let route = ollama ? "/api/chat" : "/chat/completions";
   if (c.protocol === "messages") {
     route = "/messages";
     Object.assign(data, {
@@ -284,6 +294,7 @@ async function generate(c, { instructions, messages, signal, onText, helper }) {
   let text = "";
   for await (const event of events(res, data.stream)) {
     let part = extract(event);
+    if (ollama) part = event.message?.content;
     const finalResponse = [
       "response.completed",
       "response.incomplete",
@@ -300,12 +311,18 @@ async function generate(c, { instructions, messages, signal, onText, helper }) {
       event.type === "response.incomplete" ||
       event.status === "incomplete" ||
       event.choices?.[0]?.finish_reason === "length" ||
+      (ollama && event.done_reason === "length") ||
       (event.stop_reason ?? event.delta?.stop_reason) === "max_tokens"
     )
       throw Error(
         "The provider stopped before finishing. Ask for a shorter reply.",
       );
-    if (finalResponse || event.type === "message_stop") break;
+    if (
+      finalResponse ||
+      event.type === "message_stop" ||
+      (ollama && event.done)
+    )
+      break;
   }
   if (!text.trim())
     throw Error(

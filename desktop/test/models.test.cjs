@@ -207,3 +207,48 @@ test("incomplete replies keep the partial output and report truncation", async (
     assert.deepEqual(updates, ["Partial"]);
   }
 });
+
+test("native Ollama lists local tags and streams chat text without internal reasoning", async (t) => {
+  const server = await fixture(t, (req, res, body) => {
+    if (req.url === "/v1/api/tags") {
+      assert.equal(req.method, "GET");
+      return res.end(
+        JSON.stringify({ models: [{ name: "tiny:latest", size: 10 }] }),
+      );
+    }
+    assert.equal(req.url, "/v1/api/chat");
+    assert.deepEqual(body.messages, [
+      { role: "system", content: args.instructions },
+      ...args.messages,
+    ]);
+    assert.equal(body.stream, true);
+    res.writeHead(200, { "content-type": "application/x-ndjson" });
+    for (const message of [
+      { thinking: "Never display" },
+      { content: "A" },
+      { content: "🌎" },
+    ])
+      res.write(JSON.stringify({ message, done: false }) + "\n");
+    res.end(JSON.stringify({ message: { content: "!" }, done: true }));
+  });
+  for (const suffix of ["", "/", "/api/", "/api/chat", "/api/tags"]) {
+    const c = validate({
+      base: server + suffix,
+      protocol: "ollama",
+      model: "tiny:latest",
+    });
+    assert.equal(c.base, server);
+  }
+  const c = validate({
+    base: server + "/api",
+    protocol: "ollama",
+    model: "tiny:latest",
+  });
+  assert.deepEqual(await listModels(c), ["tiny:latest"]);
+  const updated = [];
+  assert.equal(
+    await generate(c, { ...args, onText: (t) => updated.push(t) }),
+    "A🌎!",
+  );
+  assert.deepEqual(updated, ["A", "A🌎", "A🌎!"]);
+});
