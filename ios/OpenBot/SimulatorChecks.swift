@@ -39,6 +39,11 @@
                     state.edit(id) { room in
                         room.name = "Scout"
                         room.avatar = Avatar(tone: .ink, shape: .orbit)
+                        if CommandLine.arguments.contains("--mail-check") {
+                            room.draft = Draft(
+                                text: "Draft an email to paul@example.org about updated pricing for Friday.")
+                            return
+                        }
                         if CommandLine.arguments.contains("--meeting-check") {
                             room.draft = Draft(
                                 text: "Book a 30-min intro with Jordan next week. Prefer mornings.")
@@ -98,6 +103,9 @@
             }
             if CommandLine.arguments.contains("--test-phone-store") {
                 do { try await PhoneStoreChecks.exercise(app) } catch { app.error = error.localizedDescription }
+            }
+            if CommandLine.arguments.contains("--test-web-stores") {
+                do { try await WebsiteStoreChecks.seed(app) } catch { app.error = error.localizedDescription }
             }
             if CommandLine.arguments.contains("--test-handoff"), let id = app.state.primaryID {
                 do {
@@ -182,6 +190,10 @@
                     return "1"
                 }
                 return "0"
+            }
+            if generation.instructions.contains("Subject:") && CommandLine.arguments.contains("--mail-check") {
+                return
+                    "Subject: Updated pricing\n\nHi Paul,\n\nI’ve updated the pricing for Friday. Let me know if you’d like to review it together.\n\nThanks!"
             }
             await update("Preparing")
             try await Task.sleep(

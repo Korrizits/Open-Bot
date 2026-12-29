@@ -358,6 +358,46 @@ final class OpenBotUITests: XCTestCase {
         return app
     }
 
+    @MainActor func testBotUsesActualWebsiteSearchForm() throws {
+        let app = try browserTask("Search www.python.org for asyncio")
+        waitFor(element("web.siteQuery", in: app))
+        startBrowserTask(in: app)
+        let card = app.buttons["web.saved.0"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 120))
+        message("Ready on device", in: app)
+        open(card, expecting: app.navigationBars["Saved source"])
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'asyncio'")).firstMatch
+        XCTAssertTrue(
+            result.waitForExistence(timeout: 15), "The saved excerpt must include the site search results.")
+        capture("Website search result")
+    }
+
+    @MainActor func testSavedWebsiteDataSeparatedClearedAndReopened() {
+        let app = launch(["--chat-preview", "--test-web-stores"])
+        let send = app.buttons["chat.send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 90))
+        open(send, expecting: app.buttons["web.settings"])
+        let manage = app.buttons["web.siteData"]
+        open(app.buttons["web.settings"], expecting: manage)
+        let first = app.buttons["Remove example.org"]
+        let other = app.buttons["Remove example.net"]
+        open(manage, expecting: first)
+        waitFor(other)
+        capture("Website data")
+        open(first, expecting: app.buttons["Remove website data"])
+        app.buttons["Remove website data"].tap()
+        XCTAssertTrue(first.waitForNonExistence(timeout: 30))
+        waitFor(other)
+        open(app.buttons["web.data.done"], expecting: app.buttons["web.settings"])
+        XCTAssertTrue(app.buttons["web.data.done"].waitForNonExistence(timeout: 20))
+        open(app.buttons["web.settings"], expecting: manage)
+        open(manage, expecting: other)
+        XCTAssertFalse(first.exists)
+        open(other, expecting: app.buttons["Remove website data"])
+        open(app.buttons["Remove website data"], expecting: element("web.noData", in: app))
+        capture("Cleared site data")
+    }
+
     @MainActor func testBotReadsRealLinksAndCitesBothPages() throws {
         let app = try browserTask("Read https://example.org and follow the first link")
         startBrowserTask(in: app)
@@ -459,6 +499,36 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Ready on device"].exists)
     }
 
+    @MainActor func testEditMailCardWithoutSending() {
+        let app = launch(["--chat-preview", "--mail-check"])
+        let edit = app.buttons["mail.edit"]
+        open(app.buttons["chat.send"], expecting: edit)
+        waitFor(app.buttons["mail.review"])
+        capture("Email draft")
+        let field = element("mail.subject", in: app)
+        open(edit, expecting: field)
+        XCTAssertEqual(element("mail.recipient", in: app).value as? String, "paul@example.org")
+        XCTAssertEqual(field.value as? String, "Updated pricing")
+        XCTAssertTrue((element("mail.body", in: app).value as? String ?? "").contains("Hi Paul"))
+        capture("Edit email draft")
+        open(app.buttons["mail.save"], expecting: app.staticTexts["Saved on iPhone"])
+        waitFor(app.buttons["mail.review"])
+    }
+
+    @MainActor private func setSwitch(_ control: XCUIElement, to value: String) {
+        for _ in 0..<2 {
+            if control.value as? String == value { return }
+            // SwiftUI can expose both the full row and its nested switch.
+            // Address the thumb, regardless of which accessibility frame wins.
+            let x: CGFloat = control.frame.width > 100 ? 0.92 : 0.5
+            control.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).press(forDuration: 0.15)
+            let state = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value == %@", value), object: control)
+            if XCTWaiter.wait(for: [state], timeout: 10) == .completed { return }
+        }
+        XCTAssertEqual(control.value as? String, value)
+    }
+
     @MainActor func testRoutineRunsWithHistoryWithoutReplacingChatDraft() {
         let app = launch(["--chat-preview", "--routine-check"])
         open(app.buttons["chat.actions"], expecting: app.buttons["chat.routines"])
@@ -467,10 +537,7 @@ final class OpenBotUITests: XCTestCase {
         let active = app.switches["routine.active"].firstMatch
         waitFor(active)
         XCTAssertEqual(active.value as? String, "0")
-        active.tap()
-        let enabled = NSPredicate(format: "value == '1'")
-        let change = expectation(for: enabled, evaluatedWith: active)
-        wait(for: [change], timeout: 25)
+        setSwitch(active, to: "1")
         waitFor(element("routine.next", in: app))
         let history = app.buttons["routine.history"].firstMatch
         open(app.buttons["routine.run"], expecting: history)
@@ -489,9 +556,29 @@ final class OpenBotUITests: XCTestCase {
         open(app.buttons["routine.receipt"], expecting: app.buttons["routine.run"])
         waitFor(history)
         let resumed = app.switches["routine.active"].firstMatch
-        resumed.tap()
-        let pause = expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: resumed)
-        wait(for: [pause], timeout: 25)
+        setSwitch(resumed, to: "0")
+    }
+
+    @MainActor func testMemoryImportRequiresSelectionAndPersistsLocally() {
+        let app = launch()
+        open(app.buttons["welcome.start"], expecting: app.buttons["chat.details"])
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
+        open(app.buttons["home.settings"], expecting: app.buttons["settings.memory"])
+        let field = element("memory.text", in: app)
+        open(app.buttons["settings.memory"], expecting: field)
+        type("Use metric units", into: field, in: app)
+        let preview = app.buttons["memory.preview"]
+        if !preview.isHittable { app.swipeUp() }
+        let note = app.buttons["memory.choice.0"]
+        open(preview, expecting: note)
+        let apply = app.buttons["memory.confirm"]
+        XCTAssertFalse(apply.isEnabled)
+        note.tap()
+        XCTAssertTrue(apply.isEnabled)
+        capture("Import memory")
+        apply.tap()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 16))
+        waitFor(app.buttons["settings.memory"])
     }
 
     @MainActor func testPreviewConversation() {
@@ -592,6 +679,34 @@ final class OpenBotUITests: XCTestCase {
         waitFor(app.buttons["message.export"])
     }
 
+    // SpringBoard can still be starting the extension when ActivityKit
+    // reports .active. The compact island isn't an accessibility button.
+    // Wait for the black capsule at the top of this simulator's screen.
+    @MainActor private func waitForCompactIsland() async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+        while ContinuousClock.now < deadline {
+            if let image = XCUIScreen.main.screenshot().image.cgImage,
+                let center = image.cropping(
+                    to: CGRect(
+                        x: CGFloat(image.width) * 0.46, y: CGFloat(image.height) * 0.033,
+                        width: CGFloat(image.width) * 0.08, height: CGFloat(image.height) * 0.01)),
+                let gray = CGContext(
+                    data: nil, width: 1, height: 1, bitsPerComponent: 8,
+                    bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)
+            {
+                gray.interpolationQuality = .high
+                gray.draw(center, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                if let bytes = gray.data, bytes.load(as: UInt8.self) < 14 {
+                    try await Task.sleep(for: .seconds(1))
+                    return
+                }
+            }
+            try await Task.sleep(for: .seconds(1))
+        }
+        capture("Island timeout")
+        XCTFail("SpringBoard did not render the compact Live Activity.")
+    }
+
     @MainActor func testDynamicIslandOnIPhone17Pro() async throws {
         guard ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone18,1" else {
             throw XCTSkip("This test uses the iPhone 17 Pro island position.")
@@ -603,10 +718,10 @@ final class OpenBotUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(
             app.wait(for: .runningBackground, timeout: 12) || app.state == .runningBackgroundSuspended)
-        try await Task.sleep(for: .seconds(2))
+        try await waitForCompactIsland()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         capture("Compact activity")
-        let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.295, dy: 0.038))
+        let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.34, dy: 0.038))
         island.press(forDuration: 1.25)
         try await Task.sleep(for: .milliseconds(800))
         // SpringBoard can either expand the activity or route directly to
@@ -617,7 +732,7 @@ final class OpenBotUITests: XCTestCase {
             let title = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.325, dy: 0.045))
             title.tap()
         }
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60))
         waitFor(app.buttons["chat.details"])
         XCTAssertEqual(app.buttons["chat.details"].label, "Details for Open Bot")
         capture("Activity return")
