@@ -15,6 +15,7 @@ final class Workshop {
     }
 
     private(set) var state: Workspace
+    let mailbox = BotMailbox()
     var active: [UUID: Work] = [:]
     private(set) var focused: UUID?
     var error: String?
@@ -109,6 +110,7 @@ final class Workshop {
     }
 
     func reset(_ id: UUID) throws {
+        mailbox.stopRequests(involving: id, in: self)
         stop(id)
         try change {
             $0.edit(id) { room in
@@ -417,6 +419,7 @@ final class Workshop {
 
     private func release(_ work: Work) {
         for id in work.rooms where active[id]?.token == work.token { active[id] = nil }
+        mailbox.released(work.token, in: self)
     }
 
     func stop(_ id: UUID) {
@@ -428,6 +431,7 @@ final class Workshop {
     }
 
     private func stopAffected(by id: UUID) {
+        mailbox.stopRequests(involving: id, in: self)
         for (room, work) in active where room == id || work.speakers.contains(id) {
             stop(room)
         }

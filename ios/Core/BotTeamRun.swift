@@ -24,12 +24,7 @@ import Foundation
 
     private func eligible(_ path: [UUID]) -> [BotTeam.Member] {
         guard budget.available else { return [] }
-        return Array(
-            team.targets(for: path).filter { member in
-                guard (try? current(member)) != nil else { return false }
-                if let work = app.active[member.id] { return work.token == token }
-                return true
-            }.prefix(24))
+        return Array(team.targets(for: path).filter { (try? current($0)) != nil }.prefix(24))
     }
 
     func answer(
@@ -103,16 +98,15 @@ import Foundation
         try check()
         _ = try current(sender)
         let to = request.recipient
+        _ = try current(to)
+        let pendingRequest = BotMailbox.Pending(
+            id: token, chat: chat, sender: sender.identity, recipient: to.identity,
+            thread: app.active[chat]?.threadID)
+        try await app.mailbox.acquire(pendingRequest, in: app)
+        try check()
+        _ = try current(sender)
         let recipient = try current(to)
         guard let owner = app.active[chat], owner.token == token else { throw CancellationError() }
-        var work = owner
-        for bot in [sender, to] {
-            if let other = app.active[bot.id], other.token != token {
-                throw BotError("\(bot.identity.name) is working on another task. Try again after it finishes.")
-            }
-            if !work.rooms.contains(bot.id) { work.rooms.append(bot.id) }
-            if !work.speakers.contains(bot.id) { work.speakers.append(bot.id) }
-        }
         let speaker = try Turn.speaker(
             recipient, in: app.state, room: recipient, text: request.text,
             includeMemories: false)
@@ -141,7 +135,6 @@ import Foundation
                 }
             }
         }
-        for id in work.rooms { app.active[id] = work }
         var instructions =
             speaker.instructions + """
 
