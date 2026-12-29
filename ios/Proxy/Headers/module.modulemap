@@ -1,0 +1,4 @@
+module OpenBotProxy {
+    header "OpenBotProxy.h"
+    export *
+}
