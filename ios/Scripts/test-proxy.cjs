@@ -1,0 +1,98 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+const http = require("node:http");
+
+const root = path.resolve(__dirname, "../..");
+const routes = {
+  "/v1/chat/completions": [
+    "choices",
+    { choices: [{ delta: { content: "Local 🌅" } }] },
+  ],
+  "/v1/messages": [
+    "messages",
+    { type: "content_block_delta", delta: { text: "Local 🌅" } },
+  ],
+  "/v1/responses": [
+    "responses",
+    { type: "response.output_text.delta", delta: "Local 🌅" },
+  ],
+  "/v1/api/chat": ["ollama", { message: { content: "Local 🌅" }, done: true }],
+};
+const seen = new Set();
+let redirects = 0;
+const fixture = http.createServer(async (req, res) => {
+  try {
+    assert.equal(req.method, "POST");
+    assert.ok(req.url !== "/wrong-host", "unexpected redirect");
+    if (req.url.startsWith("/redirect/")) {
+      redirects++;
+      res.writeHead(307, { Location: "/wrong-host" }).end();
+      return;
+    }
+    const [style, value] = routes[req.url];
+    seen.add(style);
+    if (style === "messages") {
+      assert.equal(req.headers["x-api-key"], "fixture-only");
+    } else {
+      assert.equal(req.headers.authorization, "Bearer fixture-only");
+    }
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    assert.equal(body.model, "fixture");
+    assert.equal(body.stream, true);
+    assert.equal((body.messages ?? body.input).at(-1).content, "Hello!");
+    const stream = style !== "ollama";
+    res.writeHead(200, {
+      "Content-Type": stream ? "text/event-stream" : "application/x-ndjson",
+    });
+    const row = JSON.stringify(value);
+    const bytes = Buffer.from(
+      stream ? "data: " + row + "\r\n\r\ndata: [DONE]\r\n\r\n" : row + "\n",
+    );
+    for (const byte of bytes) res.write(Buffer.from([byte]));
+    res.end();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+    res.writeHead(400).end();
+  }
+});
+fixture.listen(0, "127.0.0.1", () => {
+  const test = spawn(
+    "swift",
+    [
+      "test",
+      "--jobs",
+      "2",
+      "--package-path",
+      "ios",
+      "--scratch-path",
+      "build/ios-work/SwiftPM",
+      "--filter",
+      "directLoopback",
+    ],
+    {
+      cwd: root,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        OPENBOT_IOS_LOOPBACK: String(fixture.address().port),
+      },
+    },
+  );
+  test.on("error", () => {
+    process.exitCode = 1;
+    fixture.close();
+  });
+  test.on("exit", (code) => {
+    fixture.close();
+    if (code || seen.size !== 4 || redirects !== 4) process.exitCode = 1;
+    else if (!process.exitCode)
+      console.log(
+        "All four directly connected protocols passed with redirects blocked.",
+      );
+  });
+});

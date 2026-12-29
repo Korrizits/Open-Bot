@@ -1,0 +1,23 @@
+import Foundation
+import Testing
+
+@testable import OpenBotCore
+
+// Scripts/test-proxy.cjs supplies an ephemeral loopback fixture. Never run an
+// integration test against a configured connection or a real provider key.
+@Test(
+    .enabled(if: ProcessInfo.processInfo.environment["OPENBOT_IOS_LOOPBACK"] != nil),
+    arguments: WireFormat.allCases)
+func directLoopback(_ format: WireFormat) async throws {
+    let port = try #require(UInt16(ProcessInfo.processInfo.environment["OPENBOT_IOS_LOOPBACK"] ?? ""))
+    let model = Connection(
+        name: "Fixture", format: format, base: "http://127.0.0.1:\(port)/v1", model: "fixture")
+    let input = Generation(instructions: "Synthetic prompt", messages: [.init(role: .user, text: "Hello!")])
+    let text = try await DirectSession().complete(model, key: "fixture-only", generation: input) { _ in }
+    #expect(text == "Local 🌅")
+    var redirect = model
+    redirect.base = "http://127.0.0.1:\(port)/redirect"
+    await #expect(throws: BotError.self) {
+        try await DirectSession().complete(redirect, key: "fixture-only", generation: input) { _ in }
+    }
+}
