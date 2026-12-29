@@ -45,6 +45,7 @@ struct ThreadView: View {
     }
 
     var body: some View {
+        let citations = TranscriptSources(room.posts)
         ScrollViewReader { scroll in
             ScrollView {
                 LazyVStack(spacing: 15) {
@@ -53,7 +54,7 @@ struct ThreadView: View {
                             if showsTime(post) {
                                 Text(stamp(post.date)).font(.caption).foregroundStyle(.secondary)
                             }
-                            row(post)
+                            row(post, citations: citations[post.id])
                             if post.id == thread {
                                 HStack {
                                     Text("Replies").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -226,7 +227,7 @@ struct ThreadView: View {
         return day + " " + date.formatted(date: .omitted, time: .shortened)
     }
 
-    private func row(_ post: Post) -> some View {
+    private func row(_ post: Post, citations: [WebSource]) -> some View {
         let outgoing = post.role == .user
         return HStack(alignment: .bottom, spacing: 0) {
             if outgoing { Spacer(minLength: 55) }
@@ -254,14 +255,6 @@ struct ThreadView: View {
                         Text(quote.text).lineLimit(2).font(.footnote).foregroundStyle(.secondary)
                     }.frame(maxHeight: 45).padding(.horizontal, 4)
                 }
-                ForEach(Array((post.webSources ?? []).enumerated()), id: \.element.id) { index, item in
-                    Button {
-                        source = item
-                    } label: {
-                        SourceCard(source: item, index: index + 1)
-                    }.buttonStyle(.plain).contextMenu { menu(post) }
-                        .accessibilityIdentifier("web.saved.\(index)")
-                }
                 if let details = post.phoneData {
                     PhoneDataCard(text: details, update: nil)
                 }
@@ -285,6 +278,9 @@ struct ThreadView: View {
                         .contextMenu { menu(post) }
                 } else if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing).contextMenu { menu(post) }
+                }
+                if !citations.isEmpty {
+                    SourceCards(sources: citations) { source = $0 }.contextMenu { menu(post) }
                 }
                 if let saved = room.savedPages.first(where: { $0.origin == post.id }) {
                     PageCard(page: saved) { page = PageRoute(page: saved) }
@@ -423,7 +419,7 @@ struct ThreadView: View {
             }
             Button {
                 memo.clear()
-                player.speak(post)
+                player.speak(post, language: app.state.region.language)
             } label: {
                 Label(player.speaking == post.id ? "Stop reading" : "Read aloud", systemImage: "speaker.wave.2")
             }.disabled(voiceActive)

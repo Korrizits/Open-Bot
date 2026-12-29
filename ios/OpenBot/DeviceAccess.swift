@@ -61,6 +61,7 @@ struct DeviceAccess: View {
     @State private var status: [PhoneService: AccessState] = [:]
     @State private var location = CLLocationManager()
     @State private var selected: PhoneService?
+    @State private var home = false
     @State private var busy = false
     @State private var problem: String?
     @Environment(\.openURL) private var open
@@ -84,6 +85,17 @@ struct DeviceAccess: View {
                     }
                     .buttonStyle(.plain).accessibilityIdentifier("device." + app.rawValue)
                 }
+                Button {
+                    home = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "house").frame(width: 28)
+                        Text("Apple Home")
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                    }.frame(minHeight: 34).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("device.home")
             } header: {
                 Text("This iPhone")
             } footer: {
@@ -100,6 +112,7 @@ struct DeviceAccess: View {
         }
         .navigationTitle("Connected apps").navigationBarTitleDisplayMode(.inline)
         .disabled(busy)
+        .sheet(isPresented: $home) { HomePanel(request: HomeRequest()) }
         .task(id: phase) { if phase == .active { await reload() } }
         .refreshable { await reload() }
         .alert(selected?.rawValue ?? "Connect", isPresented: .hasValue($selected), presenting: selected) {

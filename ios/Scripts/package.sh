@@ -27,7 +27,7 @@ ditto --norsrc "$product" "$staging/Payload/OpenBot.app"
 # builder's object files. Strip only the staged Mach-O files. Keep the
 # original build products and their matching dSYMs for local diagnostics.
 staged="$staging/Payload/OpenBot.app"
-for target in "$staged" "$staged/PlugIns/OpenBotActivity.appex"; do
+for target in "$staged" "$staged/PlugIns/OpenBotActivity.appex" "$staged/PlugIns/OpenBotShare.appex"; do
     executable="$(plutil -extract CFBundleExecutable raw -o - "$target/Info.plist")"
     xcrun strip -S "$target/$executable"
 done
@@ -35,4 +35,4 @@ ditto -c -k --norsrc --keepParent "$staging/Payload" "$staging/$name"
 "$root/ios/Scripts/verify.sh" "$staging/$name"
 mv -f "$staging/$name" "$out/release/$name"
 printf '\nBuilt %s\n' "$out/release/$name"
-printf 'Unsigned IPA. Sign the app and its OpenBotActivity extension before installing.\n'
+printf 'Unsigned IPA. Sign the app, its framework and both extensions before installing.\n'

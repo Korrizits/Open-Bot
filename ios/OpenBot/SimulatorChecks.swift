@@ -33,6 +33,24 @@
                 return app
             }
             let app = try Workshop(disk: disk, engine: TestModel())
+            if CommandLine.arguments.contains("--share-queue"), let inbox = ShareInbox.shared {
+                let link = CommandLine.arguments.contains("--share-link")
+                let bot = Room(name: "Robin", draft: Draft(text: link ? "" : "Unsent field notes"))
+                try app.change { state in
+                    state.welcomed = true
+                    state.rooms = [bot, Room(name: "Scout")]
+                    state.primaryID = bot.id
+                }
+                try inbox.publish(app.state.shareRecipients)
+                var item = SharePackage(
+                    kind: link ? .link : .text, name: link ? "example.org" : "Shared text.txt",
+                    bytes: Data((link ? "https://example.org" : "Rain expected after 3 pm.").utf8),
+                    note: link ? "Find the main point" : "When should I go?",
+                    recipient: inbox.recipients().first(where: \.primary))
+                item.sendLocally = CommandLine.arguments.contains("--share-send")
+                try inbox.enqueue(item)
+                return app
+            }
             if CommandLine.arguments.contains("--photo-review") {
                 let bytes = UIGraphicsImageRenderer(size: CGSize(width: 48, height: 48)).jpegData(
                     withCompressionQuality: 0.75
@@ -120,13 +138,55 @@
             return app
         }
 
+        private static func verifyKeyReplacement(_ app: Workshop) throws {
+            guard app.disk.directory.path.contains("/ui-"), let bot = app.state.primaryID else {
+                throw BotError("Choose a disposable simulator.")
+            }
+            let keys = SecretStore()
+            let first = UUID().uuidString
+            let second = UUID().uuidString
+            let id = try app.addModel(
+                PhoneProvider.huggingFace.connection(model: "fixture"),
+                key: first, assignTo: bot)
+            guard let initial = app.state.model(id) else { throw BotError("Missing test connection.") }
+            defer { try? keys.remove(initial.keySlot) }
+            guard try keys.read(initial.keySlot) == first else {
+                throw BotError("The initial key wasn’t readable.")
+            }
+            let replacement = try app.replaceKey(for: initial, with: second)
+            defer { try? keys.remove(replacement.keySlot) }
+            let fresh = try Workshop(disk: app.disk)
+            guard (try? keys.read(initial.keySlot)) == nil,
+                try keys.read(replacement.keySlot) == second,
+                fresh.room(bot)?.modelID == id, fresh.state.model(id) == replacement
+            else { throw BotError("Couldn’t isolate the replacement credential.") }
+            try app.removeModel(id)
+            guard (try? keys.read(replacement.keySlot)) == nil && app.room(bot)?.modelID == nil else {
+                throw BotError("Removing the connection didn’t remove its credential.")
+            }
+        }
+
         static func launch(_ app: Workshop) async {
             guard CommandLine.arguments.contains("--ui-test") else { return }
             if CommandLine.arguments.contains("--chat-preview") {
                 LaunchCenter.shared.request = Launch(room: app.state.primaryID, action: .open)
             }
+            if CommandLine.arguments.contains("--test-keychain") {
+                do {
+                    try verifyKeyReplacement(app)
+                    app.error = "Keychain replacement verified"
+                } catch { app.error = error.localizedDescription }
+            }
             if CommandLine.arguments.contains("--test-phone-store") {
                 do { try await PhoneStoreChecks.exercise(app) } catch { app.error = error.localizedDescription }
+            }
+            if CommandLine.arguments.contains("--test-article-cards") {
+                do { try await WebComparisonChecks.seed(app) } catch { app.error = error.localizedDescription }
+            }
+            if CommandLine.arguments.contains("--test-shared-browser") {
+                do { try await WebsiteStoreChecks.seedShared(app) } catch {
+                    app.error = error.localizedDescription
+                }
             }
             if CommandLine.arguments.contains("--test-web-stores") {
                 do { try await WebsiteStoreChecks.seed(app) } catch { app.error = error.localizedDescription }
@@ -208,7 +268,19 @@
         func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws
             -> String
         {
+            if CommandLine.arguments.contains("--share-send") {
+                guard model == nil, let message = generation.messages.last?.text,
+                    message.contains("Rain expected after 3 pm."), !message.contains("Unsent field notes")
+                else { throw BotError("Incorrect share route.") }
+                return "Take the morning trail."
+            }
             if let model, CommandLine.arguments.contains("--photo-review") {
+                if generation == ConnectionCheck.request {
+                    guard model.host == "example.org", generation.photos.isEmpty,
+                        generation.messages.count == 1
+                    else { throw BotError("Unexpected diagnostic request.") }
+                    return "OK"
+                }
                 let body = try model.request(key: "", generation: generation).httpBody ?? Data()
                 let includesImage = String(decoding: body, as: UTF8.self).contains("base64,")
                 guard generation.messages.last?.text.contains("Color swatch") == true,

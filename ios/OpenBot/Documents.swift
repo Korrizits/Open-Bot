@@ -41,7 +41,27 @@ struct LocalFile: Sendable {
         if values.contentType?.conforms(to: .image) == true {
             return try await photo(bytes, named: name)
         }
-        if values.contentType?.conforms(to: .pdf) == true {
+        return try decode(bytes, named: name, pdf: values.contentType?.conforms(to: .pdf) == true)
+    }
+
+    @concurrent static func read(_ share: SharePackage) async throws -> LocalFile {
+        let item = try share.checked()
+        var result: LocalFile
+        switch item.kind {
+        case .link:
+            throw BotError("Open this website in a chat.")
+        case .image:
+            result = try await photo(item.bytes, named: item.name)
+        case .pdf, .text, .file:
+            result = try decode(item.bytes, named: item.name, pdf: item.kind == .pdf)
+        }
+        var document = result.document
+        document.shareID = item.id
+        return LocalFile(document: document, bytes: result.bytes)
+    }
+
+    private static func decode(_ bytes: Data, named name: String, pdf: Bool) throws -> LocalFile {
+        if pdf {
             guard let pdf = PDFDocument(data: bytes), !pdf.isLocked, pdf.pageCount > 0 else {
                 throw BotError("Choose a readable PDF without a password.")
             }

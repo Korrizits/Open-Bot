@@ -49,14 +49,14 @@ private final class AudioFeed: @unchecked Sendable {
         synthesizer.delegate = self
     }
 
-    func speak(_ post: Post, then completion: (() -> Void)? = nil) {
+    func speak(_ post: Post, language: String? = nil, then completion: (() -> Void)? = nil) {
         let previous = speaking
         stop()
         if previous == post.id && completion == nil { return }
         let line = AVSpeechUtterance(string: String(post.text.prefix(18_000)))
         let setting = UserDefaults.standard.float(forKey: "readSpeed")
         line.rate = setting == 0 ? AVSpeechUtteranceDefaultSpeechRate : min(0.62, max(0.36, setting))
-        line.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        line.voice = AVSpeechSynthesisVoice(language: language ?? AVSpeechSynthesisVoice.currentLanguageCode())
         current = ObjectIdentifier(line)
         speaking = post.id
         finished = completion
@@ -180,7 +180,8 @@ private final class AudioFeed: @unchecked Sendable {
         token = next
         words = ""
         issue = nil
-        guard let recognizer = SFSpeechRecognizer(locale: .current), recognizer.supportsOnDeviceRecognition,
+        guard let recognizer = SFSpeechRecognizer(locale: app?.state.region.locale ?? .autoupdatingCurrent),
+            recognizer.supportsOnDeviceRecognition,
             recognizer.isAvailable
         else {
             pause(
@@ -337,7 +338,7 @@ private final class AudioFeed: @unchecked Sendable {
             self.words = post.text
             self.phase = .speaking
             ActivityHub.shared.update(self.sessionKey, phase: .speaking)
-            self.player.speak(post) { [weak self] in self?.listen() }
+            self.player.speak(post, language: app.state.region.language) { [weak self] in self?.listen() }
         }
     }
 

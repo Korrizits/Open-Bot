@@ -2,6 +2,7 @@ import Foundation
 
 enum LocalCommand: Equatable {
     case stop
+    case clock(ClockQuestion)
     case local(OfflineTool, String)
     case remember(String)
     case recall
@@ -14,6 +15,7 @@ enum LocalCommand: Equatable {
         let normalized = trimmed.key.trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
         if ["stop", "stop now", "please stop", "/stop"].contains(normalized) { return .stop }
         guard personal else { return nil }
+        if let question = ClockQuestion.parse(trimmed) { return .clock(question) }
         if ["what do you remember", "what do you remember about me", "show my memories", "/memory"]
             .contains(normalized)
         {
@@ -40,8 +42,12 @@ enum LocalCommand: Equatable {
         return nil
     }
 
-    func perform(in room: inout Room, running: Bool, thread: UUID? = nil) throws -> String {
+    func perform(
+        in room: inout Room, running: Bool, thread: UUID? = nil, region: BotRegion = .init(),
+        now: Date = .now
+    ) throws -> String {
         switch self {
+        case .clock(let question): return question.reply(at: now, region: region)
         case .local(let tool, let input):
             guard var local = room.conversation(at: thread) else {
                 throw BotError("This thread has been removed.")
@@ -189,6 +195,15 @@ struct Turn: Equatable, Sendable {
         let instructions: String
         let connection: Connection?
         let localModel: LocalModel
+        let region: BotRegion?
+
+        // Generate the clock line only when building the actual request.
+        // Comparing a reviewed Turn with the current one stays deterministic
+        // even if the minute changes while a confirmation is on screen.
+        func context(at time: Date = .now) -> String {
+            guard let line = region?.timestamp(at: time) else { return instructions }
+            return instructions + "\n" + line
+        }
     }
 
     let roomID: UUID
@@ -288,6 +303,7 @@ struct Turn: Equatable, Sendable {
             bot.instructions,
         ]
         if let role = bot.specialty, !role.isEmpty { lines.append("Your role on the team: " + role) }
+        if let instruction = workspace.region.languageInstruction { lines.append(instruction) }
         if room.isGroup {
             lines += [
                 "Collaborate in this group. Answer only as \(bot.name) and build on the earlier replies.",
@@ -301,7 +317,8 @@ struct Turn: Equatable, Sendable {
         for skill in bot.matchingSkills(text) { lines.append("\(skill.name): \(skill.instructions)") }
         return Speaker(
             id: bot.id, name: bot.name, instructions: lines.filter { !$0.isEmpty }.joined(separator: "\n"),
-            connection: model, localModel: bot.localModel ?? .automatic)
+            connection: model, localModel: bot.localModel ?? .automatic,
+            region: workspace.region.includeTime ? workspace.region : nil)
     }
 
     func generation(in room: Room, for speaker: Speaker, request: UUID) -> Generation {
@@ -350,7 +367,7 @@ struct Turn: Equatable, Sendable {
             history.append(Exchange(role: selfReply ? .assistant : .user, text: value))
         }
         while history.last?.role == .assistant { history.removeLast() }
-        var instructions = speaker.instructions
+        var instructions = speaker.context()
         if VoiceMemo.requested(by: draft) { instructions += VoiceMemo.instruction }
         if !room.isGroup && MailDraft.request(draft) != nil { instructions += MailDraft.instruction }
         if draft.hasWebSources { instructions += Self.webInstructions }

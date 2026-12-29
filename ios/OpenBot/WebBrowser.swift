@@ -9,6 +9,13 @@ struct CapturedPage: Identifiable {
     var date = Date()
     var links: [PageAnchor] = []
     var tables: [WebTable] = []
+    var preview: Data?
+}
+
+@MainActor private final class TabPrivacy {
+    // A session spans all its tabs. Once a person has interacted with
+    // any of them, no page in this session contributes automatic images.
+    var userVisited = false
 }
 
 // Private by default. If the owner opts in, WebKit keeps website data in a
@@ -18,7 +25,10 @@ struct CapturedPage: Identifiable {
     @ObservationIgnored let page: WKWebView
     let profile: UUID?
     private(set) var controlled = false
-    var manualInteraction = false
+    @ObservationIgnored private let privacy: TabPrivacy
+    var manualInteraction = false {
+        didSet { if manualInteraction { privacy.userVisited = true } }
+    }
     private(set) var address: URL?
     private(set) var loading = false
     private(set) var canGoBack = false
@@ -35,10 +45,13 @@ struct CapturedPage: Identifiable {
         self.profile = profile
         let configuration = WKWebViewConfiguration()
         if let tab, tab.profile == profile {
+            privacy = tab.privacy
             configuration.websiteDataStore = tab.page.configuration.websiteDataStore
         } else if let profile {
+            privacy = TabPrivacy()
             configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: profile)
         } else {
+            privacy = TabPrivacy()
             configuration.websiteDataStore = .nonPersistent()
         }
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -78,6 +91,7 @@ struct CapturedPage: Identifiable {
     }
 
     func visit(_ url: URL, userDestination: Bool = true) {
+        if !controlled { privacy.userVisited = true }
         guard WebDestination.allows(url) else {
             failure = WebDestination.invalid.message
             return
@@ -158,7 +172,7 @@ struct CapturedPage: Identifiable {
         throw BotError("No supported search box here. Take over to search this site, then tap Resume.")
     }
 
-    func capture(forTask: Bool = false) async throws -> CapturedPage {
+    func capture(forTask: Bool = false, includeImage: Bool = false) async throws -> CapturedPage {
         if let pdf, !loading, readable {
             return CapturedPage(url: pdf.url, title: pdf.title, content: pdf.text)
         }
@@ -166,16 +180,25 @@ struct CapturedPage: Identifiable {
         guard readable, !loading, let url = page.url, WebDestination.allows(url) else {
             throw BotError("Finish loading a web page before capturing it.")
         }
+        let imageAllowed = includeImage && forTask && controlled && profile == nil && !privacy.userVisited
         let output = try await page.callAsyncJavaScript(
             WebPageContents.script,
             arguments: [
                 "collectLinks": forTask, "maxTables": WebTable.tableLimit, "maxRows": WebTable.rowLimit,
+                "collectImage": imageAllowed, "imageWidth": SourceThumbnail.width,
+                "imageHeight": SourceThumbnail.height,
                 "maxColumns": WebTable.columnLimit, "maxCell": WebTable.cellLimit,
             ], in: nil, contentWorld: .defaultClient)
         try Task.checkCancellation()
-        guard epoch == stamp, !loading, url == page.url, let contents = output as? [String: Any],
-            (contents["url"] as? String).flatMap(URL.init(string:)) == url
-        else { throw BotError("The page changed. Review it again before capturing.") }
+        guard epoch == stamp, !loading, url == page.url else {
+            throw BotError("The page changed. Review it again before capturing.")
+        }
+        guard let contents = output as? [String: Any] else {
+            throw BotError("The page didn’t return readable content. Try reloading.")
+        }
+        guard (contents["url"] as? String).flatMap(URL.init(string:)) == url else {
+            throw BotError("The address changed. Review the new page before capturing.")
+        }
         guard contents["protected"] as? Bool != true else {
             throw BotError(
                 "This page needs your attention. Take over, then open the content you want the bot to read.")
@@ -192,7 +215,9 @@ struct CapturedPage: Identifiable {
         }
         return CapturedPage(
             url: url, title: contents["title"] as? String ?? "", content: snapshot.text, links: links,
-            tables: snapshot.tables)
+            tables: snapshot.tables,
+            preview: imageAllowed && controlled && !privacy.userVisited
+                ? SourceThumbnail.fromCanvas(contents["preview"] as? String) : nil)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async

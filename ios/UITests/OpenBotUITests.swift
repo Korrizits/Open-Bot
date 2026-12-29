@@ -245,7 +245,13 @@ final class OpenBotUITests: XCTestCase {
         capture("On-device mode")
         let name = element("model.name", in: app)
         open(app.buttons["models.add"], expecting: name)
-        XCTAssertEqual(name.value as? String, "CLIProxyAPI")
+        XCTAssertEqual(name.value as? String, "Custom")
+        XCTAssertFalse(app.buttons["model.browse"].isEnabled)
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        capture("Custom connection")
+        open(app.buttons["model.preset"], expecting: app.buttons["External CLIProxyAPI"])
+        app.buttons["External CLIProxyAPI"].tap()
+        XCTAssertTrue(app.buttons["model.browse"].wait(for: \.isEnabled, toEqual: true, timeout: 12))
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
         capture("Connection")
         open(app.buttons["model.browse"], expecting: app.buttons["Fetch models"])
@@ -254,8 +260,106 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertNotNil(cancel)
         cancel?.tap()
         XCTAssertTrue(app.buttons["Fetch models"].waitForNonExistence(timeout: 6))
-        XCTAssertEqual(name.value as? String, "CLIProxyAPI")
+        XCTAssertEqual(name.value as? String, "External CLIProxyAPI")
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
+    }
+
+    @MainActor func testModelCheckIsExplicitAndDoesNotSendOrClearTheChatDraft() {
+        let app = launch(["--chat-preview", "--photo-review"])
+        let prompt = element("chat.prompt", in: app)
+        waitFor(prompt)
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
+        open(app.buttons["home.settings"], expecting: app.buttons["Models"])
+        let manage = app.buttons.matching(identifier: "models.manage").firstMatch
+        open(app.buttons["Models"], expecting: manage)
+        let check = app.buttons.matching(identifier: "connection.test").firstMatch
+        open(manage, expecting: check)
+        XCTAssertFalse(element("connection.success", in: app).exists)
+        open(check, expecting: app.alerts.firstMatch)
+        XCTAssertTrue(
+            app.alerts.firstMatch.staticTexts.matching(
+                NSPredicate(
+                    format: "label CONTAINS %@ AND label CONTAINS %@", "example.org", "Reply with OK.")
+            ).firstMatch.exists)
+        capture("Confirm connection check")
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(element("connection.success", in: app).exists)
+        open(check, expecting: app.alerts.buttons["Send test"])
+        open(app.alerts.buttons["Send test"], expecting: element("connection.success", in: app))
+        capture("Connection received reply")
+        let toggle = app.switches.matching(identifier: "connection.stream").firstMatch
+        waitFor(toggle)
+        XCTAssertEqual(toggle.value as? String, "1")
+        setSwitch(toggle, to: "0")
+        let save = app.buttons.matching(identifier: "connection.save").firstMatch
+        waitFor(save)
+        XCTAssertFalse(check.isEnabled)
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(check.isEnabled)
+        XCTAssertFalse(element("connection.success", in: app).exists)
+        open(app.buttons["connection.close"], expecting: manage)
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["settings.connected"])
+        dismissSheet(app.buttons["Done"], returningTo: app.buttons["home.settings"])
+        open(
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Scout")).firstMatch,
+            expecting: prompt)
+        XCTAssertEqual(prompt.value as? String, "Which color is this?")
+        XCTAssertFalse(app.staticTexts["OK"].exists)
+    }
+
+    @MainActor func testTimeInAnotherCityUsesLocalAnswerAndClockSharingIsOffByDefault() {
+        let app = launch()
+        let prompt = element("chat.prompt", in: app)
+        open(app.buttons["welcome.start"], expecting: prompt)
+        send("What time is it in Tokyo?", in: app)
+        let clock = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Asia/Tokyo")).firstMatch
+        waitFor(clock)
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+        capture("Offline city time")
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
+        let settings = element("settings.region", in: app)
+        open(app.buttons["home.settings"], expecting: settings)
+        let zone = element("region.zone", in: app)
+        open(settings, expecting: zone)
+        let include = app.switches.matching(identifier: "region.context").firstMatch
+        waitFor(include)
+        XCTAssertEqual(include.value as? String, "0")
+        capture("Bot language and time")
+        open(zone, expecting: app.searchFields.firstMatch)
+        type("Tokyo", into: app.searchFields.firstMatch, in: app)
+        let tokyo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Asia/Tokyo")).firstMatch
+        open(tokyo, expecting: zone)
+        XCTAssertTrue(app.searchFields.firstMatch.waitForNonExistence(timeout: 10))
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label == %@", "Asia/Tokyo")).firstMatch)
+        XCTAssertEqual(include.value as? String, "0")
+    }
+
+    @MainActor func testKeychainStoresReplacesAndRemovesOnlyTheChosenModelKey() {
+        let app = launch(["--test-keychain"])
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 45))
+        XCTAssertTrue(
+            app.staticTexts["Keychain replacement verified"].exists, app.alerts.firstMatch.debugDescription)
+    }
+
+    @MainActor func testHuggingFaceAuthorizationRequiresPublicClientAndCanCancelOffline() {
+        let app = launch()
+        open(app.buttons["welcome.models"], expecting: app.buttons["models.providers"])
+        open(app.buttons["models.providers"], expecting: app.searchFields.firstMatch)
+        type("Hugging Face", into: app.searchFields.firstMatch, in: app)
+        let login = app.buttons["provider.hub.login"]
+        open(app.buttons["provider.Hugging Face"], expecting: login)
+        let request = app.buttons["hub.request"]
+        open(login, expecting: request)
+        XCTAssertFalse(request.isEnabled)
+        capture("Hugging Face device setup")
+        type("public-test", into: app.textFields["hub.client"], in: app)
+        XCTAssertTrue(request.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        // Cancel before asking a live provider for a code.
+        dismissSheet(app.buttons["hub.cancel"], returningTo: login)
+        XCTAssertFalse(app.buttons["provider.save"].isEnabled)
     }
 
     @MainActor func testPublicProviderCatalogOnPhoneWithoutSendingCredentials() throws {
@@ -406,6 +510,74 @@ final class OpenBotUITests: XCTestCase {
     }
 
     #if targetEnvironment(simulator)
+        @MainActor private func homeRequest(_ text: String) -> XCUIApplication {
+            let app = launch(["--test-home"])
+            let prompt = element("chat.prompt", in: app)
+            open(app.buttons["welcome.start"], expecting: prompt)
+            type(text, into: prompt, in: app)
+            open(app.buttons["chat.send"], expecting: app.buttons["Open Apple Home controls"])
+            open(app.buttons["Open Apple Home controls"], expecting: app.buttons["homeKit.connect"])
+            capture("Connect Apple Home")
+            XCTAssertFalse(element("homeKit.receipt", in: app).exists)
+            return app
+        }
+
+        @MainActor func testAppleHomeControlNeedsExplicitConfirmationAndKeepsAPrivateReceipt() {
+            let app = homeRequest("Turn on the study lamp")
+            let item = element("homeKit.item.Reading lamp", in: app)
+            open(app.buttons["homeKit.connect"], expecting: item)
+            XCTAssertFalse(element("homeKit.item.Front door", in: app).exists)
+            capture("Apple Home filter")
+            let turnOn = app.buttons["homeKit.set.On"]
+            open(item, expecting: turnOn)
+            let confirm = app.alerts.buttons["Confirm change"].firstMatch
+            open(turnOn, expecting: confirm)
+            capture("Review accessory change")
+            app.alerts.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 12))
+            XCTAssertFalse(element("homeKit.receipt", in: app).exists)
+            open(turnOn, expecting: confirm)
+            confirm.tap()
+            waitFor(element("homeKit.receipt", in: app))
+            waitFor(app.buttons["homeKit.set.Off"])
+            XCTAssertFalse(turnOn.exists)
+            capture("Updated Apple Home accessory")
+            open(
+                app.navigationBars["Reading lamp"].buttons["BackButton"].firstMatch,
+                expecting: app.buttons["homeKit.done"])
+            dismissSheet(app.buttons["homeKit.done"], returningTo: app.buttons["Close"])
+            waitFor(element("phone.receipt", in: app))
+            dismissSheet(app.buttons["Close"], returningTo: element("chat.prompt", in: app))
+            message("Reading lamp is on.", in: app)
+            XCTAssertFalse(app.buttons["chat.send"].exists)
+            XCTAssertNotEqual(element("chat.prompt", in: app).value as? String, "Turn on the study lamp")
+            capture("Private Apple Home receipt")
+            XCTAssertFalse(element("message.bot", in: app).exists)
+        }
+
+        @MainActor func testSecurityAccessoryRequiresDeviceAuthenticationAndLeavesDraftAlone() {
+            let request = "Unlock the front door"
+            let app = homeRequest(request)
+            let item = element("homeKit.item.Front door", in: app)
+            open(app.buttons["homeKit.connect"], expecting: item)
+            open(item, expecting: app.buttons["homeKit.set.Unlocked"])
+            let confirm = app.alerts.buttons["Authenticate and change"].firstMatch
+            open(app.buttons["homeKit.set.Unlocked"], expecting: confirm)
+            capture("Security confirmation")
+            // The fixture never prompts the OS or approves authentication.
+            confirm.tap()
+            waitFor(element("homeKit.issue", in: app))
+            XCTAssertFalse(element("homeKit.receipt", in: app).exists)
+            open(app.buttons["homeKit.refresh"], expecting: app.buttons["homeKit.set.Unlocked"])
+            open(
+                app.navigationBars["Front door"].buttons["BackButton"].firstMatch,
+                expecting: app.buttons["homeKit.done"])
+            dismissSheet(app.buttons["homeKit.done"], returningTo: app.buttons["Close"])
+            dismissSheet(app.buttons["Close"], returningTo: app.buttons["chat.send"])
+            XCTAssertEqual(element("chat.prompt", in: app).value as? String, request)
+            XCTAssertFalse(element("message.user", in: app).exists)
+        }
+
         @MainActor func testSystemTimerCanPauseResumeAndCancel() throws {
             try XCTSkipUnless(
                 ProcessInfo.processInfo.environment["OPENBOT_ALARM"] == "1",
@@ -422,11 +594,23 @@ final class OpenBotUITests: XCTestCase {
             start.press(forDuration: 0.18)
             let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             let promptAlert = system.alerts.firstMatch
-            if promptAlert.waitForExistence(timeout: 6) {
-                XCTAssertTrue(
-                    promptAlert.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'alarm'"))
-                        .firstMatch.exists)
-                promptAlert.buttons["Allow"].tap()
+            if promptAlert.waitForExistence(timeout: 12) {
+                // On a busy simulator SpringBoard can expose the new alert
+                // before its first tap is effective. Only act on this app's
+                // timer question, and verify that it actually disappeared.
+                for _ in 0..<2 {
+                    let alarm = promptAlert.staticTexts.matching(
+                        NSPredicate(format: "label CONTAINS[c] 'alarm' AND label CONTAINS[c] 'Open Bot'"))
+                    guard alarm.firstMatch.exists else {
+                        XCTFail("Expected the Open Bot alarm permission prompt.")
+                        return
+                    }
+                    let allow = promptAlert.buttons["Allow"]
+                    XCTAssertTrue(allow.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                    allow.press(forDuration: 0.2)
+                    if promptAlert.waitForNonExistence(timeout: 5) { break }
+                }
+                XCTAssertTrue(promptAlert.waitForNonExistence(timeout: 5))
             }
             waitFor(element("clock.saved", in: app))
             waitFor(app.buttons["Pause"])
@@ -570,6 +754,56 @@ final class OpenBotUITests: XCTestCase {
         open(app.buttons["web.saved.browse"], expecting: app.buttons["web.open"])
         XCTAssertTrue(app.buttons["web.open"].label.contains("python.org"))
         XCTAssertFalse(app.buttons["web.capture"].exists)
+    }
+
+    @MainActor func testArticleThumbnailsAppearWithTheirCitationsAndCanBeDisabled() {
+        let app = launch(["--chat-preview", "--test-article-cards"])
+        let first = app.buttons["web.saved.0"].firstMatch
+        let second = app.buttons["web.saved.1"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 80))
+        waitFor(second)
+        XCTAssertTrue(first.label.contains("Birch Loop"))
+        XCTAssertTrue(second.label.contains("Ridge Trail"))
+        XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        capture("Website comparison cards")
+        open(second, expecting: element("web.saved.excerpt", in: app))
+        XCTAssertTrue(element("web.saved.excerpt", in: app).label.contains("steep climb"))
+        capture("Saved website preview")
+        dismissSheet(app.buttons["Done"], returningTo: first)
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
+        open(app.buttons["home.settings"], expecting: app.buttons["settings.browser"])
+        let previews = app.switches["browser.previews"].firstMatch
+        open(app.buttons["settings.browser"], expecting: previews)
+        setSwitch(previews, to: "0")
+        capture("Browser privacy")
+    }
+
+    @MainActor func testSharedBrowserHasAnIndependentSessionAndReturnsToPersonalData() {
+        let app = launch(["--chat-preview", "--test-shared-browser"])
+        let selected = app.switches["web.useShared"].firstMatch
+        let prefs = app.buttons["web.settings"]
+        let manage = app.buttons["web.siteData"]
+        let personal = app.buttons["Remove example.net"]
+        let shared = app.buttons["Remove example.org"]
+        open(app.buttons["chat.send"], expecting: selected)
+        XCTAssertEqual(selected.value as? String, "0")
+        open(prefs, expecting: manage)
+        open(manage, expecting: personal)
+        XCTAssertFalse(shared.exists)
+        dismissSheet(app.buttons["web.data.done"], returningTo: prefs)
+        setSwitch(selected, to: "1")
+        capture("Shared browser enabled")
+        open(prefs, expecting: manage)
+        open(manage, expecting: shared)
+        XCTAssertFalse(personal.exists)
+        capture("Shared website data")
+        open(shared, expecting: app.buttons["Remove website data"])
+        open(app.buttons["Remove website data"], expecting: element("web.noData", in: app))
+        dismissSheet(app.buttons["web.data.done"], returningTo: prefs)
+        setSwitch(selected, to: "0")
+        open(prefs, expecting: manage)
+        open(manage, expecting: personal)
+        XCTAssertFalse(shared.exists)
     }
 
     @MainActor func testSavedWebsiteDataSeparatedClearedAndReopened() {
@@ -825,6 +1059,40 @@ final class OpenBotUITests: XCTestCase {
         capture("Chat preview")
         open(app.buttons["chat.plus"], expecting: app.buttons["Offline tools"])
         capture("Composer tools")
+    }
+
+    @MainActor func testSharedTextAndNoteAppendToAnUnsentDraft() {
+        let app = launch(["--share-queue"])
+        let item = app.buttons["shares.item"].firstMatch
+        waitFor(item)
+        capture("Shared items")
+        let attach = app.buttons["Attach to Robin"]
+        open(item, expecting: attach)
+        waitFor(app.staticTexts["When should I go?"])
+        capture("Shared text review")
+        open(attach, expecting: app.buttons["Remove Shared text.txt"])
+        XCTAssertEqual(
+            element("chat.prompt", in: app).value as? String, "Unsent field notes\n\nWhen should I go?")
+        XCTAssertFalse(element("message.user", in: app).exists)
+        capture("Shared attachment in draft")
+    }
+
+    @MainActor func testSendFromTheShareExtensionTargetsTheLocalBotAndPreservesItsDraft() {
+        let app = launch(["--share-queue", "--share-send"])
+        message("Take the morning trail.", in: app)
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Unsent field notes")
+        XCTAssertFalse(app.buttons["shares.item"].firstMatch.exists)
+        capture("On device shared answer")
+    }
+
+    @MainActor func testSharedLinkWaitsForWebsiteApproval() {
+        let app = launch(["--share-queue", "--share-link"])
+        let attach = app.buttons["Attach to Robin"]
+        open(app.buttons["shares.item"].firstMatch, expecting: attach)
+        open(attach, expecting: app.buttons["chat.send"])
+        XCTAssertFalse(element("message.user", in: app).exists)
+        open(app.buttons["chat.send"], expecting: app.buttons["web.run"])
+        capture("Website approval from share")
     }
 
     @MainActor func testIncomingFileKeepsDraftUnsent() {

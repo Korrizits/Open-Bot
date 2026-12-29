@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.6.0 · iPhone
+
+- Send selections, photos and files to an on-device bot from the iOS Share sheet. Open shared links in the browser after checking the destination.
+- Give chosen bots access to one signed-in browser for a task. Manage cookies separately for shared and personal browsing.
+- See article previews with the answer that cites them. Turn previews off and clear the images in Browser settings.
+- Connect five custom API formats through the phone’s embedded CLIProxyAPI library. Test saved models with a short prompt, refresh the model list and replace API keys in place.
+- Sign in to Hugging Face with your own public device client or use an inference token.
+- Choose a language and time zone. Ask for a local date or time offline.
+- Check an Apple Home accessory and confirm changes from the phone. HomeKit and the Share inbox need matching signing capabilities. A local clipboard fallback is available for sharing.
+
 ## 0.5.0 · iPhone
 
 - Reply in a thread and return to it through chat, search or a linked bot answer. Keep separate drafts in each conversation.

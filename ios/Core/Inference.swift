@@ -65,7 +65,7 @@ struct ModelDriver: Inference {
             if let account = model.accountID, model.gateway == .chatGPT {
                 key = try await ChatGPTAccounts.shared.access(account)
             } else {
-                key = model.hasKey ? try secrets.read(model.id) : ""
+                key = model.hasKey ? try secrets.read(model.keySlot) : ""
             }
             try Task.checkCancellation()
             return try await DirectSession().complete(model, key: key, generation: generation, update: update)

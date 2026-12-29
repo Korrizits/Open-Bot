@@ -3,20 +3,32 @@ import Security
 
 // Credentials never cross the Codable model boundary. Use a fresh account
 // for a replacement connection so an old key cannot follow a changed host.
-struct SecretStore: Sendable {
+struct KeySlot: Codable, Equatable, Hashable, Sendable {
+    let model: UUID
+    let version: UUID?
+    var account: String { model.uuidString + (version.map { "." + $0.uuidString } ?? "") }
+}
+
+protocol ModelKeys: Sendable {
+    func save(_ key: String, id: KeySlot) throws
+    func read(_ id: KeySlot) throws -> String
+    func remove(_ id: KeySlot) throws
+}
+
+struct SecretStore: ModelKeys {
     private var service: String { (Bundle.main.bundleIdentifier ?? "app.openbot") + ".model-key" }
 
-    private func query(_ id: UUID) -> [String: Any] {
+    private func query(_ id: KeySlot) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: id.uuidString,
+            kSecAttrAccount as String: id.account,
             kSecAttrSynchronizable as String: false,
             kSecUseDataProtectionKeychain as String: true,
         ]
     }
 
-    func save(_ key: String, id: UUID) throws {
+    func save(_ key: String, id: KeySlot) throws {
         guard !key.isEmpty else { return }
         var item = query(id)
         item[kSecValueData as String] = Data(key.utf8)
@@ -26,7 +38,7 @@ struct SecretStore: Sendable {
         }
     }
 
-    func read(_ id: UUID) throws -> String {
+    func read(_ id: KeySlot) throws -> String {
         var item = query(id)
         item[kSecReturnData as String] = true
         item[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -39,7 +51,7 @@ struct SecretStore: Sendable {
         return value
     }
 
-    func remove(_ id: UUID) throws {
+    func remove(_ id: KeySlot) throws {
         let status = SecItemDelete(query(id) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw BotError("Unlock your phone to remove this key from Keychain.")

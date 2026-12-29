@@ -15,13 +15,15 @@ Qwen works best with short requests. It can make mistakes. This build reserves 5
 
 ## Get it onto a phone
 
-The GitHub release includes an **unsigned device IPA**. A stock iPhone requires an Apple signature and provisioning for both the app and its embedded Live Activity extension. The embedded model framework must be signed too. An unsigned IPA cannot be installed by opening it in Files.
+The GitHub release includes an **unsigned device IPA**. A stock iPhone requires an Apple signature and provisioning for the app and its embedded Live Activity and Share extensions. The embedded model framework must be signed too. An unsigned IPA cannot be installed by opening it in Files.
 
 ### Install a release
 
-Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.5.0-iPhone-unsigned.ipa`.
+Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.6.0-iPhone-unsigned.ipa`.
 
-If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load the IPA and use Apple ID signing. Keep the embedded extension enabled so Live Activities and Dynamic Island work. Leave file sharing off to keep the workspace private. A paired phone with Wi-Fi sync enabled can install over the local network. Unlock it if prompted. With a free Apple account the signature lasts seven days, so refresh the same app with the same account before it expires.
+If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load the IPA and use Apple ID signing. Keep both extensions enabled to use Live Activities, Dynamic Island and the Share sheet. Leave file sharing off to keep the workspace private. A paired phone with Wi-Fi sync enabled can install over the local network. Unlock it if prompted. With a free Apple account the signature lasts seven days, so refresh the same app with the same account before it expires.
+
+**Signing capabilities.** Apple Home needs the HomeKit entitlement. Direct sharing needs a matching App Group for Open Bot and its Share extension. If your account or signing tool omits these capabilities, Apple Home may be unavailable and you can still use the clipboard option in the Share extension. See [sharing from another app](#share-from-another-app).
 
 When you update, keep the same signing account and app identifier. Deleting the old app can remove your local workspace. If signing fails, review the reported certificate or provisioning limit before changing any signing settings.
 
@@ -38,13 +40,13 @@ open ios/OpenBot.xcodeproj
 ```
 
 1. Select the OpenBot scheme.
-2. Add your Apple Account in Xcode Settings. Under Signing & Capabilities select your team for both OpenBot and OpenBotActivity. Leave automatic signing enabled.
-3. If Xcode requests a unique identifier, set the project’s `OPENBOT_BUNDLE_ID` build setting to your own reverse-DNS identifier for Debug and Release. The widget ID inherits it with an `.activity` suffix.
+2. Add your Apple Account in Xcode Settings. Under Signing & Capabilities select your team for OpenBot, OpenBotActivity and OpenBotShare. Leave automatic signing enabled.
+3. If Xcode requests a unique identifier, set the project’s `OPENBOT_BUNDLE_ID` build setting to your own reverse-DNS identifier for Debug and Release. The extension IDs inherit it with `.activity` and `.share` suffixes. Configure `group.<your bundle identifier>` for the app and OpenBotShare. Enable HomeKit on the main target for Apple Home.
 4. Choose your paired iPhone, enable Developer Mode when prompted, and run with ⌘R. Apple documents [running on devices](https://developer.apple.com/documentation/xcode/running-your-app-in-simulator-or-on-a-device) and [signed distribution](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases).
 
-No signing material is checked in. For an independently signed export, archive the OpenBot scheme in Xcode and export using a distribution method available to your team. Keep the Live Activity extension and llama framework embedded and signed.
+No signing material is checked in. For an independently signed export, archive the OpenBot scheme in Xcode and export using a distribution method available to your team. Keep both extensions and the llama framework embedded and signed.
 
-If both targets already have working local signing profiles, you can use the archive script from the repository root. Supply your Apple Team ID and your own bundle identifier. A third argument can point to an existing Xcode export options plist for a local signed IPA.
+If all three targets already have working local signing profiles, you can use the archive script from the repository root. Supply your Apple Team ID and your own bundle identifier. A third argument can point to an existing Xcode export options plist for a local signed IPA.
 
 ```sh
 ios/Scripts/archive.sh "$TEAM_ID" "$BUNDLE_ID"
@@ -55,6 +57,7 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 
 ## In the app
 
+- In **Settings → Language & time**, pick a preferred language for replies and speech. You can choose a time zone or follow the phone. Try `/time Tokyo` or `/date` offline. Turn on **Include date and time in prompts** to share the current date, time and offset with selected models.
 - Tap the name at the top of a chat to edit a bot’s name, shape, color, role and model. Duplicate a role without copying chat, learned memory or files. Copied routines start paused.
 - Use **+** on the Bots screen to create bots or a group of two to six. Long-press a conversation to pin, hide, duplicate or mark it unread. Search covers messages, bots, groups, files and routines.
 - In groups, type `@` to choose one or more members. Replying to a bot addresses it. An ordinary message or `@everyone` includes all members in sequence. Earlier replies appear in later members’ context.
@@ -69,6 +72,7 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - Add photos, camera images, UTF-8 text or readable PDFs with **+**. Tap a file to review the extracted text. Each message accepts four files, up to 12 MB each. Vision reads image text and suggests labels locally. Each excerpt is capped at 4,000 characters. Apple Intelligence can require a shorter total prompt.
 - For a connected model that accepts images, attach a photo in a private chat. **Send text only** includes the file name, recognized words and labels. Choose **Send with 1 photo** or the corresponding count to add the pictures for this message only. Each JPEG is resized to a maximum edge of 1,280 pixels and capped at 1 MB. The option requires a vision-capable model. Local models use on-device recognition and labels.
 - In an individual chat, open **+ → This iPhone** or **Settings → Connected apps**. Choose the contact details, events or reminders to put in a draft. Calendar and reminder changes use your phone’s accounts. A location request can add a one-time position with the accuracy allowed by iOS.
+- Choose **+ → This iPhone → Apple Home** to connect and select an accessory. Check its current state, review a change and confirm. Sensitive changes such as unlocking a door also require device authentication. The phone checks the accessory again before applying the change. A private status in chat stays out of the model’s context.
 - Try “Book a 30-min intro with Jordan next week. Prefer mornings.” The app looks for openings locally and rechecks a chosen time before opening the system event editor. Save there to add it to the calendar. This does not invite Jordan.
 - Ask to start a timer or set an alarm. Confirm before scheduling with AlarmKit. You can pause or resume a countdown and cancel alarms created by Open Bot.
 - Try “Draft an email to paul@example.org about Friday.” The card lets you correct the subject and text before opening Mail. The address comes from your request. Send or cancel in Mail.
@@ -78,6 +82,12 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - Tap the voice chat control below the header to expand the call. Minimize it to read the chat. End the call there, press the Action Button shortcut again or leave the conversation.
 - Voice chat pauses when you leave the app. Dictation normally stops for review. With **Settings → Continue dictation in background** enabled and a Live Activity active, a dictation you start can continue for up to 56 seconds total. You can cancel from the Live Activity. iOS controls [background audio](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/playandrecord) and widget presentation.
 - Shortcuts include List Bots, Send Message, Start Dictation and Start Voice Chat. The primary bot is the default. Send Message opens a draft for review if a destination is external, work is ongoing or the chat already has a draft. Siri itself follows your Apple settings.
+
+## Share from another app
+
+Use **Share → Open Bot** for one selection, web link, photo, PDF or text file up to 12 MB. Add an instruction and choose a visible bot. With a matching App Group, the extension saves the item on this iPhone for up to 24 hours. A send to an available on-device bot runs when you next open Open Bot. Your existing draft stays in place. Choose **Save as draft** to hold it instead. Links always require a browser decision. A changed recipient, a busy bot or a hosted model may require review in **Bots → + → Shared items**.
+
+If the shared inbox is unavailable, copy the item in the extension, then choose **Bots → + → Shared items → Paste** in Open Bot. The copy stays on this phone for up to five minutes. Other apps with clipboard access can read it. Review and add it to a draft before sending.
 
 ## Messaging another bot
 
@@ -110,7 +120,11 @@ The browser reads visible HTML table cells, including many merged headers. It ca
 
 **Tabs and offline reading.** Open **Tabs and offline pages** to switch between up to four tabs in this session. Closing the browser closes the tabs. Use **Browser settings → Save for offline** to keep up to 120,000 characters of readable page text in this chat. Reopen it from the tab list without loading the website. Sharing a passage adds a short excerpt to a draft. Removing website data leaves saved copies and chat excerpts in place.
 
-Private sessions are the default. Turn on **Keep website data for this chat** before opening a site to reuse its cookies and site storage on this phone. **Browser settings → Website data** lists saved sites and lets you remove one domain. **Clear website data** signs you out of the websites in that browser. Switching to private browsing leaves earlier saved data in place. Chat excerpts are separate. A bot researching for another bot always uses a private browser.
+Private sessions are the default. Turn on **Keep website data for this chat** before opening a site to reuse its cookies and site storage on this phone. **Browser settings → Website data** lists saved sites and lets you remove one domain. **Clear website data** signs you out of the websites in that browser. Switching to private browsing leaves earlier saved data in place. Chat excerpts are separate.
+
+**Share sign-ins between bots.** Choose the bots in **Settings → Browser**, then enable **Use shared browser** for a task. The shared store starts empty and is separate from each chat’s saved sites. A delegated request requires access for both bots. Removing a bot’s access leaves website data in the shared store. You can clear one site or the whole store in Settings.
+
+**Website previews.** A cited page can show a small preview under an answer if a readable article image has loaded. Tap a source for details. Previews are stored separately on the phone. Turning off **Save website previews** under **Settings → Browser** removes the saved images. Previews are limited to bot-controlled private sessions. Taking over a tab disables image capture for the session.
 
 Website requests need a connection. Visiting a site discloses normal browser information and may use that site's saved session. A search engine receives your query. Check excerpts from signed-in pages carefully. Automated browsing follows links and supported GET searches. You handle passwords, challenges and other form submissions. Some websites block embedded browsers or require manual navigation.
 
@@ -123,7 +137,7 @@ Website requests need a connection. Visiting a site discloses normal browser inf
 | **Connect GPT → ChatGPT plan** | Choose **Continue with ChatGPT**. Sign in with OpenAI, return to Open Bot and select an eligible model. You can save more than one account or workspace. [ChatGPT sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) uses your plan or credits for eligible requests. |
 | **Connect GPT → API key** | Paste your own OpenAI API key. API usage has separate billing. |
 | **Connect a provider** | Choose a preset and enter the provider’s API credentials. For OpenRouter you can instead choose **Sign in with OpenRouter** and review the key’s spending limit and expiry in the consent page. |
-| **Connect a model** | Configure your own compatible base URL and optional key for Chat Completions, Responses, Messages, Gemini or Ollama. |
+| **Connect a custom model** | Configure your own compatible base URL and optional key for Chat Completions, Responses, Messages, Gemini or Ollama. |
 
 Save the connection, then tap the bot name in chat to select it. The phone doesn't switch the workspace to that provider just because you added an account. Review the destinations on each online send. A provider can receive the instructions, recent context, relevant memories, current message and submitted excerpts. A connected service can charge for use, store data or forward a request.
 
@@ -133,7 +147,8 @@ The preset list includes Grok, xAI, OpenAI, Anthropic, Gemini, Vertex AI Express
 
 - Select a model ID from the provider when available, or type an exact ID. Fetching a list sends a catalog request and your entered credential to that service. Some catalogs are incomplete or require a key.
 - Vertex AI Express, Meta AI, Cohere, Amazon Bedrock and Azure OpenAI use manual model IDs. Choose the appropriate region for Bedrock or enter the resource name and deployment for Azure.
-- ChatGPT and OpenRouter have browser sign-in flows. The remaining presets use API credentials. A consumer subscription does not necessarily grant API access. The app does not import credentials from desktop clients.
+- ChatGPT and OpenRouter have browser sign-in flows. For **Hugging Face**, choose a token or **Sign in with Hugging Face**. The [device code flow](https://huggingface.co/docs/hub/en/oauth) requires your own public client ID with device authorization and Inference Providers access. No client secret is required. Other presets use API credentials. A consumer subscription does not necessarily grant API access. The app does not import credentials from desktop clients.
+- Reopen a connection to update its model or replace an API credential. Confirm **Test connection** to send a fixed, short prompt without your messages or files. The provider can bill the test. The app discards the reply.
 - If you already run an external proxy, give it a trusted HTTPS base URL. `http://127.0.0.1:8317/v1` points to a separate listener on **the iPhone itself**. Leave this custom connection unused for the built-in routes. Cleartext LAN connections, credentials in URLs and model request redirects are rejected.
 
 ## Storage and privacy
@@ -144,7 +159,7 @@ Delete a bot to remove the local chat, files, notes and routines it owns. Delete
 
 ## What runs where
 
-Open Bot implements phone-native versions of the workflows described in the [mobile guide](https://docs.grok.com/grok-bot/mobile). It uses its own icon, data store and model selection. It has no Grok cloud workspace, shared desktop, hosted scheduler, organization permissions or cross-device sync. It cannot access another app's private data or run a permanent background model server. Apple Home control requires additional signing capabilities and is outside this build. Voice, alarms, Live Activities and access to personal data follow iOS permissions and device availability.
+Open Bot implements phone-native versions of the workflows described in the [mobile guide](https://docs.grok.com/grok-bot/mobile). It uses its own icon, data store and model selection. It has no Grok cloud workspace, shared desktop, hosted scheduler, organization permissions or cross-device sync. It cannot access another app's private data or run a permanent background model server. Apple Home needs a compatible signing profile, a configured home and access to the relevant accessories. Voice, alarms, Live Activities and access to personal data follow iOS permissions and device availability.
 
 ## Developer checks
 
@@ -160,7 +175,7 @@ ios/Scripts/test-offline-model.sh
 ios/Scripts/test-optional-model.sh
 OPENBOT_IOS_SPEECH=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --filter memoRecording
 ios/Scripts/package.sh
-ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.5.0-iPhone-unsigned.ipa
+ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.6.0-iPhone-unsigned.ipa
 ```
 
 - The Node harness provides a temporary loopback fixture for the five protocols, including stream decoding, model lists and rejected redirects. `--all` includes the Swift suite. `OPENBOT_IOS_APPLE=1` opts into a real request to the Mac’s on-device model. Node is only a test tool.

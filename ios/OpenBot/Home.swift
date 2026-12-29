@@ -18,6 +18,8 @@ struct WorkspaceHome: View {
     @State private var query = ""
     @State private var editor: Editor?
     @State private var adding = false
+    @State private var shares = SharedItems()
+    @Environment(\.scenePhase) private var phase
     @State private var settings = false
     @State private var models = false
     @FocusState private var search: Bool
@@ -61,6 +63,9 @@ struct WorkspaceHome: View {
                 open(id)
             }
         }
+        .sheet(isPresented: $shares.showing) {
+            SharedItemsView(shares: shares) { id in open(id) }
+        }
         .sheet(item: $editor) { item in
             Profile(item.room, creating: item.creating) { id in
                 if let id { path = [ChatRoute(id: id)] } else { path = [] }
@@ -80,6 +85,13 @@ struct WorkspaceHome: View {
             }.interactiveDismissDisabled()
         }
         .sheet(item: $scheduled) { RoutineSheet(route: $0) }
+        .onChange(of: app.state.shareRecipients, initial: true) { _, recipients in
+            shares.publish(recipients)
+        }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            await shares.receive(in: app) { id in open(id) }
+        }
         .onChange(of: path.last?.id, initial: true) { _, id in app.focus(id) }
         .onChange(of: launcher.request, initial: true) { _, request in
             guard let request else { return }
@@ -101,6 +113,13 @@ struct WorkspaceHome: View {
     private var conversations: some View {
         VStack(spacing: 0) {
             List {
+                if !shares.pending.isEmpty {
+                    Button {
+                        shares.showing = true
+                    } label: {
+                        Label("Shared items (\(shares.pending.count))", systemImage: "tray")
+                    }.accessibilityIdentifier("home.shares")
+                }
                 if query.trimmed.isEmpty {
                     let rooms = app.state.visible
                     let pinned = rooms.filter(\.pinned)
@@ -145,6 +164,7 @@ struct WorkspaceHome: View {
                 .confirmationDialog("New chat", isPresented: $adding) {
                     Button("New Bot") { newRoom(false) }
                     Button("New group chat") { newRoom(true) }
+                    Button("Shared items") { shares.showing = true }
                     Button("Cancel", role: .cancel) {}
                 }
             }

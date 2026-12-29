@@ -77,6 +77,7 @@ struct ModelList: View {
     @State private var adding = false
     @State private var gpt = false
     @State private var removing: Connection?
+    @State private var managing: Connection?
     @State private var problem: String?
 
     var body: some View {
@@ -140,16 +141,26 @@ struct ModelList: View {
             Section {
                 ForEach(app.state.models) { model in
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(model.name).font(.headline)
-                            Text(model.model).font(.subheadline)
-                            Text(model.gateway?.label ?? model.host).font(.footnote).foregroundStyle(.secondary)
+                        Button {
+                            managing = model
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(model.name).font(.headline)
+                                    Text(model.model).font(.subheadline)
+                                    Text(model.gateway?.label ?? model.host).font(.footnote).foregroundStyle(
+                                        .secondary)
+                                }.multilineTextAlignment(.leading)
+                                Spacer()
+                                if model.hasKey {
+                                    Image(systemName: "key.fill").font(.caption).foregroundStyle(.secondary)
+                                        .accessibilityLabel("Key saved")
+                                }
+                                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                            }.contentShape(.rect)
                         }
-                        Spacer()
-                        if model.hasKey {
-                            Image(systemName: "key.fill").font(.caption).foregroundStyle(.secondary)
-                                .accessibilityLabel("Key saved")
-                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("models.manage")
                         Button(role: .destructive) {
                             removing = model
                         } label: {
@@ -162,20 +173,21 @@ struct ModelList: View {
                 Button {
                     adding = true
                 } label: {
-                    Label("Custom endpoint or external proxy", systemImage: "plus")
+                    Label("Connect a custom model", systemImage: "plus")
                 }
                 .accessibilityIdentifier("models.add")
             } header: {
                 Text("Direct connections")
             } footer: {
                 Text(
-                    "Choose a connection from a bot’s profile to use it. You’ll review each send. Your phone connects directly to that provider."
+                    "Tap a connection to edit or test it. Choose it in a bot’s profile to use it. You’ll review each send."
                 )
             }
         }
         .navigationTitle("Models")
         .sheet(isPresented: $adding) { NewConnection() }
         .sheet(isPresented: $gpt) { GPTSetup() }
+        .sheet(item: $managing) { ConnectionSettings(connection: $0) }
         .confirmationDialog(
             "Remove \(removing?.name ?? "connection")?", isPresented: .hasValue($removing),
             titleVisibility: .visible, presenting: removing
@@ -204,11 +216,12 @@ struct NewConnection: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Provider", selection: $preset) {
+                    Picker("Preset", selection: $preset) {
                         ForEach(Connection.presets.indices, id: \.self) { index in
                             Text(Connection.presets[index].name).tag(index)
                         }
                     }
+                    .accessibilityIdentifier("model.preset")
                     .onChange(of: preset) { _, next in
                         key = ""
                         connection = Connection.presets[next]
@@ -256,14 +269,19 @@ struct NewConnection: View {
                     )
                 }
                 Section {
-                    Label("Direct to \(connection.host)", systemImage: "network")
+                    Label("Built-in CLIProxyAPI", systemImage: "iphone")
+                    if !connection.base.trimmed.isEmpty {
+                        Label("Direct to \(connection.host)", systemImage: "network")
+                    }
                 } footer: {
-                    if Connection.presets[preset].name == "CLIProxyAPI" {
+                    if Connection.presets[preset] == Connection.externalProxy {
                         Text(
                             "127.0.0.1 means this iPhone. For a proxy on a Mac or PC, enter its trusted HTTPS address ending in /v1. A proxy is optional. Saving makes no request."
                         )
                     } else {
-                        Text("Saving a connection makes no request. The provider may charge for use.")
+                        Text(
+                            "Enter your provider’s HTTPS base URL. The built-in library prepares requests on this iPhone. Saving makes no request. Your provider may charge for use."
+                        )
                     }
                 }
             }
@@ -298,7 +316,9 @@ struct NewConnection: View {
 struct ModelBrowser: View {
     let connection: Connection
     let key: String
+    var saved = false
     let select: (String) -> Void
+    @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @State private var identifiers: [String]?
@@ -351,7 +371,11 @@ struct ModelBrowser: View {
             .task(id: attempt) {
                 problem = nil
                 do {
-                    identifiers = try await DirectSession().models(connection, key: key)
+                    if saved {
+                        identifiers = try await app.catalog(for: connection)
+                    } else {
+                        identifiers = try await DirectSession().models(connection, key: key)
+                    }
                 } catch {
                     if !Task.isCancelled { problem = error.localizedDescription }
                 }

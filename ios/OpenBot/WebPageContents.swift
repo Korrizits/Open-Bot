@@ -39,7 +39,7 @@ struct WebPageContents {
         text = parts.joined(separator: "\n").trimmed
     }
 
-    // Text only, in WebKit's isolated world. Never interpolate input,
+    // Read in WebKit's isolated world. Never interpolate input,
     // credentials, a user's question or another page's contents here.
     static let script = #"""
         const articles = document.querySelectorAll("article");
@@ -205,6 +205,48 @@ struct WebPageContents {
             length += text.length + 1;
         }
         flush();
-        return { blocks, tables, title: document.title.substring(0, 500), links, url: document.location.href };
+        // No URL is fetched here. Only draw an existing, visible, decoded
+        // article image. Canvas origin rules still apply. Ignore cross-origin
+        // images without CORS, controls, hidden pixels and small identity icons.
+        const artwork = () => {
+            if (!collectImage || range || !container.matches('main, article, [role="main"]')) return null;
+            const pictures = container.querySelectorAll('img');
+            for (let i=0; i<Math.min(32, pictures.length); i++) {
+                const image = pictures[i];
+                if (!image.complete || image.naturalWidth < 240 || image.naturalHeight < 128 ||
+                    !readable(image) || image.closest('form,header,footer,nav,aside,dialog,[role=dialog],[role=button]')) continue;
+                const rect = image.getBoundingClientRect();
+                if (rect.width < 160 || rect.height < 85 || rect.width / rect.height > 3 ||
+                    rect.width / rect.height < 0.8 || rect.top < 0 || rect.bottom > innerHeight ||
+                    rect.left < 0 || rect.right > innerWidth) continue;
+                let clear = true;
+                for (let node = image; node && node !== document; node = node.parentElement) {
+                    const css = getComputedStyle(node);
+                    if (css.filter !== 'none' || css.opacity !== '1' || css.clipPath !== 'none' ||
+                        (css.maskImage && css.maskImage !== 'none')) { clear = false; break; }
+                }
+                if (!clear) continue;
+                for (const x of [0.15, 0.5, 0.85]) {
+                    for (const y of [0.15, 0.5, 0.85]) {
+                        if (document.elementFromPoint(rect.left+rect.width*x, rect.top+rect.height*y) !== image) clear = false;
+                    }
+                }
+                if (!clear) continue;
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = imageWidth; canvas.height = imageHeight;
+                    const context = canvas.getContext('2d', {alpha:false});
+                    const scale = Math.max(imageWidth/image.naturalWidth, imageHeight/image.naturalHeight);
+                    const w = imageWidth/scale, h = imageHeight/scale;
+                    context.drawImage(image, (image.naturalWidth-w)/2, (image.naturalHeight-h)/2,
+                        w,h,0,0,imageWidth,imageHeight);
+                    const pixels = canvas.toDataURL('image/jpeg', 0.68);
+                    if (pixels.length < 44000) return pixels;
+                } catch { /* Returning text and links is still useful. */ }
+            }
+            return null;
+        };
+        return { blocks, tables, title: document.title.substring(0, 500), links,
+                 url: document.location.href, preview: artwork() };
         """#
 }

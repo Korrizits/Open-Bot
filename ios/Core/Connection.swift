@@ -30,6 +30,10 @@ struct Connection: Identifiable, Equatable, Codable {
     var accountID: UUID?
     var provider: PhoneProvider?
     var location: String?
+    // A missing revision keeps existing Keychain entries usable after upgrade.
+    var keyRevision: UUID?
+    var keyExpiration: Date?
+    var keySlot: KeySlot { KeySlot(model: id, version: keyRevision) }
 
     static func embedded(_ gateway: EmbeddedGateway, model: String, name: String, account: UUID? = nil) -> Self
     {
@@ -39,6 +43,11 @@ struct Connection: Identifiable, Equatable, Codable {
     }
 
     private func checkRoute() throws {
+        guard keyExpiration == nil || provider == .huggingFace,
+            keyRevision == nil || (hasKey && gateway != .chatGPT)
+        else {
+            throw BotError("Reconnect this model with an eligible credential.")
+        }
         if let provider {
             guard gateway == nil, accountID == nil, provider.endpoint(location: location) == base,
                 provider.format == format
@@ -55,8 +64,13 @@ struct Connection: Identifiable, Equatable, Codable {
         else { throw BotError("This connection requires a direct, authenticated OpenAI request.") }
     }
 
+    // An external listener is an advanced opt-in. The built-in translator
+    // doesn't need a local HTTP server and has no default network address.
+    static let externalProxy = Connection(
+        name: "External CLIProxyAPI", format: .chat,
+        base: "http://127.0.0.1:8317/v1", model: "")
     static let presets: [Connection] = [
-        Connection(name: "CLIProxyAPI", format: .chat, base: "http://127.0.0.1:8317/v1", model: ""),
+        Connection(name: "Custom", format: .chat, base: "", model: ""),
         Connection(name: "xAI", format: .chat, base: "https://api.x.ai/v1", model: ""),
         Connection(name: "OpenAI", format: .responses, base: "https://api.openai.com/v1", model: ""),
         Connection(name: "Anthropic", format: .messages, base: "https://api.anthropic.com/v1", model: ""),
@@ -65,7 +79,7 @@ struct Connection: Identifiable, Equatable, Codable {
             model: ""),
         Connection(name: "OpenRouter", format: .chat, base: "https://openrouter.ai/api/v1", model: ""),
         Connection(name: "Ollama", format: .ollama, base: "", model: ""),
-        Connection(name: "Custom", format: .chat, base: "", model: ""),
+        externalProxy,
     ]
 
     var host: String {
@@ -133,6 +147,9 @@ struct Connection: Identifiable, Equatable, Codable {
     }
 
     private func authenticated(_ url: URL, key raw: String, timeout: TimeInterval) throws -> URLRequest {
+        if let keyExpiration, keyExpiration <= Date() {
+            throw BotError("This sign-in expired. Open the saved connection and sign in again.")
+        }
         let key = try Self.checkedKey(raw)
         var request = URLRequest(url: url, timeoutInterval: timeout)
         if provider != nil && key.isEmpty {
@@ -206,37 +223,38 @@ struct Connection: Identifiable, Equatable, Codable {
             return request
         }
         #if canImport(OpenBotProxy)
-            if provider != nil {
-                messages.insert(["role": "system", "content": generation.instructions], at: 0)
-                request.httpBody = try EmbeddedProxy.adapt(
-                    format: format, model: item.model,
-                    messages: messages, streaming: streams)
-                return request
-            }
-        #endif
-        var payload: [String: Any] = ["model": item.model, "stream": streams]
-        switch format {
-        case .gemini:
-            let contents = generation.messages.map { message -> [String: Any] in
-                ["role": message.role == .assistant ? "model" : "user", "parts": [["text": message.text]]]
-            }
-            payload = [
-                "systemInstruction": ["parts": [["text": generation.instructions]]], "contents": contents,
-            ]
-        case .messages:
-            payload["system"] = generation.instructions
-            payload["max_tokens"] = 4096
-            payload["messages"] = messages
-        case .responses:
-            payload["instructions"] = generation.instructions
-            payload["input"] = messages
-            payload["store"] = false
-        case .ollama, .chat:
+            // Include custom endpoints in the exact same on-device translation
+            // path as built-in providers. Only URLSession sees the credentials.
             messages.insert(["role": "system", "content": generation.instructions], at: 0)
-            payload["messages"] = messages
-        }
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        return request
+            request.httpBody = try EmbeddedProxy.adapt(
+                format: format, model: item.model, messages: messages, streaming: streams)
+            return request
+        #else
+            // The platform-neutral Swift package runs without the Go archive.
+            var payload: [String: Any] = ["model": item.model, "stream": streams]
+            switch format {
+            case .gemini:
+                let contents = generation.messages.map { message -> [String: Any] in
+                    ["role": message.role == .assistant ? "model" : "user", "parts": [["text": message.text]]]
+                }
+                payload = [
+                    "systemInstruction": ["parts": [["text": generation.instructions]]], "contents": contents,
+                ]
+            case .messages:
+                payload["system"] = generation.instructions
+                payload["max_tokens"] = 4096
+                payload["messages"] = messages
+            case .responses:
+                payload["instructions"] = generation.instructions
+                payload["input"] = messages
+                payload["store"] = false
+            case .ollama, .chat:
+                messages.insert(["role": "system", "content": generation.instructions], at: 0)
+                payload["messages"] = messages
+            }
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            return request
+        #endif
     }
 }
 

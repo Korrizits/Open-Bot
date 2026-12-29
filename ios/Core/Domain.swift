@@ -79,6 +79,9 @@ struct Document: Codable, Identifiable, Equatable {
     var text: String
     var date = Date()
     var webAddress: URL?
+    // Dedupe a completed import if the app was interrupted before the
+    // extension's copy could be deleted.
+    var shareID: UUID?
     var storageName: String {
         switch kind {
         case .image: return id.uuidString + ".jpg"
@@ -121,6 +124,9 @@ struct Post: Identifiable, Codable, Equatable {
     var webSources: [WebSource]?
     var phoneData: String?
     var answersPhoneData: Bool?
+    // Pair visual citations with their answer while preserving the original
+    // question and excerpts as the single source of truth.
+    var sourceQuestion: UUID?
     var routine: RoutineReceipt?
     var meeting: MeetingOptions?
     var mail: MailDraft?
@@ -219,6 +225,10 @@ struct Workspace: Equatable, Codable {
     var models: [Connection] = []
     var alertLabels: [String: String]?
     var includeRemoteBots: Bool?
+    var botRegion: BotRegion?
+    var sharedBrowser: SharedBrowser?
+    var saveSourceThumbnails: Bool?
+    var retiredKeys: [KeySlot]?
 
     init() {
         let first = Room(name: "Open Bot", avatar: Avatar(tone: .blue, shape: .drop))
@@ -243,6 +253,7 @@ struct Workspace: Equatable, Codable {
     mutating func edit(_ id: UUID, _ transform: (inout Room) throws -> Void) rethrows {
         guard let i = rooms.firstIndex(where: { $0.id == id }) else { return }
         try transform(&rooms[i])
+        if rooms[i].hidden { sharedBrowser?.members.remove(id) }
     }
 
     // The editor works on a snapshot. Merge profile fields into the latest
@@ -319,6 +330,7 @@ struct Workspace: Equatable, Codable {
 
     mutating func remove(_ id: UUID) {
         rooms.removeAll { $0.id == id }
+        sharedBrowser?.members.remove(id)
         for index in rooms.indices { rooms[index].members.removeAll { $0 == id } }
         if primaryID == id { primaryID = bots.first?.id }
     }
@@ -334,6 +346,14 @@ struct Workspace: Equatable, Codable {
         guard schema == 1 else { throw BotError("Open this workspace with a newer version of Open Bot.") }
         guard Set(rooms.map(\.id)).count == rooms.count, Set(models.map(\.id)).count == models.count else {
             throw BotError("This workspace contains conflicting IDs.")
+        }
+        if let profile = sharedBrowser {
+            if room(profile.id) != nil {
+                sharedBrowser = nil
+            } else {
+                let available = Set(bots.filter { !$0.hidden }.map(\.id))
+                sharedBrowser?.members.formIntersection(available)
+            }
         }
         for index in rooms.indices {
             rooms[index].recover()

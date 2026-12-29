@@ -47,6 +47,7 @@ private struct PhoneConnectionEditor: View {
     let finish: () -> Void
     @Environment(Workshop.self) private var app
     @State private var key = ""
+    @State private var expiration: Date?
     @State private var name = ""
     @State private var location = ""
     @State private var model = ""
@@ -61,7 +62,9 @@ private struct PhoneConnectionEditor: View {
     @State private var checkTask: Task<Void, Never>?
 
     private var connection: Connection {
-        provider.connection(name: name, model: model, streams: streaming, location: location)
+        var route = provider.connection(name: name, model: model, streams: streaming, location: location)
+        route.keyExpiration = expiration
+        return route
     }
     private var ready: Bool {
         !key.trimmed.isEmpty && !model.trimmed.isEmpty && !checking
@@ -82,13 +85,11 @@ private struct PhoneConnectionEditor: View {
                     Text("Enter the name only, without a URL or path.").foregroundStyle(.secondary)
                 }
                 LabeledContent("API", value: provider.format.rawValue)
-                SecureField("API key", text: $key)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .disabled(provider.endpoint(location: connection.location) == nil)
-                    .accessibilityIdentifier("provider.key")
-                if provider == .openRouter { OpenRouterAuthorization(key: $key) }
+                CredentialEntry(
+                    provider: provider, key: $key, expiration: $expiration,
+                    enabled: provider.endpoint(location: connection.location) != nil)
             } footer: {
-                Text("The key is saved on this iPhone and sent only to \(connection.host).")
+                Text("The credential is saved on this iPhone and sent only to \(connection.host).")
             }
             Section {
                 TextField(provider == .azure ? "Deployment name" : "Model ID", text: $model)
@@ -162,7 +163,9 @@ private struct PhoneConnectionEditor: View {
         .confirmationDialog("Test \(provider.rawValue)?", isPresented: $test, titleVisibility: .visible) {
             Button("Send test") { runTest() }
         } message: {
-            Text("Send “Reply with OK” to \(model) at \(connection.host). Provider charges may apply.")
+            Text(
+                "Send “\(ConnectionCheck.instruction)” and “\(ConnectionCheck.message)” to \(model) at \(connection.host)? Provider charges may apply."
+            )
         }
         .sheet(isPresented: $choosing) {
             ModelBrowser(connection: connection, key: key) { value in model = value }
@@ -177,11 +180,7 @@ private struct PhoneConnectionEditor: View {
         checkTask = Task {
             defer { checking = false }
             do {
-                let sample = Generation(
-                    instructions: "Keep the answer short.",
-                    messages: [
-                        Exchange(role: .user, text: "Reply with OK")
-                    ])
+                let sample = ConnectionCheck.request
                 let answer = try await DirectSession().complete(choice, key: key, generation: sample) { _ in }
                 try Task.checkCancellation()
                 verified = !answer.trimmed.isEmpty

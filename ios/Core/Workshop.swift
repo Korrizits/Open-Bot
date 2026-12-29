@@ -21,13 +21,21 @@ final class Workshop {
     var error: String?
     @ObservationIgnored private var delayedSave: Task<Void, Never>?
     @ObservationIgnored let engine: any Inference
-    @ObservationIgnored private let secrets = SecretStore()
+    @ObservationIgnored private let secrets: any ModelKeys
     let disk: WorkspaceDisk
+    let thumbnails: SourceThumbnails
 
-    init(disk: WorkspaceDisk = .local, engine: any Inference = ModelDriver()) throws {
+    init(
+        disk: WorkspaceDisk = .local, engine: any Inference = ModelDriver(),
+        secrets: any ModelKeys = SecretStore()
+    ) throws {
+        self.secrets = secrets
         self.engine = engine
         self.disk = disk
-        state = try disk.load()
+        let stored = try disk.load()
+        state = stored
+        thumbnails = SourceThumbnails(disk: disk, state: stored)
+        retireUnusedCredentials()
     }
 
     func running(_ id: UUID) -> Bool { active[id] != nil }
@@ -45,11 +53,15 @@ final class Workshop {
         try disk.save(next)
         delayedSave?.cancel()
         state = next
+        thumbnails.trim(to: next)
     }
 
     func flush() {
         delayedSave?.cancel()
-        do { try disk.save(state) } catch { report(error) }
+        do {
+            try disk.save(state)
+            thumbnails.trim(to: state)
+        } catch { report(error) }
     }
 
     private func deferSave() {
@@ -81,12 +93,20 @@ final class Workshop {
         deferSave()
     }
 
-    func attach(_ file: Document, bytes: Data, to id: UUID, thread: UUID? = nil) throws {
+    func attach(_ file: Document, bytes: Data, to id: UUID, thread: UUID? = nil, note: String = "") throws {
         guard room(id) != nil else { throw BotError("Open a conversation first.") }
         try disk.store(bytes, as: file)
         do {
             try change { state in
-                try state.edit(id) { try $0.attach(file, thread: thread) }
+                try state.edit(id) { room in
+                    try room.attach(file, thread: thread)
+                    if !note.trimmed.isEmpty {
+                        let prior = room[draftFor: thread].text
+                        let combined = prior + (prior.isEmpty ? "" : "\n\n") + note.trimmed
+                        guard combined.count <= 32_000 else { throw BotError("Shorten the draft first.") }
+                        room[draftFor: thread].text = combined
+                    }
+                }
                 // Opening a document can be the first action after installation.
                 state.welcomed = true
             }
@@ -148,6 +168,10 @@ final class Workshop {
     func addModel(_ input: Connection, key: String, assignTo bot: UUID? = nil) throws -> UUID {
         var item = try input.checked()
         item.id = UUID()
+        item.keyRevision = nil
+        if let expiration = item.keyExpiration, expiration <= Date() {
+            throw BotError("This sign-in expired. Connect again before saving.")
+        }
         guard !state.models.contains(where: { $0.name.key == item.name.key }) else {
             throw BotError("Choose a different connection name.")
         }
@@ -159,7 +183,7 @@ final class Workshop {
             throw BotError("Check the credentials for this OpenAI connection.")
         }
         item.hasKey = !value.isEmpty
-        if item.hasKey { try secrets.save(value, id: item.id) }
+        if item.hasKey { try secrets.save(value, id: item.keySlot) }
         do {
             try change { next in
                 next.models.append(item)
@@ -171,7 +195,7 @@ final class Workshop {
                 }
             }
         } catch {
-            if item.hasKey { try? secrets.remove(item.id) }
+            if item.hasKey { try? secrets.remove(item.keySlot) }
             throw error
         }
         return item.id
@@ -181,8 +205,83 @@ final class Workshop {
         for (room, work) in active where work.models.contains(id) {
             stop(room)
         }
-        if state.model(id)?.hasKey == true { try secrets.remove(id) }
-        try change { $0.removeModel(id) }
+        try change { state in
+            if let current = state.model(id), current.hasKey {
+                state.retiredKeys = (state.retiredKeys ?? []) + [current.keySlot]
+            }
+            state.removeModel(id)
+        }
+        retireUnusedCredentials()
+    }
+
+    /// Stage a new Keychain item before committing the new reference. A disk
+    /// failure leaves the old credential active. The connection ID and bot
+    /// assignments remain stable, but existing send approvals become stale.
+    @discardableResult
+    func replaceKey(for current: Connection, with value: String, until expiration: Date? = nil) throws
+        -> Connection
+    {
+        guard let index = state.models.firstIndex(of: current), current.gateway != .chatGPT,
+            !active.values.contains(where: { $0.models.contains(current.id) })
+        else {
+            throw BotError("Open this connection again after its active replies finish.")
+        }
+        let key = try Connection.checkedKey(value)
+        guard !key.isEmpty else { throw BotError("Enter a new key.") }
+        if let expiration, expiration <= Date() { throw BotError("Sign in again before saving.") }
+        var next = current
+        next.hasKey = true
+        next.keyRevision = UUID()
+        next.keyExpiration = expiration
+        guard try next.checked() == next else {
+            throw BotError("Check the connection before changing its key.")
+        }
+        try secrets.save(key, id: next.keySlot)
+        do {
+            try change { workspace in
+                workspace.models[index] = next
+                if current.hasKey { workspace.retiredKeys = (workspace.retiredKeys ?? []) + [current.keySlot] }
+            }
+        } catch {
+            try? secrets.remove(next.keySlot)
+            throw error
+        }
+        retireUnusedCredentials()
+        return next
+    }
+
+    /// Retry an interrupted Keychain cleanup on the next launch. Delete only
+    /// retired slots and never a credential referenced by any current model.
+    private func retireUnusedCredentials() {
+        guard let retired = state.retiredKeys, !retired.isEmpty else { return }
+        let live = Set(state.models.map(\.keySlot))
+        var remaining: [KeySlot] = []
+        for slot in retired where !live.contains(slot) {
+            do { try secrets.remove(slot) } catch { remaining.append(slot) }
+        }
+        if !remaining.isEmpty {
+            error =
+                "The connection changed. Unlock this iPhone and reopen Open Bot to finish removing the old key."
+        }
+        if retired != remaining {
+            // If this final write is interrupted, removal is idempotent.
+            try? change { $0.retiredKeys = remaining.isEmpty ? nil : remaining }
+        }
+    }
+
+    // Retrieve only the saved model's catalog. Keep the secret in this
+    // method rather than copying a Keychain value into a SwiftUI binding.
+    func catalog(for current: Connection) async throws -> [String] {
+        try Task.checkCancellation()
+        guard state.model(current.id) == current else { throw BotError("Reopen the saved connection.") }
+        let item = try current.checked()
+        guard item.gateway != .chatGPT else { throw BotError("Use Connect GPT to choose a plan model.") }
+        guard item.provider?.catalog != false else { throw BotError("Enter a model ID manually.") }
+        let key = item.hasKey && item.provider?.publicCatalog != true ? try secrets.read(item.keySlot) : ""
+        let models = try await DirectSession().models(item, key: key)
+        try Task.checkCancellation()
+        guard state.model(item.id) == current else { throw BotError("Reopen the saved connection.") }
+        return models
     }
 
     func disconnectAccount(_ id: UUID) throws {
@@ -232,12 +331,16 @@ final class Workshop {
         try startTurn(request.turn, approved: approved, routine: receipt)
     }
 
-    private func startTurn(_ turn: Turn, approved: Bool, routine: RoutineReceipt?, photos: [Document] = [])
+    private func startTurn(
+        _ turn: Turn, approved: Bool, routine: RoutineReceipt?, photos: [Document] = [],
+        shared: Document? = nil
+    )
         throws
     {
         let id = turn.roomID
         guard turn.remote.isEmpty || approved else { throw BotError("Review the destination before sending.") }
         let previous = active[id]
+        let region = state.region
         guard previous == nil || previous?.threadID == turn.threadID || turn.command == .stop else {
             throw BotError("A reply is running elsewhere in this chat. Wait for it or stop it first.")
         }
@@ -249,7 +352,9 @@ final class Workshop {
             if let previous {
                 for chat in previous.rooms { workspace.edit(chat) { Self.interrupt(&$0) } }
             }
+            if shared != nil { workspace.welcomed = true }
             try workspace.edit(id) { room in
+                if let shared { room.documents.append(shared) }
                 if let routine, let date = routine.scheduled {
                     guard let index = room.routines.firstIndex(where: { $0.id == routine.routineID }) else {
                         throw BotError("This routine has been removed.")
@@ -258,15 +363,17 @@ final class Workshop {
                 }
                 room.posts.append(user)
                 if let command = turn.command {
-                    let result = try command.perform(in: &room, running: previous != nil, thread: turn.threadID)
+                    let result = try command.perform(
+                        in: &room, running: previous != nil, thread: turn.threadID,
+                        region: region, now: user.date)
                     room.posts.append(
                         Post(
                             role: .local, text: result, privateCommand: true, routine: routine,
                             threadID: turn.threadID))
                 }
                 room.updated = user.date
-                if routine == nil { room[draftFor: turn.threadID] = Draft() }
-                room.unread = routine != nil && focused != id
+                if routine == nil && shared == nil { room[draftFor: turn.threadID] = Draft() }
+                room.unread = (routine != nil || shared != nil) && focused != id
             }
         }
         if let previous {
@@ -355,6 +462,7 @@ final class Workshop {
             let answer = Post(
                 role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming,
                 answersPhoneData: turn.draft.phoneData == nil ? nil : true,
+                sourceQuestion: turn.draft.hasWebSources && !current.isGroup ? user : nil,
                 routine: current.post(user)?.routine,
                 mail: current.isGroup ? nil : MailDraft.request(turn.draft),
                 threadID: turn.threadID, voiceMemo: VoiceMemo.requested(by: turn.draft) ? true : nil
@@ -453,6 +561,35 @@ final class Workshop {
         mailbox.stopRequests(involving: id, in: self)
         for (room, work) in active where room == id || work.speakers.contains(id) {
             stop(room)
+        }
+    }
+}
+
+extension Workshop {
+    // Called only for a Send action from our signed share extension. The
+    // inbox, never a clipboard blob, is the authority. OCR or PDF extraction
+    // can take time, so re-read the item and route immediately before saving.
+    func sendLocalShare(_ item: SharePackage, from inbox: ShareInbox, document: Document, bytes: Data) throws {
+        guard item == (try inbox.item(item.id)), let id = state.localRecipient(for: item),
+            !state.receivedShare(item.id), !running(id), var chat = room(id),
+            document.shareID == item.id, chat.document(document.id) == nil
+        else { throw BotError("The bot or share changed. Open it in a draft to continue.") }
+
+        var note = item.note.trimmed
+        if note.isEmpty { note = "Summarize the shared \(item.kind == .image ? "photo" : "file")." }
+        chat.documents.append(document)
+        let draft = Draft(text: note, attachments: [document.id])
+        let turn = try Turn(chat, in: state, draft: draft)
+        guard turn.command == nil, turn.remote.isEmpty, turn.team == nil,
+            turn.speakers.map(\.id) == [id]
+        else { throw BotError("Open this request in a chat to review it.") }
+
+        try disk.store(bytes, as: document)
+        do {
+            try startTurn(turn, approved: false, routine: nil, shared: document)
+        } catch {
+            try? disk.discard(document)
+            throw error
         }
     }
 }

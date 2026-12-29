@@ -16,6 +16,12 @@
             fileRef = C00000000000000000000002 /* OpenBotActivity.appex */;
             settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
         };
+        130000000000000000000001 /* OpenBotShare.appex in Embed App Extensions */ = {
+            isa = PBXBuildFile;
+            fileRef = 130000000000000000000002 /* OpenBotShare.appex */;
+            settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
+        };
+        130000000000000000000003 /* SharePackage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 130000000000000000000004; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,6 +38,13 @@
             proxyType = 1;
             remoteGlobalIDString = A00000000000000000000002;
             remoteInfo = OpenBot;
+        };
+        130000000000000000000005 = {
+            isa = PBXContainerItemProxy;
+            containerPortal = A00000000000000000000001;
+            proxyType = 1;
+            remoteGlobalIDString = 130000000000000000000006;
+            remoteInfo = OpenBotShare;
         };
 /* End PBXContainerItemProxy section */
 
@@ -50,7 +63,7 @@
             buildActionMask = 2147483647;
             dstPath = "";
             dstSubfolderSpec = 13;
-            files = (C00000000000000000000001, );
+            files = (C00000000000000000000001, 130000000000000000000001, );
             name = "Embed App Extensions";
             runOnlyForDeploymentPostprocessing = 0;
         };
@@ -66,6 +79,10 @@
         C00000000000000000000006 /* App.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = App.plist; sourceTree = "<group>"; };
         C00000000000000000000007 /* Activity.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Activity.plist; sourceTree = "<group>"; };
         100000000000000000000001 /* OpenBotUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OpenBotUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+        130000000000000000000002 /* OpenBotShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenBotShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+        130000000000000000000004 /* SharePackage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharePackage.swift; path = Core/SharePackage.swift; sourceTree = SOURCE_ROOT; };
+        130000000000000000000007 /* Share.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Share.plist; sourceTree = "<group>"; };
+        130000000000000000000008 /* ShareGroup.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareGroup.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -74,12 +91,14 @@
         B00000000000000000000003 /* Live */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Live; sourceTree = "<group>"; };
         B00000000000000000000004 /* Activity */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Activity; sourceTree = "<group>"; };
         100000000000000000000002 /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
+        130000000000000000000009 /* Share */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Share; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
         B00000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000001, 120000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
         B00000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         100000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        13000000000000000000000A = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -97,13 +116,16 @@
                 100000000000000000000002 /* UITests */,
                 C00000000000000000000006 /* App.plist */,
                 C00000000000000000000007 /* Activity.plist */,
+                130000000000000000000009 /* Share */,
+                130000000000000000000007 /* Share.plist */,
+                130000000000000000000008 /* ShareGroup.entitlements */,
                 B00000000000000000000008 /* Products */,
             );
             sourceTree = "<group>";
         };
         B00000000000000000000008 /* Products */ = {
             isa = PBXGroup;
-            children = (C00000000000000000000005, C00000000000000000000002, 100000000000000000000001, );
+            children = (C00000000000000000000005, C00000000000000000000002, 130000000000000000000002, 100000000000000000000001, );
             name = Products;
             sourceTree = "<group>";
         };
@@ -115,7 +137,7 @@
             buildConfigurationList = E00000000000000000000002;
             buildPhases = (D00000000000000000000001, B00000000000000000000005, D00000000000000000000003, 110000000000000000000006, C00000000000000000000004, );
             buildRules = ();
-            dependencies = (C00000000000000000000008, );
+            dependencies = (C00000000000000000000008, 13000000000000000000000B, );
             fileSystemSynchronizedGroups = (B00000000000000000000001, B00000000000000000000002, B00000000000000000000003, );
             name = OpenBot;
             productName = OpenBot;
@@ -146,6 +168,18 @@
             productReference = 100000000000000000000001;
             productType = "com.apple.product-type.bundle.ui-testing";
         };
+        130000000000000000000006 /* OpenBotShare */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 13000000000000000000000C;
+            buildPhases = (13000000000000000000000D, 13000000000000000000000A, 13000000000000000000000E, );
+            buildRules = ();
+            dependencies = ();
+            fileSystemSynchronizedGroups = (130000000000000000000009, );
+            name = OpenBotShare;
+            productName = OpenBotShare;
+            productReference = 130000000000000000000002;
+            productType = "com.apple.product-type.app-extension";
+        };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -162,7 +196,7 @@
             productRefGroup = B00000000000000000000008;
             projectDirPath = "";
             projectRoot = "";
-            targets = (A00000000000000000000002, A00000000000000000000003, 100000000000000000000008, );
+            targets = (A00000000000000000000002, A00000000000000000000003, 130000000000000000000006, 100000000000000000000008, );
         };
 /* End PBXProject section */
 
@@ -170,17 +204,20 @@
         D00000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000003, 120000000000000000000002, ); runOnlyForDeploymentPostprocessing = 0; };
         D00000000000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         100000000000000000000006 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        13000000000000000000000E = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
         D00000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         D00000000000000000000002 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         100000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        13000000000000000000000D = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (130000000000000000000003, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
         C00000000000000000000008 = {isa = PBXTargetDependency; target = A00000000000000000000003; targetProxy = C00000000000000000000003; };
         100000000000000000000004 = {isa = PBXTargetDependency; target = A00000000000000000000002; targetProxy = 100000000000000000000003; };
+        13000000000000000000000B = {isa = PBXTargetDependency; target = 130000000000000000000006; targetProxy = 130000000000000000000005; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -189,13 +226,14 @@
             buildSettings = {
                 CLANG_ENABLE_MODULES = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 5;
+                CURRENT_PROJECT_VERSION = 6;
                 DEBUG_INFORMATION_FORMAT = dwarf;
                 ENABLE_TESTABILITY = YES;
                 IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-                MARKETING_VERSION = 0.5.0;
+                MARKETING_VERSION = 0.6.0;
                 ONLY_ACTIVE_ARCH = YES;
                 OPENBOT_BUNDLE_ID = com.korrizits.openbot.ios;
+                OPENBOT_SHARE_GROUP = "group.$(OPENBOT_BUNDLE_ID)";
                 SDKROOT = iphoneos;
                 SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
                 SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -209,12 +247,13 @@
             buildSettings = {
                 CLANG_ENABLE_MODULES = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 5;
+                CURRENT_PROJECT_VERSION = 6;
                 DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
                 ENABLE_NS_ASSERTIONS = NO;
                 IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-                MARKETING_VERSION = 0.5.0;
+                MARKETING_VERSION = 0.6.0;
                 OPENBOT_BUNDLE_ID = com.korrizits.openbot.ios;
+                OPENBOT_SHARE_GROUP = "group.$(OPENBOT_BUNDLE_ID)";
                 SDKROOT = iphoneos;
                 SWIFT_COMPILATION_MODE = wholemodule;
                 SWIFT_OPTIMIZATION_LEVEL = "-O";
@@ -228,6 +267,7 @@
             isa = XCBuildConfiguration;
             buildSettings = {
                 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_ENTITLEMENTS = App.entitlements;
                 INFOPLIST_FILE = App.plist;
                 LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
                 PRODUCT_BUNDLE_IDENTIFIER = "$(OPENBOT_BUNDLE_ID)";
@@ -239,6 +279,7 @@
             isa = XCBuildConfiguration;
             buildSettings = {
                 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_ENTITLEMENTS = App.entitlements;
                 INFOPLIST_FILE = App.plist;
                 LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
                 PRODUCT_BUNDLE_IDENTIFIER = "$(OPENBOT_BUNDLE_ID)";
@@ -292,6 +333,32 @@
             };
             name = Release;
         };
+        13000000000000000000000F /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_ENTITLEMENTS = ShareGroup.entitlements;
+                INFOPLIST_FILE = Share.plist;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+                PRODUCT_BUNDLE_IDENTIFIER = "$(OPENBOT_BUNDLE_ID).share";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SKIP_INSTALL = YES;
+            };
+            name = Debug;
+        };
+        130000000000000000000010 /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_ENTITLEMENTS = ShareGroup.entitlements;
+                INFOPLIST_FILE = Share.plist;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+                PRODUCT_BUNDLE_IDENTIFIER = "$(OPENBOT_BUNDLE_ID).share";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SKIP_INSTALL = YES;
+            };
+            name = Release;
+        };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -299,6 +366,7 @@
         E00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (F00000000000000000000003, F00000000000000000000004, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
         E00000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (F00000000000000000000005, F00000000000000000000006, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
         100000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (10000000000000000000000A, 10000000000000000000000B, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        13000000000000000000000C = {isa = XCConfigurationList; buildConfigurations = (13000000000000000000000F, 130000000000000000000010, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
     };
     rootObject = A00000000000000000000001;

@@ -14,6 +14,7 @@ import WebKit
     @ObservationIgnored private var current: Task<Void, Never>?
     @ObservationIgnored private var runID = UUID()
     @ObservationIgnored private var readingOrder: ReadingOrder?
+    @ObservationIgnored private(set) var thumbnails: [UUID: Data] = [:]
 
     func start(
         browser: ResearchBrowser, app: Workshop, room: Room, initial: URL?, question: String, limit: Int,
@@ -69,12 +70,14 @@ import WebKit
                     try await browser.waitUntilReadable()
                     try self.validate(token, app: app, room: room, thread: thread)
                     self.status = "Reading " + (browser.address?.host ?? "page")
-                    let page = try await browser.capture(forTask: true)
+                    let page = try await browser.capture(
+                        forTask: true, includeImage: initial != nil && app.state.allowsSourceThumbnails)
                     try self.validate(token, app: app, room: room, thread: thread)
                     let observation = try progress.add(
                         page: page.url, title: page.title,
                         text: page.content, anchors: self.readingOrder == nil ? page.links : [],
                         resuming: resuming)
+                    if let image = page.preview { self.thumbnails[observation.source.id] = image }
                     resuming = false
                     self.trail = progress
                     self.step = progress.observations.count
@@ -136,6 +139,7 @@ import WebKit
         paused = true
         browser.setControl(false)
         browser.manualInteraction = user
+        if user { thumbnails = [:] }
         status = user ? "You’re in control" : "Task paused"
     }
 
@@ -144,6 +148,7 @@ import WebKit
         browser.stop()
         trail = nil
         readingOrder = nil
+        thumbnails = [:]
         paused = false
         status = ""
         step = 0

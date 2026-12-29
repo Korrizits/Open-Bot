@@ -27,6 +27,11 @@ struct Preferences: View {
                     } label: {
                         Label("Connected apps", systemImage: "link")
                     }.accessibilityIdentifier("settings.connected")
+                    NavigationLink {
+                        SharedBrowserSettings()
+                    } label: {
+                        Label("Browser", systemImage: "globe.americas")
+                    }.accessibilityIdentifier("settings.browser")
                     Button {
                         importing = true
                     } label: {
@@ -59,6 +64,11 @@ struct Preferences: View {
                     }
                 }
                 Section {
+                    NavigationLink {
+                        RegionSettings()
+                    } label: {
+                        Label("Language & time", systemImage: "globe")
+                    }.accessibilityIdentifier("settings.region")
                     Picker("Appearance", selection: $appearance) {
                         ForEach(AppearanceChoice.allCases, id: \.self) { Text($0.rawValue) }
                     }
