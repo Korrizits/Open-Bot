@@ -18,18 +18,21 @@ The GitHub release includes an **unsigned device IPA**. A stock iPhone requires 
 
 ### Install a release
 
-Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.3.0-iPhone-unsigned.ipa`.
+Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.4.0-iPhone-unsigned.ipa`.
 
 If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load the IPA and use Apple ID signing. Keep the embedded extension enabled so Live Activities and Dynamic Island work. Leave file sharing off to keep the workspace private. A paired phone with Wi-Fi sync enabled can install over the local network. Unlock it if prompted. With a free Apple account the signature lasts seven days, so refresh the same app with the same account before it expires.
+
+When you update, keep the same signing account and app identifier. Deleting the old app can remove your local workspace. If signing fails, review the reported certificate or provisioning limit before changing any signing settings.
 
 On first launch, tap **Use on device**. For a quick offline check, select **Qwen 2.5** under the bot's name, save, disconnect from the network and ask a short question. The weights are included in the app.
 
 ### Build from source with Xcode
 
-Use a Mac with Xcode 26 or later. Run these commands at the repository root. The first command downloads and verifies the weights and runtime into the ignored build directory. The app requires no runtime connection to GitHub or Hugging Face.
+Use a Mac with Xcode 26 or later. From the repository root, prepare the offline model and the native proxy library. The scripts download pinned dependencies under `build/` and check their digests. The second script also runs the Go tests, builds the library for iPhone, Apple silicon Simulator and Apple silicon Mac, and writes the license bundle.
 
 ```sh
 ios/Scripts/prepare-model.sh
+ios/Scripts/prepare-proxy.sh
 open ios/OpenBot.xcodeproj
 ```
 
@@ -55,59 +58,96 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - Use **+** on the Bots screen to create bots or a group of two to six. Long-press a conversation to pin, hide, duplicate or mark it unread. Search covers messages, bots, groups, files and routines.
 - In groups, type `@` to choose one or more members. Replying to a bot addresses it. An ordinary message or `@everyone` includes all members in sequence. Earlier replies appear in later members’ context.
 - Send a follow-up to redirect a reply. Tap stop or send “Stop now” to end it. Long-press a message to react, select text, quote, copy, share, or hear it read aloud.
-- Tap the document card under a long reply or use **Save as Text** on any message to export just that text to Files. Website cards are derived from the URL on your phone. They fetch no thumbnails or page contents. Review the URL before opening it.
+- Use **Save as Text** on a message to export it to Files. Save an answer as a page to edit it, recover a previous revision or share a PDF or Markdown copy. Find pages, sources and files in **Chat actions → Library**.
+- In **Settings → Import memory**, choose a bot, paste text or open a text, Markdown or JSON file, then select which entries to keep. Review duplicates and available space before saving.
 - Try “Remember that Friday is free”, “What do you remember?” and “Forget Friday”. Personal memories stay out of group instructions. Resetting a chat preserves its profile, memory, files and routines.
 - Try “Save a skill called Brief: List the decision and next steps.” Mention Brief in a message to load that skill’s instructions. Skills do not execute code.
 - Use **+ → Offline tools** for local summary excerpts, possible action items, word counts and notes. Commands work on typed text, quoted messages or attached excerpts. `/help` lists them. `/note` and `/notes` save and list notes within the current conversation.
 - In Files or another app that offers **Open in**, choose **Open Bot** for a supported photo, PDF or text file. Pick a conversation to add a copy to its unsent draft. Cloud file providers may download the original on demand.
 - Add photos, camera images, UTF-8 text or readable PDFs with **+**. Tap a file to review the extracted text. Each message accepts four files, up to 12 MB each. Vision reads image text and suggests labels locally. Each excerpt is capped at 4,000 characters. Apple Intelligence can require a shorter total prompt.
-- In an individual chat, **+ → This iPhone** can add selected contacts, today’s events and open reminders to a draft. Try “Show my calendar today” or “Remind me to pack water”. Confirm the suggestion to use iPhone tools. Calendar edits, reminder creation and Mail drafts require user action. System apps can sync changes to the accounts configured on your phone.
-- Routines are reusable prompts with optional local notification reminders. Try “Every weekday at 8am, plan my morning”. Choose **Set up a routine** to edit the prompt and enable reminders. Open a reminder to review and send the prompt. There is no remote scheduler, hosted browser, shared cloud computer, cloud account sync or unattended execution after iOS suspends the app.
+- In an individual chat, open **+ → This iPhone** or **Settings → Connected apps**. Choose the contact details, events or reminders to put in a draft. Calendar and reminder changes use your phone’s accounts. A location request can add a one-time position with the accuracy allowed by iOS.
+- Try “Book a 30-min intro with Jordan next week. Prefer mornings.” The app looks for openings locally and rechecks a chosen time before opening the system event editor. Save there to add it to the calendar. This does not invite Jordan.
+- Ask to start a timer or set an alarm. Confirm before scheduling with AlarmKit. You can pause or resume a countdown and cancel alarms created by Open Bot.
+- Try “Draft an email to paul@example.org about Friday.” The card lets you correct the subject and text before opening Mail. The address comes from your request. Send or cancel in Mail.
+- Try “Every weekday at 8am, plan my morning”. Open **Set up a routine** to edit the time, time zone and prompt. Choose **Remind me** for a notification or **Run on iPhone** for a local bot. Automatic runs use the foreground app. If several times pass while it’s closed, only the most recent eligible run can catch up. Use **Run now** to test and open the history to see the reply. Your unsent draft is preserved.
 - Dictation requires a supported on-device speech language and microphone permission. Voice chat uses an individual bot with its on-device model. Dictation, voice and ongoing replies can show Live Activities on the Lock Screen and supported Dynamic Islands. They expose progress and elapsed time. Tap to open the current chat. Expand for Cancel, End, Stop or Send. Send requires authentication, local processing, a nonempty transcription and an empty draft.
 - Voice chat pauses when you leave the app. Dictation normally stops for review. With **Settings → Continue dictation in background** enabled and a Live Activity active, a dictation you start can continue for up to 56 seconds total. You can cancel from the Live Activity. iOS controls [background audio](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/playandrecord) and widget presentation.
 - Shortcuts include List Bots, Send Message, Start Dictation and Start Voice Chat. The primary bot is the default. Send Message opens a draft for review if a destination is external, work is ongoing or the chat already has a draft. Siri itself follows your Apple settings.
 
 ## Messaging another bot
 
-In a private chat, type **@** and choose a bot, tap **+ → Message another bot**, or try “Have Robin review my outline”. Long-press a completed question or answer and choose **Ask another bot** to start from just that text. You can create a recipient from the picker.
+Create at least two bots. Give a bot named Robin a role, such as research. In a private chat with the first bot, send “Ask Robin to compare these ideas” with the ideas, or use `@Robin` and a task. The first bot messages Robin, receives the reply and uses it to finish the task. A local handoff starts with the original send. A model can also choose to consult a teammate when its role fits. Smaller models may need an explicit name.
 
-1. Edit the question. **Rewrite on iPhone** uses only the current text and both bot names, even when either chat normally uses an external model. You can undo the rewrite.
-2. The recipient uses its own model, instructions and matching skills. A quoted passage alone cannot activate a skill. Saved memories are off for each new request. Turn them on only if you want the recipient’s preferences to inform the shared answer.
-3. Tap **Review message** to inspect the exact text, instructions and model. An external connection also shows its endpoint. **Send once** allows one reply. No other messages, files or sender preferences are forwarded. Cancel to leave the original draft intact.
-4. Tap the names above a message to switch to its copy in the other chat. Stop from either side. Long-press a completed reply to ask a follow-up, or choose **Review again** after a failure. Each requires fresh approval.
+- Follow the arrow between bot names to see the other side. Both chats keep the question and reply. Stop from either chat. An unsent draft in the other chat stays put.
+- Each helper has its own role, skills and model. The exchange shares the task and any explicitly attached research excerpts. It doesn't copy a bot's whole history or personal memory store into the other chat. Consider the wording of a question before involving a model outside the phone.
+- A task can include up to four requests and three bots along any one path. The same bot cannot reappear on that path. A web assignment goes only to the named bot. To keep a task with the current speaker, include “Don’t message other bots”.
+- The default roster excludes other online connections. Naming an online recipient explicitly or enabling **Settings → Bot messages → Include other online models** can add destinations to the send confirmation. Check the listed providers before continuing.
+- To write the exact question yourself, use **+ → Message another bot** or long-press a completed message and choose **Ask another bot**. This separate mode lets you rewrite locally, inspect the destination and opt into the recipient’s saved memories for one reply.
 
-Both chats keep their own copy of the question and reply. Neither copy enters later model context automatically. Resetting or deleting one chat leaves the other copy in place and removes the link. To remove both copies, clear both chats.
+Clearing one chat leaves the other copy in place. To remove both copies, clear both chats.
 
-## Optional direct models and CLIProxyAPI
+## Browse the web
 
-Open **Settings → Models → Connect a model**. Choose Chat Completions, Responses, Messages or Ollama, enter the provider’s base URL and optional key, then type a model ID or tap **Browse models → Fetch models**. This sends only a list request and any entered key to the selected host. Some providers list only part of their catalog or require a manual model ID. Choosing an ID fills the field. Tap **Save** to finish. Select that connection from the bot’s profile. There is no automatic switch on save. Confirming a send allows the named provider to receive the message, recent conversation, instructions, applicable memories and current file excerpts. A provider may charge for use or retain data.
+1. In a private chat, choose **+ → Browse the web**, paste an HTTPS address or ask a question such as “Search www.python.org for asyncio”. For a named assignment, try “Ask Robin to read https://example.org and summarize the page”.
+2. Check the destination or search engine. Choose a limit of one, two or four pages, then tap **Let [bot name] browse**. The phone uses WebKit to open pages. A local model chooses from links it can see. A site search uses your terms and a supported search field on that site.
+3. Use **Take over** to navigate yourself, complete a sign-in or deal with a site prompt. Hand back control when the page is ready. You can also use **Find on page** or **Use page** to choose and edit an excerpt yourself.
+4. For an eligible private session the local bot answers in chat automatically. Saved sessions, manual captures and online models give you a draft to review. Tap a source to read the saved excerpt later, even offline. A saved source is a snapshot, so reopening the site can show different information.
 
-The CLIProxyAPI preset uses Chat Completions at `http://127.0.0.1:8317/v1`. The [default proxy port is 8317](https://help.router-for.me/configuration/options). On a physical iPhone, loopback means **that iPhone**. A proxy running on a Mac or PC needs its own trusted HTTPS URL, such as `https://proxy.example.org/v1`. Cleartext LAN endpoints, embedded credentials and redirects are rejected. Open Bot has no bundled proxy and needs none for local operation. A selected proxy can forward requests to other providers.
+Private sessions are the default. Turn on **Keep website data for this chat** before opening a site to reuse its cookies and site storage on this phone. **Browser settings → Website data** lists saved sites and lets you remove one domain. **Clear website data** signs you out of the websites in that browser. Switching to private browsing leaves earlier saved data in place. Chat excerpts are separate. A bot researching for another bot always uses a private browser.
+
+Website requests need a connection. Visiting a site discloses normal browser information and may use that site's saved session. A search engine receives your query. Check excerpts from signed-in pages carefully. Automated browsing follows links and supported GET searches. You handle passwords, challenges and other form submissions. Some websites block embedded browsers or require manual navigation.
+
+## Connect a model
+
+**Settings → Models** offers several ways to connect. The bundled [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) library translates provider requests inside the app. The phone contacts the selected provider directly. You can use these connections without a laptop, remote Open Bot service or separately running CLIProxyAPI process. A hosted model still runs at its provider and needs internet access. Plan eligibility, billing, rate limits and available models depend on that provider.
+
+| Choice | How to connect |
+| --- | --- |
+| **Connect GPT → ChatGPT plan** | Choose **Continue with ChatGPT**. Sign in with OpenAI, return to Open Bot and select an eligible model. You can save more than one account or workspace. [ChatGPT sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) uses your plan or credits for eligible requests. |
+| **Connect GPT → API key** | Paste your own OpenAI API key. API usage has separate billing. |
+| **Connect a provider** | Choose a preset and enter the provider’s API credentials. For OpenRouter you can instead choose **Sign in with OpenRouter** and review the key’s spending limit and expiry in the consent page. |
+| **Connect a model** | Configure your own compatible base URL and optional key for Chat Completions, Responses, Messages, Gemini or Ollama. |
+
+Save the connection, then tap the bot name in chat to select it. The phone doesn't switch the workspace to that provider just because you added an account. Review the destinations on each online send. A provider can receive the instructions, recent context, relevant memories, current message and submitted excerpts. A connected service can charge for use, store data or forward a request.
+
+### Provider presets
+
+The preset list includes Grok, xAI, OpenAI, Anthropic, Gemini, Vertex AI Express, OpenRouter, Kimi, DeepSeek, Meta AI, Mistral, Groq, Ollama Cloud, Perplexity, Together AI, Fireworks AI, Cerebras, Cohere, Hugging Face, NVIDIA NIM, SambaNova, MiniMax, Z.AI, Alibaba Qwen, Amazon Bedrock and Azure OpenAI. See [PhoneProvider.swift](Core/PhoneProvider.swift) for endpoints and formats.
+
+- Select a model ID from the provider when available, or type an exact ID. Fetching a list sends a catalog request and your entered credential to that service. Some catalogs are incomplete or require a key.
+- Vertex AI Express, Meta AI, Cohere, Amazon Bedrock and Azure OpenAI use manual model IDs. Choose the appropriate region for Bedrock or enter the resource name and deployment for Azure.
+- ChatGPT and OpenRouter have browser sign-in flows. The remaining presets use API credentials. A consumer subscription does not necessarily grant API access. The app does not import credentials from desktop clients.
+- If you already run an external proxy, give it a trusted HTTPS base URL. `http://127.0.0.1:8317/v1` points to a separate listener on **the iPhone itself**. Leave this custom connection unused for the built-in routes. Cleartext LAN connections, credentials in URLs and model request redirects are rejected.
 
 ## Storage and privacy
 
-Workspace records and imported file copies use iOS file protection and are excluded from app backups. API keys use non-synchronizing, device-only Keychain items. Neither the account nor the key is needed for Apple Intelligence. Explicit memory commands and offline tool output are excluded from automatic model history. A normal conversation may still discuss a remembered fact. Removing a memory cannot recall previously sent text.
+Workspace records and imported file copies use iOS file protection and are excluded from app backups. Credentials use non-synchronizing, device-only Keychain items. Explicit memory commands and offline tool output stay out of automatic model history. A normal conversation may still discuss a remembered fact. Removing a memory cannot recall previously sent text.
 
-Delete a bot to remove its local chat, files, notes and routines. Delete a model in Settings to remove its Keychain entry. Export chat text through the share sheet before deleting anything you need. The app has no analytics endpoint.
+Delete a bot to remove the local chat, files, notes and routines it owns. Delete a connection in Settings to remove its saved API key. Disconnect a ChatGPT account separately. Revoke issued credentials with the provider if you also want them disabled there. Export chat text through the share sheet before deleting anything you need. The app has no analytics endpoint.
+
+## What runs where
+
+Open Bot implements phone-native versions of the workflows described in the [mobile guide](https://docs.grok.com/grok-bot/mobile). It uses its own icon, data store and model selection. It has no Grok cloud workspace, shared desktop, hosted scheduler, organization permissions or cross-device sync. It cannot access another app's private data or run a permanent background model server. Apple Home control requires additional signing capabilities and is outside this build. Voice, alarms, Live Activities and access to personal data follow iOS permissions and device availability.
 
 ## Developer checks
 
-Run from the repository root on a Mac with Xcode selected. The Swift package covers core logic and protocol handling without downloading a model. The packaging script prepares the offline dependencies automatically. The first device build needs about 575 MB of downloads.
+From the repository root, use a Mac with Xcode selected. The core Swift tests need no model download. The remaining commands fetch build dependencies or run additional integrations as indicated.
 
 ```sh
 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --jobs 2
-OPENBOT_IOS_APPLE=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --jobs 2
 node ios/Scripts/test-proxy.cjs
 OPENBOT_IOS_APPLE=1 node ios/Scripts/test-proxy.cjs --all
+ios/Scripts/test-native-proxy.sh
+OPENBOT_IOS_PUBLIC_MODELS=1 ios/Scripts/test-native-proxy.sh
 ios/Scripts/test-offline-model.sh
 ios/Scripts/package.sh
-ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.3.0-iPhone-unsigned.ipa
+ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.4.0-iPhone-unsigned.ipa
 ```
 
-The second command opts into one real arithmetic request to the Mac’s on-device model through the same Swift driver. The optional Node test uses a temporary loopback endpoint with synthetic data to exercise all four wire formats and reject redirects. The fourth command runs both checks together with the full Swift suite. The offline model script verifies real Qwen generation, streaming, cancellation, input limits and a fresh reply after stopping. Node is only a test tool. Neither Node nor a companion app is part of the IPA.
-
-For an Apple Silicon iPhone simulator build, install CMake 3.28 or newer, then run `ios/Scripts/prepare-model.sh --simulator` once. This adds a simulator slice built from the same pinned source as the device runtime. Run the OpenBot scheme tests on an iPhone 17 Pro simulator using ⌘U.
-
-The tests use disposable storage. The default chat and explicit Qwen tests request real offline generation. A separate Apple Intelligence test checks the system model and reports a skip if the device lacks its assets. Other chat interaction tests use deterministic replies. The activity test publishes real ActivityKit state and verifies both intent handlers with synthetic input. Tests never request the microphone or use provider accounts. Use a paired iPhone for audio routing, speech, Lock Screen authentication and device-specific model availability.
-
-The release packaging script checks both arm64 iPhone binaries, model and runtime digests, notices and extension metadata. It rejects simulator fixtures and signing materials and writes the unsigned IPA to `build/ios-work/release/`.
+- The Node harness provides a temporary loopback fixture for the five protocols, including stream decoding, model lists and rejected redirects. `--all` includes the Swift suite. `OPENBOT_IOS_APPLE=1` opts into a real request to the Mac’s on-device model. Node is only a test tool.
+- The native proxy check uses the Go library, Swift callers and synthetic sign-in callbacks. The public model option also contacts provider catalogs without keys. These checks do not validate paid inference or the entitlements of an actual account.
+- The offline check verifies real Qwen generation, streaming, cancellation, input limits, link selection and a two-bot task.
+- For an Apple silicon simulator, install CMake 3.28 or newer, then run `ios/Scripts/prepare-model.sh --simulator` and `ios/Scripts/prepare-proxy.sh`. Run the OpenBot scheme tests with ⌘U on an iPhone 17 Pro simulator. Use a disposable simulator for integration tests.
+- UI tests use isolated workspaces. Most interaction tests use deterministic replies. The offline and live research checks identify when they use real models. An Apple Intelligence test skips if the system model is unavailable. The activity test publishes real ActivityKit state and checks both intent handlers with synthetic input.
+- When using `xcodebuild test`, `TEST_RUNNER_OPENBOT_LIVE_WEB=1` enables public website and catalog checks. Use `TEST_RUNNER_OPENBOT_CALENDAR=1` only on a disposable simulator with Calendar and Reminders access granted to the app. `TEST_RUNNER_OPENBOT_ALARM=1` opts into scheduling and canceling test alarms there. Use a paired device for audio routing, speech, Lock Screen authentication, provider consent and device-specific model availability.
+- The packaging script prepares the dependencies and checks both arm64 iPhone binaries, runtime and model digests, licenses, provider bridge, extension metadata and system usage descriptions. It rejects test fixtures and signing materials. Find the unsigned IPA in `build/ios-work/release/`.

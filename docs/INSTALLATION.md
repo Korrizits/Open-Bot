@@ -1,6 +1,6 @@
 # Installation
 
-For 0.3.0 use [desktop setup for Mac and Windows](../desktop/README.md#install-and-launch) or [iPhone setup and signing](../ios/README.md#get-it-onto-a-phone). The following instructions apply to the earlier Windows 0.1.11 installer.
+For current releases use [desktop setup for Mac and Windows](../desktop/README.md#install-and-launch) or [iPhone setup and signing](../ios/README.md#get-it-onto-a-phone). The following instructions apply to the earlier Windows 0.1.11 installer.
 
 ## Interactive setup
 

@@ -1,10 +1,15 @@
 # Architecture
 
-## Installed apps · 0.3.0
+## Desktop 0.3.0 and iPhone 0.4.0
 
 The [desktop shell](../desktop/main.cjs) loads a locally verified interface, routes its events to a local coordinator and stores state in SQLite. The app enforces per-turn destinations, stages attachments and keeps API keys behind a separate settings window. Optional browser sessions use an isolated Chromium context. Only reviewed page excerpts are added to the prompt. The desktop scheduler runs in that app process.
 
-The [iPhone project](../ios) combines a local Swift core with SwiftUI views, Apple Foundation Models, system app actions and an ActivityKit extension. The extension reports progress and controls the current session. The phone can run independently with no network configuration. Direct model adapters are optional. The desktop and phone clients keep separate data stores.
+The [iPhone project](../ios) combines a Swift core, SwiftUI, Apple system frameworks and an ActivityKit extension. The extension controls the current session. The phone has its own workspace, independent of desktop and usable in airplane mode.
+
+- [Workshop](../ios/Core/Workshop.swift) owns the workspace and running turns. [BotTeam](../ios/Core/BotTeam.swift) freezes the eligible roster and model destinations for a turn. [BotTeamRun](../ios/Core/BotTeamRun.swift) mirrors questions and replies across private chats and passes the result back to the original speaker.
+- Local requests go to Foundation Models or [bundled Qwen](../ios/Core/BundledModel.swift). [CLIProxyAPI](../ios/Proxy) is a statically linked Go library for sign-in and request translation. Swift adds credentials at the selected destination. Sign-in uses a temporary loopback callback. Inference requires no listening process.
+- [WebKit](../ios/OpenBot/WebBrowser.swift) renders websites in an ephemeral or chat-specific store. [BotNavigator](../ios/OpenBot/BotNavigator.swift) lets an on-device model choose among links on the current page. Taking over cancels that run. Extracted sources enter a turn separately from web session storage.
+- The app uses iOS permissions and editors for phone actions. Local routine execution needs the app in the foreground. The ActivityKit extension cannot schedule model work.
 
 ## Windows 0.1.11
 
