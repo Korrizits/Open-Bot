@@ -92,9 +92,10 @@ final class OpenBotUITests: XCTestCase {
     @MainActor func testPhotoReviewSupportsTextOnlyAndExplicitImageWithoutNetwork() {
         for photos in [false, true] {
             let app = launch(["--chat-preview", "--photo-review"])
-            let choice = app.buttons[photos ? "Send with 1 photo" : "Send text only"]
+            let choice = element(photos ? "chat.sendPhotos" : "chat.sendText", in: app)
             open(app.buttons["chat.send"], expecting: choice)
-            waitFor(app.buttons[photos ? "Send text only" : "Send with 1 photo"])
+            waitFor(element(photos ? "chat.sendText" : "chat.sendPhotos", in: app))
+            XCTAssertEqual(choice.label, photos ? "Send with 1 photo" : "Send text only")
             if photos { capture("Review one photo") }
             choice.press(forDuration: 0.18)
             message(photos ? "One resized photo." : "Recognized text only.", in: app)
