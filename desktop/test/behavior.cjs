@@ -252,6 +252,77 @@ async function behavior() {
         "✓ Public sites from chat, search consent, multi-page review, safe close and one grounded request",
       );
     }
+    const handed = requests.length + 1;
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 1 });
+    });
+    await chat("Ask Nova to review this draft");
+    await visible("Completed request " + handed);
+    assert.equal(requests.length, handed);
+    assert.match(requests.at(-1)[0].content, /You are Nova/);
+    assert.deepEqual(requests.at(-1).slice(1), [
+      { role: "user", content: "review this draft" },
+    ]);
+    await p
+      .getByRole("button", { name: /^Nova(?:, Unread activity)?$/ })
+      .first()
+      .click();
+    await q("View conversation details").filter({ hasText: "Nova" }).waitFor();
+    await visible("review this draft");
+    await visible("Completed request " + handed);
+    const [draft] = await Promise.all([
+      app.waitForEvent("window"),
+      chat("Every weekday at 9:15 am, plan my day"),
+    ]);
+    check(draft);
+    assert.equal(
+      await draft.locator("#workspace textarea").inputValue(),
+      "plan my day",
+    );
+    assert.equal(
+      await draft.locator("#workspace input[type=time]").inputValue(),
+      "09:15",
+    );
+    assert.equal(await draft.locator("#workspace select").inputValue(), "1-5");
+    await draft.close();
+    await chat("/routines");
+    await visible("No routines yet");
+    assert.equal(requests.length, handed);
+    console.log(
+      "✓ Approved handoff, both conversations and a routine draft without scheduling",
+    );
+    const profileAction = async (label) => {
+      const [editor] = await Promise.all([
+        app.waitForEvent("window"),
+        q("Connect models").click(),
+      ]);
+      check(editor);
+      await editor.locator('[data-page="bot"]').click();
+      await Promise.all([
+        editor.waitForEvent("close"),
+        editor.getByText(label, { exact: true }).click(),
+      ]);
+    };
+    await profileAction("Duplicate Bot…");
+    await q("View conversation details")
+      .filter({ hasText: "Nova copy" })
+      .waitFor();
+    await chat("Only in the duplicate");
+    await visible("Completed request " + (handed + 1));
+    assert.equal(requests.at(-1).length, 2);
+    await profileAction("Reset conversation…");
+    await q("Prompt").waitFor();
+    await q("Nova copy").click();
+    await q("View conversation details")
+      .filter({ hasText: "Nova copy" })
+      .waitFor();
+    await chat("First turn after reset");
+    await visible("Completed request " + (handed + 2));
+    assert.doesNotMatch(
+      JSON.stringify(requests.at(-1)),
+      /Only in the duplicate/,
+    );
+    console.log("✓ Duplicate and reset with separate transcripts");
     assert.deepEqual(errors, []);
     console.log("✓ Restart, memory correction and durable skills");
   } catch (e) {
