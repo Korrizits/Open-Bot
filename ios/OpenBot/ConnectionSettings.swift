@@ -12,6 +12,7 @@ struct ConnectionSettings: View {
     @State private var confirm = false
     @State private var choosing = false
     @State private var catalogReview = false
+    @State private var replacing = false
     @State private var problem: String?
 
     init(connection: Connection) {
@@ -73,6 +74,23 @@ struct ConnectionSettings: View {
                     }
                 }.disabled(checking != nil)
                 diagnostics
+                if original.gateway != .chatGPT {
+                    Section {
+                        if let expiration = original.keyExpiration {
+                            LabeledContent(
+                                expiration <= Date() ? "Expired" : "Expires", value: expiration.formatted())
+                        }
+                        Button(original.hasKey ? "Replace credential" : "Add a key", systemImage: "key") {
+                            replacing = true
+                        }
+                        .disabled(!ready)
+                        .accessibilityIdentifier("connection.replace")
+                    } footer: {
+                        Text(
+                            "Keep this endpoint, model and bot assignments. Only the saved credential will change."
+                        )
+                    }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Connection").navigationBarTitleDisplayMode(.inline)
@@ -122,6 +140,14 @@ struct ConnectionSettings: View {
                         ? "Request the model list without sending a key or any chat content."
                         : "Use the saved key to request this provider’s model list. No chat content is included."
                 )
+            }
+            .sheet(isPresented: $replacing) {
+                ReplaceCredential(connection: original) { updated in
+                    original = updated
+                    draft = updated
+                    result = nil
+                    issue = nil
+                }
             }
             .sheet(isPresented: $choosing) {
                 ModelBrowser(connection: original, key: "", saved: true) { draft.model = $0 }

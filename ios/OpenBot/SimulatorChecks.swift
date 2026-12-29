@@ -138,10 +138,44 @@
             return app
         }
 
+        private static func verifyKeyReplacement(_ app: Workshop) throws {
+            guard app.disk.directory.path.contains("/ui-"), let bot = app.state.primaryID else {
+                throw BotError("Choose a disposable simulator.")
+            }
+            let keys = SecretStore()
+            let first = UUID().uuidString
+            let second = UUID().uuidString
+            let id = try app.addModel(
+                PhoneProvider.huggingFace.connection(model: "fixture"),
+                key: first, assignTo: bot)
+            guard let initial = app.state.model(id) else { throw BotError("Missing test connection.") }
+            defer { try? keys.remove(initial.keySlot) }
+            guard try keys.read(initial.keySlot) == first else {
+                throw BotError("The initial key wasn’t readable.")
+            }
+            let replacement = try app.replaceKey(for: initial, with: second)
+            defer { try? keys.remove(replacement.keySlot) }
+            let fresh = try Workshop(disk: app.disk)
+            guard (try? keys.read(initial.keySlot)) == nil,
+                try keys.read(replacement.keySlot) == second,
+                fresh.room(bot)?.modelID == id, fresh.state.model(id) == replacement
+            else { throw BotError("Couldn’t isolate the replacement credential.") }
+            try app.removeModel(id)
+            guard (try? keys.read(replacement.keySlot)) == nil && app.room(bot)?.modelID == nil else {
+                throw BotError("Removing the connection didn’t remove its credential.")
+            }
+        }
+
         static func launch(_ app: Workshop) async {
             guard CommandLine.arguments.contains("--ui-test") else { return }
             if CommandLine.arguments.contains("--chat-preview") {
                 LaunchCenter.shared.request = Launch(room: app.state.primaryID, action: .open)
+            }
+            if CommandLine.arguments.contains("--test-keychain") {
+                do {
+                    try verifyKeyReplacement(app)
+                    app.error = "Keychain replacement verified"
+                } catch { app.error = error.localizedDescription }
             }
             if CommandLine.arguments.contains("--test-phone-store") {
                 do { try await PhoneStoreChecks.exercise(app) } catch { app.error = error.localizedDescription }

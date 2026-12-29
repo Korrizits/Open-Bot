@@ -337,6 +337,31 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertEqual(include.value as? String, "0")
     }
 
+    @MainActor func testKeychainStoresReplacesAndRemovesOnlyTheChosenModelKey() {
+        let app = launch(["--test-keychain"])
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 45))
+        XCTAssertTrue(
+            app.staticTexts["Keychain replacement verified"].exists, app.alerts.firstMatch.debugDescription)
+    }
+
+    @MainActor func testHuggingFaceAuthorizationRequiresPublicClientAndCanCancelOffline() {
+        let app = launch()
+        open(app.buttons["welcome.models"], expecting: app.buttons["models.providers"])
+        open(app.buttons["models.providers"], expecting: app.searchFields.firstMatch)
+        type("Hugging Face", into: app.searchFields.firstMatch, in: app)
+        let login = app.buttons["provider.hub.login"]
+        open(app.buttons["provider.Hugging Face"], expecting: login)
+        let request = app.buttons["hub.request"]
+        open(login, expecting: request)
+        XCTAssertFalse(request.isEnabled)
+        capture("Hugging Face device setup")
+        type("public-test", into: app.textFields["hub.client"], in: app)
+        XCTAssertTrue(request.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        // Cancel before asking a live provider for a code.
+        dismissSheet(app.buttons["hub.cancel"], returningTo: login)
+        XCTAssertFalse(app.buttons["provider.save"].isEnabled)
+    }
+
     @MainActor func testPublicProviderCatalogOnPhoneWithoutSendingCredentials() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
