@@ -125,6 +125,36 @@ private actor Progress {
             _ = try await second.engine.complete(huge, with: nil) { _ in }
             throw BotError("The model silently dropped part of a question.")
         } catch let error as BotError where error.message.contains("too long for this model") {}
+        // Exercise the imported model as a teammate. The source document
+        // stays with the coordinator and only its text reaches the helper.
+        try second.change {
+            $0.edit(bot) {
+                $0.name = "Robin"
+                $0.draft = Draft(text: "Keep this unsent")
+            }
+        }
+        let owner = Room(name: "Scout", localModel: .qwen)
+        try second.saveProfile(owner, creating: true)
+        let text = "The capital of France is Paris."
+        let bytes = Data(text.utf8)
+        let document = Document(name: "Geography.txt", kind: .text, byteCount: bytes.count, text: text)
+        try second.attach(document, bytes: bytes, to: owner.id)
+        second.editDraft(owner.id) {
+            $0.text = "@Robin What is the capital of France in the file? Reply with one word."
+        }
+        let handoff = try second.prepare(owner.id, interactive: true)
+        guard handoff.remote.isEmpty, handoff.team?.member(bot)?.localModel == model,
+            handoff.team?.files.first?.text == text
+        else { throw BotError("Wrong local file handoff.") }
+        try second.send(handoff)
+        await second.operation(owner.id)?.value
+        let saved = try disk.load()
+        let results = saved.room(owner.id)?.posts.filter { $0.role == .bot } ?? []
+        guard results.count == 2, results.allSatisfy({ $0.status == .done && $0.text.key.contains("paris") }),
+            saved.room(bot)?.draft.text == "Keep this unsent", saved.room(bot)?.documents.isEmpty == true,
+            saved.room(bot)?.posts.first?.sharedExcerpts?.first?.text == text
+        else { throw BotError("Both local models must answer using the selected file.") }
+        print("Imported helper and bundled coordinator answered from the private text excerpt.")
         try await second.removeImportedModel(file)
         guard second.room(bot)?.localModel == .qwen else { throw BotError("Unexpected choice after removal.") }
         do {

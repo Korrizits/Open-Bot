@@ -443,7 +443,7 @@ final class Workshop {
                 \(review.stamp.recipient.name). Preserve facts, quotes and constraints. Do not answer the \
                 question. Return only the rewritten request.
                 """,
-            messages: review.generation.messages,
+            messages: [Exchange(role: .user, text: review.message)],
             localModel: room(draft.sender.id)?.localModel ?? .automatic)
         try Task.checkCancellation()
         let output = try await engine.complete(generation, with: nil) { _ in }
@@ -464,7 +464,9 @@ final class Workshop {
         }
         let question = Post(
             id: stamp.requestID, role: .user, text: review.message,
-            author: stamp.sender.id, authorName: stamp.sender.name, delegation: stamp)
+            author: stamp.sender.id, authorName: stamp.sender.name, delegation: stamp,
+            sharedExcerpts: review.draft.material.files.isEmpty ? nil : review.draft.material.files,
+            webSources: review.draft.material.sources.isEmpty ? nil : review.draft.material.sources)
         let reply = Post(
             role: .bot, text: "", author: stamp.recipient.id, authorName: stamp.recipient.name,
             status: .streaming, delegation: stamp)

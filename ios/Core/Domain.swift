@@ -121,6 +121,7 @@ struct Post: Identifiable, Codable, Equatable {
     // An optional field keeps existing schema-1 workspaces readable. Neither
     // side of a bot exchange becomes context for a later model automatically.
     var delegation: DelegationStamp?
+    var sharedExcerpts: [BotFileExcerpt]?
     var webSources: [WebSource]?
     var phoneData: String?
     var answersPhoneData: Bool?
