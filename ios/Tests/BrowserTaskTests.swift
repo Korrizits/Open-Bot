@@ -3,6 +3,50 @@ import Testing
 
 @testable import OpenBotCore
 
+@Test func searchCanReadAnIndependentSecondResultAfterADeadEnd() throws {
+    let search = try #require(URL(string: "https://example.org/search?q=footbridges"))
+    let first = try #require(URL(string: "https://example.org/forestry"))
+    let second = try #require(URL(string: "https://example.net/report?from=first"))
+    let destination = try #require(URL(string: "https://example.org/bulletin"))
+    let excluded = try #require(URL(string: "https://example.org/cart"))
+    var trail = BrowserTrail(question: "Research footbridges", limit: 3)
+    let start = try trail.add(
+        page: search, title: "Search", text: "Two results",
+        anchors: [
+            .init(url: first, name: "Forestry footbridges"), .init(url: second, name: "Footbridges report"),
+            .init(url: excluded, name: "Footbridges store"),
+        ])
+    #expect(start.options.count == 2)
+    #expect(trail.follow("1", from: start)?.url == first)
+    #expect(trail.follow("2", from: start) == nil)
+    let leaf = try trail.add(
+        page: destination, title: "Bulletin", text: "News from the forest.",
+        anchors: [.init(url: first, name: "Same redirect")])
+    #expect(leaf.options.map(\.url) == [second])
+    let input = try leaf.navigationPrompt(goal: trail.question, localModel: .qwen)
+    #expect(input.messages.last?.text.contains("from=first") == false)
+    #expect(trail.follow("1", from: leaf)?.url == second)
+    let last = try trail.add(
+        page: second, title: "Report", text: "Repairs finished.",
+        anchors: [.init(url: first, name: "Forestry")])
+    #expect(trail.full)
+    #expect(trail.follow("1", from: last) == nil)
+    #expect(trail.sources.map(\.title) == ["Search", "Bulletin", "Report"])
+}
+
+@Test func browserDropsPreviousResultLinksOnManualResume() throws {
+    let url = try #require(URL(string: "https://example.org/"))
+    let alternative = try #require(URL(string: "https://example.net/guide"))
+    var trail = BrowserTrail(question: "Find the new guide")
+    let start = try trail.add(
+        page: url, title: "Index", text: "Choose a guide",
+        anchors: [.init(url: alternative, name: "First guide")])
+    let refreshed = try trail.add(page: url, title: "Index", text: "No guides", anchors: [], resuming: true)
+    #expect(refreshed.options.isEmpty)
+    #expect(trail.follow("1", from: start) == nil)
+    #expect(trail.follow("1", from: refreshed) == nil)
+}
+
 @Test func readingAnOlderSourcePreservesEvenARecognizedWebRequest() throws {
     let older = try #require(URL(string: "https://example.org/article"))
     let revisit = WebIntent.revisiting(older)

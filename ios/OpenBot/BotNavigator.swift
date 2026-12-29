@@ -3,7 +3,7 @@ import WebKit
 
 /// One visible browsing task. Page selection stays on this phone even if
 /// the chat normally uses a hosted model. Each step is limited to links the
-/// current page actually offered. Moving control to the owner invalidates
+/// pages in this task actually offered. Moving control to the owner invalidates
 /// late WebKit and model callbacks as well as cancelling the underlying task.
 @MainActor @Observable final class BotNavigator {
     private(set) var trail: BrowserTrail?
@@ -73,7 +73,8 @@ import WebKit
                     try self.validate(token, app: app, room: room, thread: thread)
                     let observation = try progress.add(
                         page: page.url, title: page.title,
-                        text: page.content, anchors: page.links, resuming: resuming)
+                        text: page.content, anchors: self.readingOrder == nil ? page.links : [],
+                        resuming: resuming)
                     resuming = false
                     self.trail = progress
                     self.step = progress.observations.count
@@ -92,7 +93,8 @@ import WebKit
                         throw BotError(
                             "The site changed while the bot was reading. Take over and check the page.")
                     }
-                    guard let link = observation.choose(choice) else { break }
+                    guard let link = progress.follow(choice, from: observation) else { break }
+                    self.trail = progress
                     self.status = "Following “" + String(link.name.prefix(60)) + "”"
                     browser.visit(link.url, userDestination: false)
                 }
