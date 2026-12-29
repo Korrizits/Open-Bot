@@ -77,6 +77,7 @@ struct MailEditor: UIViewControllerRepresentable {
     let bodyText: String
     var subject = ""
     var recipient = ""
+    var files: [MailFile] = []
     var finished: (@MainActor (MFMailComposeResult) -> Void)?
     @Environment(\.dismiss) private var dismiss
     func makeCoordinator() -> Delegate { Delegate(dismiss, finished: finished) }
@@ -86,6 +87,10 @@ struct MailEditor: UIViewControllerRepresentable {
         editor.setSubject(subject)
         if !recipient.isEmpty { editor.setToRecipients([recipient]) }
         editor.setMessageBody(bodyText, isHTML: false)
+        for file in files {
+            editor.addAttachmentData(
+                file.data, mimeType: file.reference.mediaType, fileName: file.reference.name)
+        }
         return editor
     }
     func updateUIViewController(_ editor: MFMailComposeViewController, context: Context) {}
@@ -105,7 +110,7 @@ struct MailEditor: UIViewControllerRepresentable {
                 let callback = finished
                 finished = nil
                 dismiss()
-                callback?(MFMailComposeResult(rawValue:code) ?? .failed)
+                callback?(MFMailComposeResult(rawValue: code) ?? .failed)
             }
         }
     }

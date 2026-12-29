@@ -1210,6 +1210,30 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Ready on device"].exists)
     }
 
+    @MainActor func testAttachAndRemoveSavedPageFromMailCardWithoutSending() {
+        let app = launch(["--chat-preview", "--mail-check", "--mail-files"])
+        let edit = app.buttons["mail.edit"]
+        open(app.buttons["chat.send"], expecting: edit)
+        let add = app.buttons["mail.addFile"]
+        let remove = app.buttons["mail.attachment.remove"]
+        let choice = app.buttons["mail.file.choice"].firstMatch
+        let badge = element("mail.attachment", in: app)
+        open(edit, expecting: add)
+        open(add, expecting: choice)
+        XCTAssertTrue(choice.label.contains("Friday pricing"))
+        open(choice, expecting: remove)
+        capture("Selected Mail attachment")
+        open(app.buttons["mail.save"], expecting: badge)
+        XCTAssertTrue(badge.label.contains("Friday pricing.md"))
+        capture("Mail card with a page")
+        open(edit, expecting: remove)
+        remove.press(forDuration: 0.18)
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+        dismissSheet(app.buttons["mail.save"], returningTo: edit)
+        XCTAssertTrue(badge.waitForNonExistence(timeout: 10))
+        waitFor(app.buttons["mail.review"])
+    }
+
     @MainActor func testEditMailCardWithoutSending() {
         let app = launch(["--chat-preview", "--mail-check"])
         let edit = app.buttons["mail.edit"]

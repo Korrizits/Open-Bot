@@ -9,6 +9,7 @@ struct MailCard: View {
     @State private var discarding = false
     @State private var problem: String?
     @State private var preview: MailPreview?
+    @State private var preparing: Task<Void, Never>?
     @Environment(Workshop.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicType
 
@@ -37,6 +38,13 @@ struct MailCard: View {
             Divider()
             Text(verbatim: draft.body).lineLimit(10).lineSpacing(3)
                 .font(.subheadline).textSelection(.enabled)
+            ForEach(draft.files ?? []) { attachment in
+                MailAttachmentLabel(
+                    file: attachment,
+                    missing: draft.handoff == nil && app.room(room).map(attachment.matches) != true
+                )
+                .accessibilityIdentifier("mail.attachment")
+            }
             if draft.handoff != nil {
                 Text("Original draft shown. Check Mail for the latest version and sending status.").font(
                     .caption
@@ -53,7 +61,7 @@ struct MailCard: View {
                         Text("Edit").frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                     }.accessibilityIdentifier("mail.edit")
                     ShareLink(item: draft.shareText) {
-                        Label("Share draft", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
+                        Label("Share draft text", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
                             .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                     }
                     Button(role: .destructive) {
@@ -64,15 +72,11 @@ struct MailCard: View {
                     }.accessibilityIdentifier("mail.discard")
                     if !dynamicType.isAccessibilitySize { Spacer(minLength: 2) }
                     Button {
-                        do {
-                            guard MFMailComposeViewController.canSendMail() else {
-                                throw BotError(
-                                    "Set up an account in Mail or use Share draft to choose another app.")
-                            }
-                            preview = MailPreview(draft: try draft.checked())
-                        } catch { problem = error.localizedDescription }
+                        prepare()
                     } label: {
-                        Text("Review in Mail").font(.subheadline.weight(.semibold)).foregroundStyle(
+                        Text(preparing == nil ? "Review in Mail" : "Checking…").font(
+                            .subheadline.weight(.semibold)
+                        ).foregroundStyle(
                             Color(uiColor: .systemBackground))
                     }
                     .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(.primary)
@@ -81,6 +85,8 @@ struct MailCard: View {
                 .font(.subheadline.weight(.medium)).tint(.primary)
             }
         }
+        .disabled(preparing != nil)
+        .onDisappear { preparing?.cancel() }
         .alert("Discard this draft?", isPresented: $discarding) {
             Button("Keep draft", role: .cancel) {}
             Button("Discard draft", role: .destructive) {
@@ -95,20 +101,20 @@ struct MailCard: View {
         .background(.background, in: .rect(cornerRadius: 20))
         .overlay { RoundedRectangle(cornerRadius: 20).stroke(.quaternary, lineWidth: 1) }
         .sheet(isPresented: $editing) {
-            EditMailDraft(initial: draft) { revised in
+            EditMailDraft(room: room, initial: draft) { revised in
                 try app.editMail(revised, for: post, replacing: draft, in: room)
             }
         }
         .sheet(item: $preview) { selection in
             MailEditor(
                 bodyText: selection.draft.body, subject: selection.draft.subject,
-                recipient: selection.draft.recipient
+                recipient: selection.draft.recipient, files: selection.files
             ) { result in
                 do {
                     switch result {
                     case .saved, .sent:
                         try app.handMailToSystem(
-                            result == .sent ? .queued : .saved, for: post, replacing: draft, in: room)
+                            result == .sent ? .queued : .saved, for: post, replacing: selection.draft, in: room)
                     case .cancelled: break
                     case .failed: problem = "Mail couldn’t finish. Check your Outbox before trying again."
                     @unknown default: problem = "Check the draft in Mail."
@@ -120,11 +126,28 @@ struct MailCard: View {
         }
         .problem($problem)
     }
+    private func prepare() {
+        guard preparing == nil else { return }
+        guard MFMailComposeViewController.canSendMail() else {
+            problem = "Set up a Mail account to include attachments, or share the draft text with another app."
+            return
+        }
+        preparing = Task {
+            defer { preparing = nil }
+            do {
+                let files = try await app.prepareMail(draft, for: post, in: room)
+                try Task.checkCancellation()
+                preview = MailPreview(draft: draft, files: files)
+            } catch is CancellationError {
+            } catch { problem = error.localizedDescription }
+        }
+    }
 }
 
 private struct MailPreview: Identifiable {
     let id = UUID()
     let draft: MailDraft
+    let files: [MailFile]
 }
 
 private struct EditMailDraft: View {
@@ -133,7 +156,10 @@ private struct EditMailDraft: View {
     @Environment(\.dismiss) private var dismiss
     let save: (MailDraft) throws -> Void
 
-    init(initial: MailDraft, save: @escaping (MailDraft) throws -> Void) {
+    let room: UUID
+
+    init(room: UUID, initial: MailDraft, save: @escaping (MailDraft) throws -> Void) {
+        self.room = room
         _value = State(initialValue: initial)
         self.save = save
     }
@@ -153,6 +179,7 @@ private struct EditMailDraft: View {
                 } footer: {
                     Text("Save keeps your changes in this chat. Review in Mail to choose recipients and send.")
                 }
+                MailFiles(room: room, selected: $value.files)
             }
             .navigationTitle("Edit draft").navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -82,6 +82,11 @@
                         room.name = "Scout"
                         room.avatar = Avatar(tone: .ink, shape: .orbit)
                         if CommandLine.arguments.contains("--mail-check") {
+                            if CommandLine.arguments.contains("--mail-files") {
+                                room.pages = [
+                                    try? BotPage(title: "Friday pricing", text: "A short price list.")
+                                ].compactMap { $0 }
+                            }
                             room.draft = Draft(
                                 text: "Draft an email to paul@example.org about updated pricing for Friday.")
                             return
