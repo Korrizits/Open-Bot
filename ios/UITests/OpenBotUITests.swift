@@ -137,6 +137,47 @@ final class OpenBotUITests: XCTestCase {
         open(app.buttons["Close"], expecting: app.buttons["models.gpt"])
     }
 
+    @MainActor func testWebRequestCanBeCancelledWithoutAnAutomaticSend() {
+        let app = launch()
+        let prompt = element("chat.prompt", in: app)
+        open(app.buttons["welcome.start"], expecting: prompt)
+        type("Look up Jupiter", into: prompt, in: app)
+        open(app.buttons["chat.send"], expecting: app.buttons["web.open"])
+        XCTAssertEqual(element("web.address", in: app).value as? String, "Jupiter")
+        XCTAssertFalse(app.buttons["web.capture"].exists)
+        capture("Web search approval")
+        open(app.buttons["Cancel"], expecting: app.buttons["chat.send"])
+        XCTAssertEqual(prompt.value as? String, "Look up Jupiter")
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+    }
+
+    @MainActor func testCaptureRealWebsiteAndKeepSourceOffline() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
+                          "Opt in with TEST_RUNNER_OPENBOT_LIVE_WEB=1 when a network is available.")
+        let app = launch()
+        let prompt = element("chat.prompt", in: app)
+        open(app.buttons["welcome.start"], expecting: prompt)
+        type("Summarize https://example.org", into: prompt, in: app)
+        open(app.buttons["chat.send"], expecting: app.buttons["web.open"])
+        open(app.buttons["web.open"], expecting: app.buttons["web.capture"])
+        let use = app.buttons["web.capture"]
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: use)
+        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 60), .completed)
+        capture("Private web page")
+        open(use, expecting: app.buttons["web.attach"])
+        let text = element("web.excerpt", in: app).value as? String ?? ""
+        XCTAssertTrue(text.lowercased().contains("documentation"))
+        capture("Web excerpt")
+        open(app.buttons["web.attach"], expecting: app.buttons["web.draft.0"])
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+        open(app.buttons["chat.send"], expecting: app.buttons["web.saved.0"])
+        message("Ready on device", in: app)
+        capture("Source in chat")
+        open(app.buttons["web.saved.0"], expecting: app.navigationBars["Saved source"])
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'documentation'"))
+            .firstMatch.waitForExistence(timeout: 5))
+    }
+
     @MainActor func testPreviewConversation() {
         let app = launch(["--chat-preview"])
         waitFor(app.staticTexts["Keep the list handy, please."])

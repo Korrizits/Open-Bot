@@ -6,6 +6,7 @@ struct ThreadView: View {
     let show: (Document) -> Void
     let consult: (DelegationStart) -> Void
     let navigate: (UUID?, UUID?) -> Void
+    let read: (URL) -> Void
     let reply: (Post) -> Void
     let insert: (String) -> Void
     let retry: (Post) -> Void
@@ -13,6 +14,8 @@ struct ThreadView: View {
     @State private var selection: Post?
     @State private var player = SpeechPlayer()
     @State private var link: SiteReference?
+    @State private var source: WebSource?
+    @State private var reading: URL?
     @State private var export: ReplyContents?
     @State private var problem: String?
     @Environment(Workshop.self) private var app
@@ -93,7 +96,13 @@ struct ThreadView: View {
                 return .handled
             }
         )
-        .sheet(item: $link) { destination in
+        .sheet(item: $source) { SavedSource(item: $0) }
+        .sheet(item: $link, onDismiss: {
+            if let pending = reading {
+                reading = nil
+                read(pending)
+            }
+        }) { destination in
             NavigationStack {
                 ScrollView {
                     VStack(spacing: 12) {
@@ -115,6 +124,12 @@ struct ThreadView: View {
                         } label: {
                             Label("Open in browser", systemImage: "arrow.up.right").frame(maxWidth: .infinity)
                         }.buttonStyle(.borderedProminent)
+                        if WebDestination.allows(destination.url) {
+                            Button("Read in Open Bot") {
+                                reading = destination.url
+                                link = nil
+                            }
+                        }
                         Button("Keep chatting", role: .cancel) { link = nil }
                     }
                     .controlSize(.large)
@@ -161,6 +176,12 @@ struct ThreadView: View {
                         Capsule().fill(.tertiary).frame(width: 3)
                         Text(quote.text).lineLimit(2).font(.footnote).foregroundStyle(.secondary)
                     }.frame(maxHeight: 45).padding(.horizontal, 4)
+                }
+                ForEach(Array((post.webSources ?? []).enumerated()), id: \.element.id) { index, item in
+                    Button { source = item } label: {
+                        SourceCard(source: item, index: index + 1)
+                    }.buttonStyle(.plain).contextMenu { menu(post) }
+                        .accessibilityIdentifier("web.saved.\(index)")
                 }
                 ForEach(post.attachments.compactMap(room.document)) { file in
                     Button {

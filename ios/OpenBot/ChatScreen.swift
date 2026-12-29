@@ -16,6 +16,8 @@ struct ChatScreen: View {
     @State private var showRoutines = false
     @State private var reviewing: Turn?
     @State private var botRequest: DelegationDraft?
+    @State private var web: WebIntent?
+    @State private var savedSource: WebSource?
     @State private var preview: Document?
     @State private var camera = false
     @State private var picker = false
@@ -63,6 +65,8 @@ struct ChatScreen: View {
                     Text(request.explanation)
                 }
                 .sheet(item: $preview) { FilePreview(room: id, file: $0) }
+                .sheet(item: $web) { WebResearchView(roomID: id, intent: $0) }
+                .sheet(item: $savedSource) { SavedSource(item: $0) }
                 .sheet(item: $botRequest) { BotRequest($0, in: id) }
                 .fileImporter(
                     isPresented: $importFile, allowedContentTypes: LocalFile.types,
@@ -99,7 +103,7 @@ struct ChatScreen: View {
                     let names = turn.remote.map { "\($0.name) · \($0.base)" }.joined(separator: "\n")
                     Text(
                         names
-                            + "\n\nThese connections receive the message, recent conversation, instructions, relevant memories and file excerpts. A proxy may forward them. Providers may charge for use."
+                            + "\n\nThese connections receive the message, recent conversation, instructions, relevant memories, file excerpts and attached web sources. A proxy may forward them. Providers may charge for use."
                     )
                 }
                 .problem($problem)
@@ -199,6 +203,10 @@ struct ChatScreen: View {
             ThreadView(
                 room: room, startAt: route.message, show: { preview = $0 },
                 consult: { openRequest($0) }, navigate: navigate,
+                read: { source in
+                    keyboard = false
+                    web = WebIntent(address: source.absoluteString, question: room.draft.text)
+                },
                 reply: { message in
                     app.editDraft(id) { $0.quote = message.id }
                     keyboard = true
@@ -224,7 +232,7 @@ struct ChatScreen: View {
                         return
                     }
                     app.editDraft(id) {
-                        $0 = Draft(text: source.text, attachments: source.attachments, quote: source.quote)
+                        $0 = Draft(text: source.text, attachments: source.attachments, quote: source.quote, webSources: source.webSources)
                     }
                     submit()
                 }
@@ -271,6 +279,7 @@ struct ChatScreen: View {
                 .foregroundStyle(.secondary).padding(12).background(
                     .regularMaterial, in: .rect(cornerRadius: 18))
             }
+            if let sources = room.draft.webSources, !sources.isEmpty { webChips(sources) }
             if !room.draft.attachments.isEmpty || loading { draftFiles(room) }
             if room.isGroup {
                 mentions(room)
@@ -341,6 +350,29 @@ struct ChatScreen: View {
         .buttonStyle(.plain).accessibilityLabel(title)
     }
 
+    private func webChips(_ sources: [WebSource]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(sources.enumerated()), id: \.element.id) { index, source in
+                    HStack(spacing: 3) {
+                        Button { savedSource = source } label: {
+                            SourceCard(source: source, index: index + 1).frame(width: 202)
+                        }.buttonStyle(.plain).accessibilityIdentifier("web.draft.\(index)")
+                        Button {
+                            app.editDraft(id) {
+                                $0.webSources?.removeAll { $0.id == source.id }
+                                if $0.webSources?.isEmpty == true { $0.webSources = nil }
+                            }
+                        } label: {
+                            Label("Remove \(source.title)", systemImage: "xmark.circle.fill")
+                                .labelStyle(.iconOnly).foregroundStyle(.secondary).frame(width: 34, height: 44)
+                        }.accessibilityIdentifier("web.remove.\(index)")
+                    }
+                }
+            }.padding(.horizontal, 14)
+        }
+    }
+
     private func attachMenu(_ room: Room) -> some View {
         Menu {
             Section {
@@ -363,6 +395,14 @@ struct ChatScreen: View {
                 }
             }
             .disabled(loading || room.draft.attachments.count >= 4)
+            Button {
+                keyboard = false
+                web = WebIntent.suggest(room.draft) ?? WebIntent(address: "", question: room.draft.text)
+            } label: {
+                Label("Browse the web", systemImage: "globe")
+            }
+            .disabled((room.draft.webSources?.count ?? 0) >= WebSource.maximum)
+            .accessibilityIdentifier("chat.web")
             Menu {
                 ForEach(OfflineTool.allCases, id: \.rawValue) { item in
                     Button(item.label) { insertTool(item) }
@@ -487,6 +527,11 @@ struct ChatScreen: View {
 
     private func submitMessage() {
         guard !openRequest(.mention) else { return }
+        if let room = app.room(id), let intent = WebIntent.suggest(room.draft) {
+            keyboard = false
+            web = intent
+            return
+        }
         do {
             let turn = try app.prepare(id)
             if !turn.remote.isEmpty { reviewing = turn } else { accept(turn, approved: false) }
