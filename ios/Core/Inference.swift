@@ -10,6 +10,7 @@ struct Exchange: Equatable, Sendable {
 struct Generation: Equatable, Sendable {
     let instructions: String
     let messages: [Exchange]
+    var localModel: LocalModel = .automatic
 
     // Leave space for instructions, tokenization overhead and a useful reply.
     // Never silently truncate the current user message on a small local model.
@@ -55,16 +56,34 @@ struct ModelDriver: Inference {
     }
 }
 
-// Serialize access to the system model. Each turn owns its private session
+// Serialize access to both on-device models. Each turn owns its private session
 // and cancellation never replays a partially generated answer.
 private actor OnDeviceModel {
     private var busy = false
+    private var unavailableUntil: ContinuousClock.Instant?
+
+    private func bundled(_ generation: Generation, update: Snapshot) async throws -> String {
+        #if canImport(llama)
+            return try await BundledModel.reply(
+                generation, url: Bundle.main.url(forResource: "qwen", withExtension: "gguf"), update: update)
+        #else
+            // The protocol-only Swift package has no embedded app resources.
+            throw BotError("Qwen is included in the iPhone app. " + OfflineTool.guide)
+        #endif
+    }
+
     func complete(_ generation: Generation, update: Snapshot) async throws -> String {
         while busy { try await Task.sleep(for: .milliseconds(100)) }
         try Task.checkCancellation()
         busy = true
         defer { busy = false }
+        if generation.localModel == .qwen { return try await bundled(generation, update: update) }
+        let automatic = generation.localModel == .automatic
+        if automatic, let until = unavailableUntil, ContinuousClock.now < until {
+            return try await bundled(generation, update: update)
+        }
         if let unavailable = OnDeviceStatus.reason {
+            if automatic { return try await bundled(generation, update: update) }
             throw BotError(unavailable + "\n\n" + OfflineTool.guide)
         }
         let prompt = try generation.localPrompt()
@@ -104,6 +123,12 @@ private actor OnDeviceModel {
                         try await Task.sleep(for: .seconds(1))
                         continue
                     }
+                    if automatic && answer.isEmpty {
+                        // Avoid another catalog timeout on every follow-up.
+                        // Explicit Apple choices always retry Apple directly.
+                        unavailableUntil = ContinuousClock.now.advanced(by: .seconds(60))
+                        return try await bundled(generation, update: update)
+                    }
                     throw BotError(OnDeviceStatus.assetMessage)
                 }
                 throw BotError(
@@ -114,6 +139,7 @@ private actor OnDeviceModel {
         guard !answer.trimmed.isEmpty else {
             throw BotError("Apple Intelligence returned no text. Try rephrasing.")
         }
+        unavailableUntil = nil
         return answer
     }
 }

@@ -63,3 +63,57 @@ import Testing
     try app.send(app.prepare(id))
     #expect(app.room(id)?.posts.last?.text.contains("call Robin") == true)
 }
+
+@Test @MainActor func localModelsArePerBotAndNeverNeedApproval() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let disk = WorkspaceDisk(directory: directory)
+    let app = try Workshop(disk: disk)
+    let id = try #require(app.state.primaryID)
+    #expect(app.room(id)?.selection == .local(.automatic))
+    app.editDraft(id) { $0.text = "A short message" }
+    let previous = try app.prepare(id)
+    try app.selectModel(.local(.qwen), for: id)
+    #expect(throws: BotError.self) { try app.send(previous) }
+    let local = try app.prepare(id)
+    #expect(local.remote.isEmpty)
+    #expect(local.speakers.first?.localModel == .qwen)
+    #expect(try disk.load().room(id)?.selection == .local(.qwen))
+    let state = app.state
+    #expect(try state.duplicate(id).selection == .local(.qwen))
+    let provider = try app.addModel(
+        Connection(name: "Example", format: .chat, base: "https://example.org", model: "test"), key: "")
+    try app.selectModel(.connection(provider), for: id)
+    #expect(app.room(id)?.localModel == nil)
+    let external = try app.prepare(id)
+    #expect(external.remote.map(\.id) == [provider])
+    #expect(throws: BotError.self) { try app.send(external) }
+    try app.selectModel(.local(.apple), for: id)
+    #expect(throws: BotError.self) { try app.send(external, approved: true) }
+    let apple = try app.prepare(id)
+    #expect(apple.remote.isEmpty)
+    #expect(apple.speakers.first?.localModel == .apple)
+    #expect(try disk.load().room(id)?.modelID == nil)
+}
+
+@Test func groupKeepsLocalSelectionsSeparate() throws {
+    var state = Workspace()
+    let id = try #require(state.primaryID)
+    state.edit(id) { $0.selection = .local(.qwen) }
+    let bot = Room(name: "Second", localModel: .apple)
+    try state.saveProfile(bot, creating: true)
+    let room = Room(name: "Both", isGroup: true, members: [id, bot.id])
+    let request = try Turn(room, in: state, draft: Draft(text: "Say hello"))
+    #expect(request.remote.isEmpty)
+    #expect(request.speakers.map(\.localModel) == [.qwen, .apple])
+    for speaker in request.speakers {
+        #expect(request.generation(in: room, for: speaker, request: UUID()).localModel == speaker.localModel)
+    }
+}
+
+@Test func oldProfileDefaultsToLocal() throws {
+    let data = try JSONEncoder().encode(Room(name: "My bot"))
+    #expect(!String(decoding: data, as: UTF8.self).contains("localModel"))
+    let profile = try JSONDecoder().decode(Room.self, from: data)
+    #expect(profile.selection == .local(.automatic))
+}

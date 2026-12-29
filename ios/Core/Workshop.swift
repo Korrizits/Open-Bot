@@ -112,15 +112,21 @@ final class Workshop {
     func saveProfile(_ profile: Room, creating: Bool) throws {
         var next = state
         try next.saveProfile(profile, creating: creating)
-        if let old = state.room(profile.id), old.members != profile.members || old.modelID != profile.modelID {
+        if let old = state.room(profile.id),
+            old.members != profile.members || old.selection != profile.selection
+        {
             stopAffected(by: profile.id)
         }
         try change { try $0.saveProfile(profile, creating: creating) }
     }
 
     func selectModel(_ modelID: UUID?, for id: UUID) throws {
+        try selectModel(modelID.map(ModelSelection.connection) ?? .local(.automatic), for: id)
+    }
+
+    func selectModel(_ choice: ModelSelection, for id: UUID) throws {
         guard var profile = room(id), !profile.isGroup else { throw BotError("Choose an individual bot.") }
-        profile.modelID = modelID
+        profile.selection = choice
         try saveProfile(profile, creating: false)
     }
 

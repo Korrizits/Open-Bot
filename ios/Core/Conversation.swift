@@ -174,6 +174,7 @@ struct Turn: Equatable, Sendable {
         let name: String
         let instructions: String
         let connection: Connection?
+        let localModel: LocalModel
     }
 
     let roomID: UUID
@@ -228,7 +229,7 @@ struct Turn: Equatable, Sendable {
             for skill in bot.matchingSkills(draft.text) { lines.append("\(skill.name): \(skill.instructions)") }
             return Speaker(
                 id: bot.id, name: bot.name, instructions: lines.filter { !$0.isEmpty }.joined(separator: "\n"),
-                connection: model)
+                connection: model, localModel: bot.localModel ?? .automatic)
         }
     }
 
@@ -259,6 +260,7 @@ struct Turn: Equatable, Sendable {
             history.append(Exchange(role: selfReply ? .assistant : .user, text: value))
         }
         while history.last?.role == .assistant { history.removeLast() }
-        return Generation(instructions: speaker.instructions, messages: history.reversed())
+        return Generation(
+            instructions: speaker.instructions, messages: history.reversed(), localModel: speaker.localModel)
     }
 }

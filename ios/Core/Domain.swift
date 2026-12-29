@@ -114,6 +114,7 @@ struct Room: Identifiable, Codable, Equatable {
     var isGroup = false
     var members: [UUID] = []
     var modelID: UUID?
+    var localModel: LocalModel?
     var memories: [String] = []
     var skills: [Skill] = []
     var routines: [Routine] = []
@@ -232,7 +233,7 @@ struct Workspace: Equatable, Codable {
             $0.name = name
             $0.avatar = input.avatar
             $0.instructions = instructions
-            $0.modelID = input.isGroup ? nil : input.modelID
+            $0.selection = input.isGroup ? .local(.automatic) : input.selection
             $0.members = input.isGroup ? input.members : []
         }
     }
@@ -241,7 +242,7 @@ struct Workspace: Equatable, Codable {
         guard let bot = room(id), !bot.isGroup else { throw BotError("Choose a bot to duplicate.") }
         var copy = Room(
             name: String(bot.name.prefix(36)) + " copy", avatar: bot.avatar,
-            instructions: bot.instructions, modelID: bot.modelID)
+            instructions: bot.instructions, modelID: bot.modelID, localModel: bot.localModel)
         var n = 1
         while rooms.contains(where: { $0.name.key == copy.name.key }) {
             n += 1
@@ -267,7 +268,7 @@ struct Workspace: Equatable, Codable {
     mutating func removeModel(_ id: UUID) {
         models.removeAll { $0.id == id }
         for index in rooms.indices where rooms[index].modelID == id {
-            rooms[index].modelID = nil
+            rooms[index].selection = .local(.automatic)
         }
     }
 

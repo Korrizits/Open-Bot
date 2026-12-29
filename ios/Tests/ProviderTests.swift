@@ -129,7 +129,8 @@ func invalidEndpoints(_ value: String) {
 @Test(.enabled(if: ProcessInfo.processInfo.environment["OPENBOT_IOS_APPLE"] == "1"))
 func liveAppleIntelligence() async throws {
     let prompt = Generation(
-        instructions: "Answer in digits only.", messages: [.init(role: .user, text: "What is 7 plus 4?")])
+        instructions: "Answer in digits only.", messages: [.init(role: .user, text: "What is 7 plus 4?")],
+        localModel: .apple)
     let result = try await ModelDriver().complete(prompt, with: nil) { _ in }
     #expect(result.contains("11"))
 }
