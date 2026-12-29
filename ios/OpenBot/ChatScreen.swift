@@ -449,6 +449,7 @@ struct ChatScreen: View {
                 } label: {
                     Label("This iPhone", systemImage: "apps.iphone")
                 }
+                .accessibilityIdentifier("chat.phone")
                 let skills = room.skills.filter(\.enabled)
                 if !skills.isEmpty {
                     Menu {
@@ -598,6 +599,7 @@ struct ChatScreen: View {
     private func accept(_ turn: Turn, approved: Bool) {
         do {
             try app.send(turn, approved: approved)
+            if turn.team != nil { keyboard = false }
             ActivityHub.shared.followReply(app, room: id)
         } catch { problem = error.localizedDescription }
     }

@@ -85,6 +85,10 @@ final class DelegationUITests: XCTestCase {
         _ = enter("Plan the hike.", in: app)
         open(app.buttons["chat.send"], showing: app.buttons["bot.open.reply"])
         waitFor(reply("We’ll take the ridge and avoid the closed bridge.", in: app))
+        let last = reply("We’ll take the ridge and avoid the closed bridge.", in: app)
+        let visible = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == true"), object: last)
+        XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 12), .completed)
         XCTAssertFalse(app.buttons["bot.review"].exists)
         XCTAssertFalse(app.buttons["bot.send"].exists)
         capture("Automatic bot conversation")

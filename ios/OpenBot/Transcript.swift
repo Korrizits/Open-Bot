@@ -11,6 +11,8 @@ struct ThreadView: View {
     let insert: (String) -> Void
     let retry: (Post) -> Void
     @State private var nearBottom = true
+    @State private var followsLatest = true
+    @State private var movingByHand = false
     @State private var selection: Post?
     @State private var page: PageRoute?
     @State private var player = SpeechPlayer()
@@ -60,27 +62,46 @@ struct ThreadView: View {
                 layout.visibleRect.maxY + 90 >= layout.contentSize.height
             } action: { _, next in
                 nearBottom = next
+                if movingByHand { followsLatest = next }
+            }
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { movingByHand = true }
+                if phase == .idle, movingByHand {
+                    followsLatest = nearBottom
+                    movingByHand = false
+                }
             }
             .onChange(of: visiblePosts.last?.id) { _, _ in
-                // An offline command inserts its user message and result
-                // together. The extra height can put both below the keyboard
-                // before the scroll geometry reports the new bottom.
+                // A group of new replies can change geometry before SwiftUI
+                // reports an updated content offset. Follow the conversation
+                // until an actual drag or a link to an earlier reply.
                 guard let latest = visiblePosts.last else { return }
-                if nearBottom || latest.role == .user || latest.role == .local
-                    || (latest.status == .streaming && visiblePosts.dropLast().last?.role == .user)
+                let previous = visiblePosts.dropLast().last
+                if latest.delegation == nil
+                    && (latest.role == .user || latest.role == .local
+                        || (previous?.role == .user && previous?.delegation == nil))
                 {
+                    followsLatest = true
+                }
+                if followsLatest && !movingByHand {
                     withAnimation(reduced ? nil : .snappy) { scroll.scrollTo("latest", anchor: .bottom) }
                 }
             }
             .onChange(of: visiblePosts.last?.text) { _, _ in
-                if nearBottom && visiblePosts.last?.role == .bot { scroll.scrollTo("latest", anchor: .bottom) }
+                if followsLatest && !movingByHand && visiblePosts.last?.role == .bot {
+                    scroll.scrollTo("latest", anchor: .bottom)
+                }
             }
             .onChange(of: startAt, initial: true) { _, message in
-                if let message { scroll.scrollTo(message, anchor: .center) }
+                if let message {
+                    followsLatest = message == visiblePosts.last?.id
+                    scroll.scrollTo(message, anchor: .center)
+                }
             }
             .overlay(alignment: .bottomTrailing) {
                 if !nearBottom {
                     Button {
+                        followsLatest = true
                         withAnimation(reduced ? nil : .snappy) { scroll.scrollTo("latest", anchor: .bottom) }
                     } label: {
                         Image(systemName: "arrow.down").frame(width: 42, height: 42).glassEffect(
