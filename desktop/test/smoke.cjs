@@ -214,6 +214,46 @@ async function smoke() {
     console.log(
       "✓ New bot, file picker, transmission, streamed reply and local preview",
     );
+    const hoverReply = () =>
+      page
+        .getByText("Studio response number 2", { exact: true })
+        .last()
+        .hover();
+    if (process.env.OPENBOT_TEST_VOICE === "1") {
+      await app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true);
+      });
+      await page.evaluate(() => {
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          HTMLMediaElement.prototype.play = play;
+          this.addEventListener(
+            "playing",
+            () => {
+              window.clipDuration = this.duration;
+            },
+            { once: true },
+          );
+          return play.call(this);
+        };
+      });
+      await hoverReply();
+      await label("More message actions").click();
+      await exact("Read aloud").click();
+      await page.waitForFunction(
+        () => Number.isFinite(window.clipDuration) && window.clipDuration > 0,
+      );
+      assert.equal(requests.length, 2);
+      console.log(
+        "✓ The muted chat player plays a local speech clip without sending another prompt",
+      );
+    }
+    await hoverReply();
+    await label("Add reaction").click();
+    await label("React with 👍").click();
+    const reaction = () =>
+      page.locator('button[aria-label*="Toggle your 👍 reaction"]');
+    await reaction().waitFor();
     await label("Open account menu").click();
     await exact("Settings").click();
     await page
@@ -298,13 +338,26 @@ async function smoke() {
     await open();
     await label("Nova").click();
     await label("Prompt").filter({ hasText: "Unsent draft" }).waitFor();
+    await reaction().waitFor();
+    await reaction().click();
+    await reaction().waitFor({ state: "detached" });
     await exact("memo").click();
     await visible("The test color is cyan.");
     await label("Back to chat").click();
     await label("Prompt").fill("");
+    await hoverReply();
+    await label("Reply to Nova message").click();
     await chat("After restart");
     await visible("Studio response number 6");
     assert.equal(requests.length, 6);
+    assert.match(
+      requests.at(-1).messages.at(-1).content,
+      /Studio response number 2\n\nAfter restart/,
+    );
+    assert.doesNotMatch(JSON.stringify(requests.at(-1)), /👍/);
+    console.log(
+      "✓ Reactions survive a restart and the chosen quote reaches the model",
+    );
     assert.ok(
       requests.at(-1).messages.some((m) => m.content?.includes("cyan")),
     );
