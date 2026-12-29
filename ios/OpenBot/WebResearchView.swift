@@ -258,7 +258,11 @@ struct WebResearchView: View {
             }
             .sheet(isPresented: $showTabs, onDismiss: openPendingArticle) {
                 BrowserTabsSheet(
-                    tabs: tabs, saved: app.room(roomID)?.readingList ?? [],
+                    tabs: tabs, saved: app.room(roomID)?.readingList ?? [], roomID: roomID,
+                    reopened: {
+                        input = browser.address?.absoluteString ?? ""
+                        showTabs = false
+                    },
                     select: { tab in
                         tabs.select(tab)
                         input = browser.address?.absoluteString ?? ""
@@ -316,7 +320,7 @@ struct WebResearchView: View {
                 }
             } message: {
                 Text(
-                    "This closes open tabs and signs you out of websites in this browser. Saved files and chat excerpts stay in the Library."
+                    "This closes open tabs, forgets saved tabs and signs you out of websites in this browser. Saved files and chat excerpts stay in the Library."
                 )
             }
             .onChange(of: browser.address) { _, value in
@@ -380,6 +384,19 @@ struct WebResearchView: View {
             VStack(spacing: 16) {
                 if sharedProfile != nil {
                     sharedBrowserToggle.padding(.top, 12)
+                }
+                if intent.researcher == nil, intent.readingOrder == nil, tabs.empty,
+                    let profile = browser.profile, let kept = app.state.savedTabs(profile, from: roomID)
+                {
+                    Button {
+                        typing = false
+                        showTabs = true
+                    } label: {
+                        Label(
+                            kept.addresses.count == 1
+                                ? "Review saved tab" : "Review \(kept.addresses.count) saved tabs",
+                            systemImage: "square.on.square")
+                    }.buttonStyle(.bordered).accessibilityIdentifier("web.savedTabs")
                 }
                 if let bot = reader {
                     Portrait(room: bot, size: 62).padding(.top, 22)
@@ -763,6 +780,12 @@ struct WebResearchView: View {
         guard let profile = browser.profile else { return }
         busy = true
         defer { busy = false }
+        do {
+            try app.change { $0.forgetTabs(profile: profile, site: website?.id) }
+        } catch {
+            problem = error.localizedDescription
+            return
+        }
         navigator.cancel(browser)
         let store = browser.page.configuration.websiteDataStore
         tabs.reset(profile: nil)

@@ -862,6 +862,38 @@ final class OpenBotUITests: XCTestCase {
         return app
     }
 
+    @MainActor func testSavedTabsReopenOnDemandAndKeepTheUnsentDraft() {
+        let question = "Read example.org/cedar-trail"
+        let app = openTrailRequest(question)
+        let persist = app.switches["web.persist"].firstMatch
+        waitFor(persist)
+        setSwitch(persist, to: "1")
+        let controls = app.buttons["web.controls"]
+        open(app.buttons["web.open"], expecting: controls)
+        let review = app.buttons["web.tabs.save"]
+        open(app.buttons["web.tabs"], expecting: review)
+        let commit = app.buttons["web.tabs.commit"]
+        open(review, expecting: commit)
+        capture("Review saved browser tabs")
+        let forget = app.buttons["web.tabs.forget"]
+        dismissSheet(commit, returningTo: forget)
+        let closeTabs = app.buttons["web.tabs.done"]
+        dismissSheet(closeTabs, returningTo: controls)
+        let send = app.buttons["chat.send"]
+        dismissSheet(app.navigationBars.buttons["Cancel"].firstMatch, returningTo: send)
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, question)
+        let saved = app.buttons["web.savedTabs"]
+        open(send, expecting: saved)
+        XCTAssertFalse(controls.exists)
+        let restore = app.buttons["web.tabs.restore"]
+        open(saved, expecting: restore)
+        capture("Reopen selected tabs")
+        dismissSheet(restore, returningTo: controls)
+        open(controls, expecting: app.buttons["web.expand.0"])
+        XCTAssertTrue(app.buttons["web.expand.0"].label.contains("Visitor hours"))
+        XCTAssertFalse(element("message.user", in: app).exists)
+    }
+
     @MainActor func testMinimizeAndRestoreBrowserKeepsTheLivePageAndTheDraft() {
         let question = "Read example.org/cedar-trail"
         let app = openTrailRequest(question)
