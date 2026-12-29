@@ -47,6 +47,11 @@ struct Routine: Codable, Identifiable, Equatable {
     var hour: Int = 9
     var minute: Int = 0
     var enabled = false
+    // Older workspaces have reminder-only schedules. A local run can never
+    // be enabled by migration, copying a bot or receiving a notification.
+    var runLocally: Bool?
+    var checkedThrough: Date?
+    var timeZoneID: String?
 
     var dates: [DateComponents] {
         let days: [Int?]
@@ -55,7 +60,11 @@ struct Routine: Codable, Identifiable, Equatable {
         case .weekdays: days = [2, 3, 4, 5, 6]
         case .weekly: days = [weekday]
         }
-        return days.map { DateComponents(hour: hour, minute: minute, weekday: $0) }
+        return days.map {
+            DateComponents(
+                timeZone: timeZoneID.flatMap(TimeZone.init(identifier:)), hour: hour, minute: minute,
+                weekday: $0)
+        }
     }
 }
 
@@ -111,6 +120,7 @@ struct Post: Identifiable, Codable, Equatable {
     var webSources: [WebSource]?
     var phoneData: String?
     var answersPhoneData: Bool?
+    var routine: RoutineReceipt?
 
     var partOfHistory: Bool {
         delegation == nil && !privateCommand && role != .local && status == .done
@@ -251,6 +261,7 @@ struct Workspace: Equatable, Codable {
                 var copy = source
                 copy.id = UUID()
                 copy.enabled = false
+                copy.checkedThrough = nil
                 return copy
             }
             rooms.append(new)
@@ -285,6 +296,7 @@ struct Workspace: Equatable, Codable {
         copy.routines = bot.routines.map { source in
             var item = source
             item.enabled = false
+            item.checkedThrough = nil
             return item
         }
         return copy

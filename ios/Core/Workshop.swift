@@ -205,25 +205,52 @@ final class Workshop {
         guard try prepare(id, interactive: turn.interactive) == turn else {
             throw BotError("The message or its recipients changed. Review and send again.")
         }
+        try startTurn(turn, approved: approved, routine: nil)
+    }
+
+    func runRoutine(_ request: RoutineTurn, approved: Bool = false, now: Date = Date()) throws {
+        let id = request.turn.roomID
+        guard try prepareRoutine(request.item, in: id, scheduled: request.scheduled) == request else {
+            throw BotError("The bot or model changed. Review the routine and try again.")
+        }
+        if let date = request.scheduled {
+            guard request.item.due(at: now) == date else {
+                throw BotError("This run is no longer due.")
+            }
+        }
+        let receipt = RoutineReceipt(
+            routineID: request.item.id, name: request.item.name,
+            scheduled: request.scheduled, expected: max(1, request.turn.speakers.count))
+        try startTurn(request.turn, approved: approved, routine: receipt)
+    }
+
+    private func startTurn(_ turn: Turn, approved: Bool, routine: RoutineReceipt?) throws {
+        let id = turn.roomID
         guard turn.remote.isEmpty || approved else { throw BotError("Review the destination before sending.") }
         let previous = active[id]
         let user = Post(
             role: .user, text: turn.draft.text.trimmed, attachments: turn.draft.attachments,
             quote: turn.draft.quote, privateCommand: turn.command != nil, webSources: turn.draft.webSources,
-            phoneData: turn.draft.phoneData)
+            phoneData: turn.draft.phoneData, routine: routine)
         try change { workspace in
             if let previous {
                 for chat in previous.rooms { workspace.edit(chat) { Self.interrupt(&$0) } }
             }
             try workspace.edit(id) { room in
+                if let routine, let date = routine.scheduled {
+                    guard let index = room.routines.firstIndex(where: { $0.id == routine.routineID }) else {
+                        throw BotError("This routine has been removed.")
+                    }
+                    room.routines[index].checkedThrough = date
+                }
                 room.posts.append(user)
                 if let command = turn.command {
                     let result = try command.perform(in: &room, running: previous != nil)
-                    room.posts.append(Post(role: .local, text: result, privateCommand: true))
+                    room.posts.append(Post(role: .local, text: result, privateCommand: true, routine: routine))
                 }
                 room.updated = user.date
-                room.draft = Draft()
-                room.unread = false
+                if routine == nil { room.draft = Draft() }
+                room.unread = routine != nil && focused != id
             }
         }
         if let previous {
@@ -310,7 +337,8 @@ final class Workshop {
             let generation = turn.generation(in: current, for: speaker, request: user)
             let answer = Post(
                 role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming,
-                answersPhoneData: turn.draft.phoneData == nil ? nil : true)
+                answersPhoneData: turn.draft.phoneData == nil ? nil : true, routine: current.post(user)?.routine
+            )
             state.edit(id) { $0.posts.append(answer) }
             if let team = turn.team, team.member(speaker.id) != nil {
                 await collaborate(
