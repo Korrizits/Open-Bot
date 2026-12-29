@@ -14,6 +14,11 @@ const SKIP_DIRECTORIES = new Set([
 ]);
 const FORBIDDEN_EXTENSIONS = new Set([
   ".asar",
+  ".ipa",
+  ".dmg",
+  ".mobileprovision",
+  ".provisionprofile",
+  ".cer",
   ".exe",
   ".msi",
   ".db",
@@ -72,6 +77,7 @@ const ALLOWED_BINARY_ASSETS = new Map([
   ],
 ]);
 const FORBIDDEN_PATHS = [
+  /(^|\/)(?:xcuserdata|[^/]+\.xcarchive|[^/]+\.app|[^/]+\.dSYM)(\/|$)/i,
   /(^|\/)browser-seats\/profiles(\/|$)/i,
   /(^|\/)chrome-profile(\/|$)/i,
   /(^|\/)cliproxy\/auth(\/|$)/i,
@@ -1017,7 +1023,7 @@ try {
   for (const relative of tracked) {
     const normalized = relative.replaceAll("\\", "/");
     const extension = path.extname(normalized).toLowerCase();
-    if ([".exe", ".msi", ".asar", ".zip", ".7z"].includes(extension)) {
+    if ([".exe", ".msi", ".asar", ".zip", ".7z", ".ipa", ".dmg", ".mobileprovision", ".provisionprofile", ".p12", ".cer"].includes(extension)) {
       failures.push(
         `${normalized}: generated/proprietary binary must not be tracked`,
       );

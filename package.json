@@ -22,7 +22,7 @@
     "desktop:build": "npm --prefix desktop run build",
     "desktop:test": "npm --prefix desktop test",
     "desktop:smoke": "node desktop/test/smoke.cjs",
-    "desktop:check": "node desktop/check.cjs && prettier --check \"desktop/**/*.{cjs,js,html,css}\"",
+    "desktop:check": "node desktop/check.cjs && prettier --check \"desktop/**/*.{cjs,mjs,js,html,css}\"",
     "desktop:install": "node desktop/install.cjs",
     "desktop:build:vendor": "node desktop/build.cjs --from-vendor",
     "desktop:behavior": "node desktop/test/behavior.cjs",
@@ -30,7 +30,8 @@
     "desktop:release:mac": "node desktop/build.cjs --release --dmg",
     "desktop:smoke:setup": "node desktop/test/setup.cjs",
     "desktop:smoke:pdf": "npm --prefix desktop run test:pdf",
-    "desktop:release:win": "node desktop/windows.cjs"
+    "desktop:release:win": "node desktop/windows.cjs",
+    "release:verify": "node desktop/verify-release.cjs"
   },
   "dependencies": {
     "@composio/core": "0.14.0",

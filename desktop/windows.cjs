@@ -158,6 +158,12 @@ function compile(out, work) {
     script,
   ]);
   if (fs.statSync(output).size < 50000000) throw Error("Incomplete installer.");
+  const { inventory, sha } = require("./verify-release.cjs");
+  const record = { version, digest: sha(output), files: inventory(out) };
+  fs.writeFileSync(
+    path.join(cache, "installer-inventory.json"),
+    JSON.stringify(record),
+  );
   console.log("Windows installer:", output);
 }
 async function buildWindows() {

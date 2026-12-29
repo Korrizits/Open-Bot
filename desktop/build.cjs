@@ -114,7 +114,9 @@ async function build() {
           "Record a message when you choose Start listening. Audio stays on this Mac.",
         NSSpeechRecognitionUsageDescription:
           "Transcribe speech on this Mac so you can review it before sending.",
-        NSHumanReadableCopyright: "Open Bot contributors · Private local build",
+        NSHumanReadableCopyright: setup
+          ? "Open Bot contributors"
+          : "Open Bot contributors · Private local build",
       },
       [
         "NSAudioCaptureUsageDescription",
