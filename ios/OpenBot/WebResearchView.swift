@@ -543,9 +543,11 @@ struct SavedSource: View {
                     Text(verbatim: item.title).font(.title2.bold())
                     Text(item.fetched.formatted()).font(.subheadline).foregroundStyle(.secondary)
                     Text(verbatim: item.url.absoluteString).font(.footnote.monospaced())
+                        .accessibilityIdentifier("web.saved.url")
                     Divider()
                     Text(verbatim: item.excerpt).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("web.saved.excerpt")
                 }.padding()
             }
             .navigationTitle("Saved source").navigationBarTitleDisplayMode(.inline)

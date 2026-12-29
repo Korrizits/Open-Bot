@@ -351,9 +351,9 @@ final class OpenBotUITests: XCTestCase {
         message("Ready on device", in: app)
         capture("Source in chat")
         open(app.buttons["web.saved.0"], expecting: app.navigationBars["Saved source"])
-        XCTAssertTrue(
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'documentation'"))
-                .firstMatch.waitForExistence(timeout: 5))
+        let excerpt = element("web.saved.excerpt", in: app)
+        waitFor(excerpt)
+        XCTAssertTrue(excerpt.label.localizedCaseInsensitiveContains("documentation"))
     }
 
     @MainActor private func browserTask(_ question: String, arguments: [String] = []) throws -> XCUIApplication
@@ -369,6 +369,12 @@ final class OpenBotUITests: XCTestCase {
         return app
     }
 
+    @MainActor func testBrowserReadsResultRowsAndExcludesFormData() {
+        let app = launch(["--test-web-result-forms"])
+        XCTAssertTrue(app.buttons["OK"].waitForExistence(timeout: 90))
+        XCTAssertTrue(app.staticTexts["Search results verified"].exists, app.alerts.firstMatch.debugDescription)
+    }
+
     @MainActor func testBotUsesActualWebsiteSearchForm() throws {
         let app = try browserTask("Search www.python.org for asyncio")
         waitFor(element("web.siteQuery", in: app))
@@ -377,9 +383,11 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 120))
         message("Ready on device", in: app)
         open(card, expecting: app.navigationBars["Saved source"])
-        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'asyncio'")).firstMatch
-        XCTAssertTrue(
-            result.waitForExistence(timeout: 15), "The saved excerpt must include the site search results.")
+        let result = element("web.saved.excerpt", in: app)
+        waitFor(result)
+        XCTAssertEqual(element("web.saved.url", in: app).label, "https://www.python.org/search/")
+        XCTAssertTrue(result.label.localizedCaseInsensitiveContains("Results"))
+        XCTAssertGreaterThan(result.label.count, 120, "A page heading alone is not a list of results.")
         capture("Website search result")
     }
 
@@ -416,9 +424,11 @@ final class OpenBotUITests: XCTestCase {
         message("Ready on device", in: app)
         capture("Two sources read by bot")
         open(app.buttons["web.saved.1"], expecting: app.navigationBars["Saved source"])
-        XCTAssertTrue(
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'iana.org'"))
-                .firstMatch.waitForExistence(timeout: 5))
+        let citation = element("web.saved.url", in: app)
+        waitFor(citation)
+        let host = URL(string: citation.label)?.host
+        XCTAssertTrue(host == "iana.org" || host == "www.iana.org")
+        XCTAssertTrue(element("web.saved.excerpt", in: app).label.localizedCaseInsensitiveContains("domain"))
         capture("Real link destination")
     }
 

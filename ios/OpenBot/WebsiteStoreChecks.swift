@@ -3,6 +3,39 @@
     import WebKit
 
     @MainActor enum WebsiteStoreChecks {
+        static func checkResults() async throws {
+            let browser = ResearchBrowser()
+            browser.page.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+            let sample = """
+                <!doctype html><title>Search</title><main>
+                <form method="get" action="/search/">
+                  <label>Omit label<input name="q" type="text" value="Omit text"></label>
+                  <input type="hidden" value="Omit hidden">
+                  <button>Omit button</button>
+                  <h2>Results</h2>
+                  <article><a href="/first">First paper</a> found a blue shell.</article>
+                  <article><a href="/second">Second paper</a> found another shell.
+                    <span hidden>Omit invisible</span></article>
+                </form>
+                <p contenteditable="true">Omit editable</p>
+                <form method="get"><input name="q"><h2>Omit editor form</h2>
+                  <p contenteditable="true">Omit editor</p></form>
+                <form method="post"><article><a href="/post">Omit post</a></article></form>
+                <form method="get" action="https://example.net/">
+                  <input name="q"><article><a href="/offsite">Omit offsite</a></article>
+                </form>
+                <form><input name="q"><input type="email"><h2>Omit contact</h2></form></main>
+                """
+            let page = URL(string: "https://example.org/search/")!
+            browser.page.loadHTMLString(sample, baseURL: page)
+            try await browser.waitUntilReadable()
+            let captured = try await browser.capture(forTask: true)
+            guard captured.content.contains("First paper"), captured.content.contains("Second paper"),
+                captured.content.contains("another shell"), !captured.content.contains("Omit"),
+                captured.links.map(\.url.path) == ["/first", "/second"]
+            else { throw BotError("The browser did not separate search results from form controls.") }
+        }
+
         static func seed(_ app: Workshop) async throws {
             guard CommandLine.arguments.contains("--ui-test"), let id = app.state.primaryID,
                 app.disk.directory.path.contains("/ui-")

@@ -107,6 +107,12 @@
             if CommandLine.arguments.contains("--test-web-stores") {
                 do { try await WebsiteStoreChecks.seed(app) } catch { app.error = error.localizedDescription }
             }
+            if CommandLine.arguments.contains("--test-web-result-forms") {
+                do {
+                    try await WebsiteStoreChecks.checkResults()
+                    app.error = "Search results verified"
+                } catch { app.error = error.localizedDescription }
+            }
             if CommandLine.arguments.contains("--test-handoff"), let id = app.state.primaryID {
                 do {
                     let inbox = URL.documentsDirectory.appending(path: "Inbox", directoryHint: .isDirectory)

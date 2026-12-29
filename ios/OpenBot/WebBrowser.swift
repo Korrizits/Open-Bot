@@ -139,8 +139,9 @@ struct CapturedPage: Identifiable {
         // Text only, in WebKit's isolated world. Never interpolate input,
         // credentials, a user's question or another page's contents here.
         let script = #"""
-            const container = document.querySelector("article") || document.querySelector("main")
-                || document.querySelector('[role="main"]') || document.body;
+            const articles = document.querySelectorAll("article");
+            const container = document.querySelector('main, [role="main"]')
+                || (articles.length === 1 ? articles[0] : document.body);
             if (!container) return null;
             const shown = el => {
                 const rect = el.getBoundingClientRect();
@@ -150,11 +151,37 @@ struct CapturedPage: Identifiable {
                 'input[type=password],input[autocomplete=one-time-code],input[autocomplete=cc-number],iframe[src*="captcha"]'
             )).some(shown);
             if (protectedPage) return { protected: true, url: document.location.href };
+            // A search results list can be nested inside the GET form
+            // that contains its query. Read published result rows only.
+            // Never copy values, labels, editable text or arbitrary forms.
+            const omitted = 'noscript,script,style,template,input,label,button,select,textarea,output,legend,' +
+                '[contenteditable],[role=textbox],[role=combobox],[aria-hidden=true],[hidden]';
+            const searchForms = new Set();
+            for (const form of document.forms) {
+                if (form.method !== "get" || form.querySelector('textarea,select,[contenteditable]')) continue;
+                let destination;
+                try { destination = new URL(form.action); } catch { continue; }
+                if (destination.origin !== location.origin) continue;
+                const controls = Array.from(form.querySelectorAll('input'));
+                const fields = controls.filter(field => !['submit','hidden','button','reset','image'].includes(field.type));
+                if (fields.length === 1 && ['text','search'].includes(fields[0].type) && shown(fields[0]) &&
+                    /^(q|query|s|search|search_query|term|keyword|keywords)$/.test(fields[0].name)) {
+                    searchForms.add(form);
+                }
+            }
+            const readable = el => {
+                if (!el || el.closest(omitted) || !shown(el)) return false;
+                const form = el.closest('form');
+                if (!form) return true;
+                if (!searchForms.has(form)) return false;
+                const item = el.closest('li,article,dt,dd,h1,h2,h3,[role=listitem],.result,.search-result');
+                return !!item && form.contains(item);
+            };
             const links = [];
             if (collectLinks) {
                 for (const anchor of container.querySelectorAll('a[href]')) {
                     if (links.length >= 100) break;
-                    if (anchor.hasAttribute('download') || !shown(anchor)) continue;
+                    if (anchor.hasAttribute('download') || !readable(anchor) || anchor.querySelector(omitted)) continue;
                     const name = (anchor.innerText || anchor.getAttribute('aria-label') || "").trim();
                     if (name && anchor.href.length <= 2048) links.push({title: name.slice(0,130), href: anchor.href});
                 }
@@ -167,9 +194,8 @@ struct CapturedPage: Identifiable {
                 const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
                 while (walker.nextNode() && chars < 120000) {
                     const node = walker.currentNode, parent = node.parentElement;
-                    if (!parent || parent.closest('noscript,script,style,template,form,input,button,select,textarea,[contenteditable],[aria-hidden=true],[hidden]')) continue;
                     const text = node.nodeValue.trim();
-                    if (text && shown(parent)) { segments.push(text); chars += text.length; }
+                    if (text && readable(parent)) { segments.push(text); chars += text.length; }
                 }
             }
             const visible = selected || segments.join("\n");
