@@ -4,6 +4,7 @@ const { taskFor } = require("./browser/tasks.cjs");
 const { Library, command } = require("./library.cjs");
 const { speakers, isStop, delegateTo } = require("./chat.cjs");
 const { Routines, routineDraft } = require("./routines.cjs");
+const { imagePrompt, createPicture } = require("./pictures.cjs");
 const { saveRequest } = require("./results.cjs");
 const { generate } = require("./models.cjs");
 const { string } = require("./store.cjs");
@@ -77,6 +78,7 @@ class Coordinator {
       attachments,
       research,
       confirmHandoff,
+      confirmImage,
     } = {},
   ) {
     this.store = store;
@@ -86,6 +88,7 @@ class Coordinator {
     this.attachments = attachments;
     this.research = research;
     this.confirmHandoff = confirmHandoff;
+    this.confirmImage = confirmImage;
     this.active = new Map();
     this.ports = new Set();
     this.closed = false;
@@ -561,6 +564,7 @@ class Coordinator {
             "• In a group, mention @names or @everyone. Send “Stop now” to interrupt a reply.",
             "• Try “Read https://example.com/” or “Search the web for trail maps”. Choose what to share.",
             "• Type “Every weekday at 9 AM, plan my day” to review a routine. Use /routines to see your list.",
+            "• Use /image followed by a description to review an image generation request. This needs an image model.",
             "• Type /save report.pdf or /save to choose a completed reply and file format. You can also open Files & replies in the File menu.",
           ].join("\n\n"),
         );
@@ -621,6 +625,22 @@ class Coordinator {
         return receipt;
       }
     }
+    const picture =
+      direct && !bot.isGroup && !files && !user.replyTo
+        ? imagePrompt(prompt)
+        : null;
+    if (picture) {
+      user.localOnly = true;
+      if (!s.models().find((m) => m.id === s.modelId(id))?.imageModel) {
+        this.stop(id);
+        return this.localReply(
+          id,
+          user,
+          () =>
+            "Add an image model in Models on a Chat Completions or Responses connection. No description was sent.",
+        );
+      }
+    }
     const handoff =
       direct && this.confirmHandoff && !bot.isGroup && !files
         ? delegateTo(user, bot, s.bots())
@@ -637,7 +657,12 @@ class Coordinator {
       user.localOnly = true;
     }
     const plan =
-      direct && this.research && !bot.isGroup && !files && !user.replyTo
+      direct &&
+      !picture &&
+      this.research &&
+      !bot.isGroup &&
+      !files &&
+      !user.replyTo
         ? taskFor(prompt)
         : null;
     if (plan) user.localOnly = true;
@@ -655,6 +680,7 @@ class Coordinator {
     const job = {
       agents,
       handoff,
+      picture,
       review: plan ? { plan, user, route: s.destinations(id).route } : null,
       guidance: new Map(
         agents.map((agent) => [
@@ -839,7 +865,7 @@ class Coordinator {
       const grouped = !!job.group;
       const msg = entry("assistant", "", {
         isStreaming: true,
-        ...(job.handoff ? { localOnly: true } : {}),
+        ...(job.handoff || job.picture ? { localOnly: true } : {}),
         ...(grouped || job.handoff
           ? {
               senderAgentId: agent.id,
@@ -857,38 +883,58 @@ class Coordinator {
       ]);
       try {
         const connection = job.connections.get(agent.id);
-        const instructions = [
-          "You are " + agent.name + ", a helpful assistant in Open Bot.",
-          agent.title,
-          agent.description,
-          job.group?.instructions,
-          agent.instructions,
-          job.guidance.get(agent.id),
-          job.handoff
-            ? "Another bot has asked you to complete one task for the user. Reply directly as yourself. You have only the approved task and any quotation included with it."
-            : "",
-          grouped
-            ? "This is a group conversation. Answer as yourself. Consider earlier replies from the other bots."
-            : "",
-          "You have no direct access to the user's computer or connected accounts. Do not claim actions you have not performed.",
-        ]
-          .filter(Boolean)
-          .join("\n");
-        msg.content = await this.infer(connection, {
-          helper: this.helper,
-          messages,
-          instructions,
-          signal,
-          onText: (text) => {
-            if (this.active.get(id) !== job || signal.aborted) return;
-            msg.content = text;
-            if (Date.now() - lastWrite >= 65) {
-              s.saveEntry(id, msg);
-              this.transcript(id, lastWrite ? "updated" : "appended", msg);
-              lastWrite = Date.now();
-            }
-          },
-        });
+        if (job.picture) {
+          const files = await createPicture({
+            store: s,
+            files: this.attachments,
+            id,
+            connection,
+            prompt: job.picture,
+            confirm: this.confirmImage,
+            signal,
+          });
+          if (this.active.get(id) !== job) {
+            this.discardAttachment(files.attachmentPaths[0]);
+            return;
+          }
+          Object.assign(msg, files, {
+            content:
+              "Image created. Select the image to preview or save a copy.",
+          });
+        } else {
+          const instructions = [
+            "You are " + agent.name + ", a helpful assistant in Open Bot.",
+            agent.title,
+            agent.description,
+            job.group?.instructions,
+            agent.instructions,
+            job.guidance.get(agent.id),
+            job.handoff
+              ? "Another bot has asked you to complete one task for the user. Reply directly as yourself. You have only the approved task and any quotation included with it."
+              : "",
+            grouped
+              ? "This is a group conversation. Answer as yourself. Consider earlier replies from the other bots."
+              : "",
+            "You have no direct access to the user's computer or connected accounts. Do not claim actions you have not performed.",
+          ]
+            .filter(Boolean)
+            .join("\n");
+          msg.content = await this.infer(connection, {
+            helper: this.helper,
+            messages,
+            instructions,
+            signal,
+            onText: (text) => {
+              if (this.active.get(id) !== job || signal.aborted) return;
+              msg.content = text;
+              if (Date.now() - lastWrite >= 65) {
+                s.saveEntry(id, msg);
+                this.transcript(id, lastWrite ? "updated" : "appended", msg);
+                lastWrite = Date.now();
+              }
+            },
+          });
+        }
       } catch (e) {
         if (this.active.get(id) !== job) return;
         job.failed = true;
@@ -926,6 +972,7 @@ class Coordinator {
           previous.protocol !== next.protocol ||
           previous.base !== next.base ||
           previous.model !== next.model ||
+          (job.picture && previous.imageModel !== next.imageModel) ||
           (previous.images && !next.images)
         ) {
           this.stop(id);
@@ -950,7 +997,10 @@ class Coordinator {
         unreadCount: unseen ? s.bot(id).unreadCount + 1 : 0,
       });
     });
-    this.transcript(id, exists ? "updated" : "appended", msg);
+    if (!exists && msg.attachmentPaths?.length) {
+      for (const card of this.displayEntries(msg))
+        this.transcript(id, "appended", card);
+    } else this.transcript(id, exists ? "updated" : "appended", msg);
   }
   stop(id, deleting = false) {
     const job = this.active.get(id);

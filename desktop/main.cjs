@@ -181,6 +181,22 @@ async function launch({
     helper,
     attachments: files,
     research: (request) => browser.research(request),
+    async confirmImage({ model, host, description, signal }) {
+      const { response } = await dialog.showMessageBox(win, {
+        type: "question",
+        message: "Generate an image with " + model + "?",
+        detail:
+          "Only the description below goes to " +
+          host +
+          ". Your provider may charge for this request.\n\n" +
+          description,
+        buttons: ["Cancel", "Generate image"],
+        cancelId: 0,
+        defaultId: 0,
+        signal,
+      });
+      return response === 1;
+    },
     async confirmHandoff({ sender, receiver, destination, text, signal }) {
       const result = await dialog.showMessageBox(win, {
         type: "question",

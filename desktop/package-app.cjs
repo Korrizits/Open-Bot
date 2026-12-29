@@ -14,6 +14,7 @@ const common = [
   "library.cjs",
   "profiles.cjs",
   "results.cjs",
+  "pictures.cjs",
   "office/print.cjs",
   "office/print.html",
   "office/print.css",

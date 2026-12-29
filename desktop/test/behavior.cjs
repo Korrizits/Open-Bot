@@ -372,6 +372,31 @@ async function behavior() {
     console.log(
       "✓ Local PDF and Word exports round trip the selected reply without a model call",
     );
+    await chat("/image an orchard at dawn");
+    await visible("Image created.");
+    assert.equal(images, 2);
+    assert.equal(requests.length, handed + 2);
+    const [imagesPanel] = await Promise.all([
+      app.waitForEvent("window"),
+      chat("/save"),
+    ]);
+    check(imagesPanel);
+    await imagesPanel
+      .getByText(/^Image-[0-9a-f]{8}\.png$/)
+      .first()
+      .waitFor();
+    const savedImage = path.join(root, "result.png");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, savedImage);
+    await imagesPanel
+      .getByText("Save a copy…", { exact: true })
+      .first()
+      .click();
+    await imagesPanel.getByText("File saved.", { exact: true }).waitFor();
+    assert.deepEqual(fs.readFileSync(savedImage), fs.readFileSync(fixture));
+    await imagesPanel.close();
+    console.log("✓ Approved image generation and original file download");
     assert.deepEqual(errors, []);
     console.log("✓ Restart, memory correction and durable skills");
   } catch (e) {

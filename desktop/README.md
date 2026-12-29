@@ -49,6 +49,7 @@ Removing a model interrupts pending work that needs that connection. Affected se
 | Delegate a task | In a direct chat, try “Ask Nova to review this outline”. Review the named recipient, model, task and optional quotation before approving. The reply appears in both chats. |
 | Change course | Send a follow-up to redirect an active reply. Say “Stop now”, use the stop control or press ⌘. / Ctrl+. |
 | Find work | Search from the sidebar. Use the context menu to pin, hide or delete a bot. Hover over a message to reply or react. Quoted text is limited to 2,000 characters. |
+| Generate an image | With an image model configured, type `/image` followed by a description. Confirm the recipient and description. The image model must return base64 PNG, JPEG or WebP data. The result stays with the chat files. |
 | Save results | Choose **File → Files & replies**, press ⇧⌘S / Ctrl+Shift+S or type `/save Brief.pdf`. Pick a completed model reply. Text and Markdown keep the source. Word and PDF format headings and bold text. Excel exports the first Markdown table as text in up to 26 columns. |
 | Use your voice | Choose the microphone or voice chat control, then **Start listening**. Review the transcript before sending. Select a system voice or choose **Read aloud** on an existing reply. |
 | Review the web | Type “Read https://www.iana.org/”, “Search the web for hiking trails” or “Compare” with up to four public URLs. Review the pages and edit the excerpts. **File → Private browser** also lets you navigate and select text yourself. |
@@ -135,3 +136,9 @@ OPENBOT_TEST_INSTALLED=1 OPENBOT_TEST_OLLAMA_PORT=11434 \
 Run `OPENBOT_TEST_WEB=1 npm run desktop:behavior` for the packaged group, public web, memory, avatar, handoff, scheduling, duplication, reset and file-export flows. Tests use temporary profiles and synthetic requests.
 
 After a public Mac build, `npm run desktop:smoke:setup` verifies first launch and invalid file handling. Set `OPENBOT_TEST_SOURCE` to a local approved disk image for import, cache validation, tamper detection and recovery. Setting `OPENBOT_TEST_DOWNLOAD=1` explicitly tests a live download from the vendor.
+
+## Release verification
+
+Prepare the public Mac and Windows packages from the same checkout. Build the unsigned phone package using `ios/Scripts/package.sh`, then copy it into `build/release/` as `Open-Bot-0.3.0-iPhone-unsigned.ipa`. Keep that directory dedicated to public packages.
+
+On the packaging Mac, run `npm run release:verify` with 7-Zip’s `7zz` on the path or set the `SEVENZIP` environment variable to its absolute path. This verifies the Mac disk image and signature, compares the Windows installer contents with its build inventory, checks the iPhone app and widget, and writes `SHA256SUMS.txt`. It refuses unexpected files. Re-run the check after rebuilding any target.
