@@ -21,16 +21,21 @@ final class Workshop {
     var error: String?
     @ObservationIgnored private var delayedSave: Task<Void, Never>?
     @ObservationIgnored let engine: any Inference
-    @ObservationIgnored private let secrets = SecretStore()
+    @ObservationIgnored private let secrets: any ModelKeys
     let disk: WorkspaceDisk
     let thumbnails: SourceThumbnails
 
-    init(disk: WorkspaceDisk = .local, engine: any Inference = ModelDriver()) throws {
+    init(
+        disk: WorkspaceDisk = .local, engine: any Inference = ModelDriver(),
+        secrets: any ModelKeys = SecretStore()
+    ) throws {
+        self.secrets = secrets
         self.engine = engine
         self.disk = disk
         let stored = try disk.load()
         state = stored
         thumbnails = SourceThumbnails(disk: disk, state: stored)
+        retireUnusedCredentials()
     }
 
     func running(_ id: UUID) -> Bool { active[id] != nil }
@@ -163,6 +168,10 @@ final class Workshop {
     func addModel(_ input: Connection, key: String, assignTo bot: UUID? = nil) throws -> UUID {
         var item = try input.checked()
         item.id = UUID()
+        item.keyRevision = nil
+        if let expiration = item.keyExpiration, expiration <= Date() {
+            throw BotError("This sign-in expired. Connect again before saving.")
+        }
         guard !state.models.contains(where: { $0.name.key == item.name.key }) else {
             throw BotError("Choose a different connection name.")
         }
@@ -174,7 +183,7 @@ final class Workshop {
             throw BotError("Check the credentials for this OpenAI connection.")
         }
         item.hasKey = !value.isEmpty
-        if item.hasKey { try secrets.save(value, id: item.id) }
+        if item.hasKey { try secrets.save(value, id: item.keySlot) }
         do {
             try change { next in
                 next.models.append(item)
@@ -186,7 +195,7 @@ final class Workshop {
                 }
             }
         } catch {
-            if item.hasKey { try? secrets.remove(item.id) }
+            if item.hasKey { try? secrets.remove(item.keySlot) }
             throw error
         }
         return item.id
@@ -196,8 +205,68 @@ final class Workshop {
         for (room, work) in active where work.models.contains(id) {
             stop(room)
         }
-        if state.model(id)?.hasKey == true { try secrets.remove(id) }
-        try change { $0.removeModel(id) }
+        try change { state in
+            if let current = state.model(id), current.hasKey {
+                state.retiredKeys = (state.retiredKeys ?? []) + [current.keySlot]
+            }
+            state.removeModel(id)
+        }
+        retireUnusedCredentials()
+    }
+
+    /// Stage a new Keychain item before committing the new reference. A disk
+    /// failure leaves the old credential active. The connection ID and bot
+    /// assignments remain stable, but existing send approvals become stale.
+    @discardableResult
+    func replaceKey(for current: Connection, with value: String, until expiration: Date? = nil) throws
+        -> Connection
+    {
+        guard let index = state.models.firstIndex(of: current), current.gateway != .chatGPT,
+            !active.values.contains(where: { $0.models.contains(current.id) })
+        else {
+            throw BotError("Open this connection again after its active replies finish.")
+        }
+        let key = try Connection.checkedKey(value)
+        guard !key.isEmpty else { throw BotError("Enter a new key.") }
+        if let expiration, expiration <= Date() { throw BotError("Sign in again before saving.") }
+        var next = current
+        next.hasKey = true
+        next.keyRevision = UUID()
+        next.keyExpiration = expiration
+        guard try next.checked() == next else {
+            throw BotError("Check the connection before changing its key.")
+        }
+        try secrets.save(key, id: next.keySlot)
+        do {
+            try change { workspace in
+                workspace.models[index] = next
+                if current.hasKey { workspace.retiredKeys = (workspace.retiredKeys ?? []) + [current.keySlot] }
+            }
+        } catch {
+            try? secrets.remove(next.keySlot)
+            throw error
+        }
+        retireUnusedCredentials()
+        return next
+    }
+
+    /// Retry an interrupted Keychain cleanup on the next launch. Delete only
+    /// retired slots and never a credential referenced by any current model.
+    private func retireUnusedCredentials() {
+        guard let retired = state.retiredKeys, !retired.isEmpty else { return }
+        let live = Set(state.models.map(\.keySlot))
+        var remaining: [KeySlot] = []
+        for slot in retired where !live.contains(slot) {
+            do { try secrets.remove(slot) } catch { remaining.append(slot) }
+        }
+        if !remaining.isEmpty {
+            error =
+                "The connection changed. Unlock this iPhone and reopen Open Bot to finish removing the old key."
+        }
+        if retired != remaining {
+            // If this final write is interrupted, removal is idempotent.
+            try? change { $0.retiredKeys = remaining.isEmpty ? nil : remaining }
+        }
     }
 
     // Retrieve only the saved model's catalog. Keep the secret in this
@@ -208,7 +277,7 @@ final class Workshop {
         let item = try current.checked()
         guard item.gateway != .chatGPT else { throw BotError("Use Connect GPT to choose a plan model.") }
         guard item.provider?.catalog != false else { throw BotError("Enter a model ID manually.") }
-        let key = item.hasKey && item.provider?.publicCatalog != true ? try secrets.read(item.id) : ""
+        let key = item.hasKey && item.provider?.publicCatalog != true ? try secrets.read(item.keySlot) : ""
         let models = try await DirectSession().models(item, key: key)
         try Task.checkCancellation()
         guard state.model(item.id) == current else { throw BotError("Reopen the saved connection.") }

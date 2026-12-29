@@ -30,6 +30,10 @@ struct Connection: Identifiable, Equatable, Codable {
     var accountID: UUID?
     var provider: PhoneProvider?
     var location: String?
+    // A missing revision keeps existing Keychain entries usable after upgrade.
+    var keyRevision: UUID?
+    var keyExpiration: Date?
+    var keySlot: KeySlot { KeySlot(model: id, version: keyRevision) }
 
     static func embedded(_ gateway: EmbeddedGateway, model: String, name: String, account: UUID? = nil) -> Self
     {
@@ -39,6 +43,11 @@ struct Connection: Identifiable, Equatable, Codable {
     }
 
     private func checkRoute() throws {
+        guard keyExpiration == nil || provider == .huggingFace,
+            keyRevision == nil || (hasKey && gateway != .chatGPT)
+        else {
+            throw BotError("Reconnect this model with an eligible credential.")
+        }
         if let provider {
             guard gateway == nil, accountID == nil, provider.endpoint(location: location) == base,
                 provider.format == format
@@ -138,6 +147,9 @@ struct Connection: Identifiable, Equatable, Codable {
     }
 
     private func authenticated(_ url: URL, key raw: String, timeout: TimeInterval) throws -> URLRequest {
+        if let keyExpiration, keyExpiration <= Date() {
+            throw BotError("This sign-in expired. Open the saved connection and sign in again.")
+        }
         let key = try Self.checkedKey(raw)
         var request = URLRequest(url: url, timeoutInterval: timeout)
         if provider != nil && key.isEmpty {

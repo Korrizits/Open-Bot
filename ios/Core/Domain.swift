@@ -228,6 +228,7 @@ struct Workspace: Equatable, Codable {
     var botRegion: BotRegion?
     var sharedBrowser: SharedBrowser?
     var saveSourceThumbnails: Bool?
+    var retiredKeys: [KeySlot]?
 
     init() {
         let first = Room(name: "Open Bot", avatar: Avatar(tone: .blue, shape: .drop))
