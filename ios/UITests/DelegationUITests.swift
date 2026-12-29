@@ -61,10 +61,19 @@ final class DelegationUITests: XCTestCase {
         prompt.typeText("Review my plan")
         open(app.buttons["chat.send"], showing: app.buttons["bot.review"])
         XCTAssertEqual(element("bot.request", in: app).value as? String, "Review my plan")
-        let memory = element("bot.memory", in: app)
+        let memory = app.switches["bot.memory"].firstMatch
         waitFor(memory)
         if !memory.isHittable { app.swipeUp() }
-        memory.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(memory.value as? String, "0")
+        memory.tap()
+        let optedIn = NSPredicate(format: "value == '1'")
+        if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: optedIn, object: memory)], timeout: 3)
+            != .completed, memory.value as? String == "0"
+        {
+            memory.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: optedIn, object: memory)],
+            timeout: 5), .completed)
         capture("Choose recipient memory")
         open(app.buttons["bot.review"], showing: app.buttons["bot.send"])
         waitFor(element("bot.local", in: app))

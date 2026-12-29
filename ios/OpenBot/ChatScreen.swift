@@ -296,6 +296,8 @@ struct ChatScreen: View {
                         .lineLimit(1...7)
                         .focused($keyboard)
                         .padding(.leading, 16).padding(.vertical, 11)
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(TapGesture().onEnded { keyboard = true })
                         .accessibilityIdentifier("chat.prompt")
                     if room.draft.ready {
                         Button {

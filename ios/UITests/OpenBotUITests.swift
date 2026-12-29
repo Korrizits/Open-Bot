@@ -46,8 +46,13 @@ final class OpenBotUITests: XCTestCase {
     @MainActor private func type(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
         waitFor(field)
         field.tap()
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) {
+        let keyboard = app.keyboards.firstMatch
+        if !keyboard.waitForExistence(timeout: 7) {
             field.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5)).tap()
+        }
+        if !keyboard.waitForExistence(timeout: 6) {
+            field.press(forDuration: 0.18)
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "Keyboard did not focus the requested field")
         }
         field.typeText(text)
     }
