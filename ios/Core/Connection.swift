@@ -294,7 +294,8 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
                 data.append(byte)
             }
             try Task.checkCancellation()
-            return try ModelCatalog.identifiers(in: data, format: connection.format)
+            return try ModelCatalog.identifiers(
+                in: data, format: connection.format, provider: connection.provider)
         } catch let error as BotError {
             throw error
         } catch {
