@@ -79,6 +79,9 @@ struct Document: Codable, Identifiable, Equatable {
     var text: String
     var date = Date()
     var webAddress: URL?
+    // Dedupe a completed import if the app was interrupted before the
+    // extension's copy could be deleted.
+    var shareID: UUID?
     var storageName: String {
         switch kind {
         case .image: return id.uuidString + ".jpg"

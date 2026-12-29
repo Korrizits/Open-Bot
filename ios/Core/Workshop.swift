@@ -81,12 +81,20 @@ final class Workshop {
         deferSave()
     }
 
-    func attach(_ file: Document, bytes: Data, to id: UUID, thread: UUID? = nil) throws {
+    func attach(_ file: Document, bytes: Data, to id: UUID, thread: UUID? = nil, note: String = "") throws {
         guard room(id) != nil else { throw BotError("Open a conversation first.") }
         try disk.store(bytes, as: file)
         do {
             try change { state in
-                try state.edit(id) { try $0.attach(file, thread: thread) }
+                try state.edit(id) { room in
+                    try room.attach(file, thread: thread)
+                    if !note.trimmed.isEmpty {
+                        let prior = room[draftFor: thread].text
+                        let combined = prior + (prior.isEmpty ? "" : "\n\n") + note.trimmed
+                        guard combined.count <= 32_000 else { throw BotError("Shorten the draft first.") }
+                        room[draftFor: thread].text = combined
+                    }
+                }
                 // Opening a document can be the first action after installation.
                 state.welcomed = true
             }
@@ -247,7 +255,10 @@ final class Workshop {
         try startTurn(request.turn, approved: approved, routine: receipt)
     }
 
-    private func startTurn(_ turn: Turn, approved: Bool, routine: RoutineReceipt?, photos: [Document] = [])
+    private func startTurn(
+        _ turn: Turn, approved: Bool, routine: RoutineReceipt?, photos: [Document] = [],
+        shared: Document? = nil
+    )
         throws
     {
         let id = turn.roomID
@@ -265,7 +276,9 @@ final class Workshop {
             if let previous {
                 for chat in previous.rooms { workspace.edit(chat) { Self.interrupt(&$0) } }
             }
+            if shared != nil { workspace.welcomed = true }
             try workspace.edit(id) { room in
+                if let shared { room.documents.append(shared) }
                 if let routine, let date = routine.scheduled {
                     guard let index = room.routines.firstIndex(where: { $0.id == routine.routineID }) else {
                         throw BotError("This routine has been removed.")
@@ -283,8 +296,8 @@ final class Workshop {
                             threadID: turn.threadID))
                 }
                 room.updated = user.date
-                if routine == nil { room[draftFor: turn.threadID] = Draft() }
-                room.unread = routine != nil && focused != id
+                if routine == nil && shared == nil { room[draftFor: turn.threadID] = Draft() }
+                room.unread = (routine != nil || shared != nil) && focused != id
             }
         }
         if let previous {
@@ -471,6 +484,35 @@ final class Workshop {
         mailbox.stopRequests(involving: id, in: self)
         for (room, work) in active where room == id || work.speakers.contains(id) {
             stop(room)
+        }
+    }
+}
+
+extension Workshop {
+    // Called only for a Send action from our signed share extension. The
+    // inbox, never a clipboard blob, is the authority. OCR or PDF extraction
+    // can take time, so re-read the item and route immediately before saving.
+    func sendLocalShare(_ item: SharePackage, from inbox: ShareInbox, document: Document, bytes: Data) throws {
+        guard item == (try inbox.item(item.id)), let id = state.localRecipient(for: item),
+            !state.receivedShare(item.id), !running(id), var chat = room(id),
+            document.shareID == item.id, chat.document(document.id) == nil
+        else { throw BotError("The bot or share changed. Open it in a draft to continue.") }
+
+        var note = item.note.trimmed
+        if note.isEmpty { note = "Summarize the shared \(item.kind == .image ? "photo" : "file")." }
+        chat.documents.append(document)
+        let draft = Draft(text: note, attachments: [document.id])
+        let turn = try Turn(chat, in: state, draft: draft)
+        guard turn.command == nil, turn.remote.isEmpty, turn.team == nil,
+            turn.speakers.map(\.id) == [id]
+        else { throw BotError("Open this request in a chat to review it.") }
+
+        try disk.store(bytes, as: document)
+        do {
+            try startTurn(turn, approved: false, routine: nil, shared: document)
+        } catch {
+            try? disk.discard(document)
+            throw error
         }
     }
 }
