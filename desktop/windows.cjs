@@ -133,16 +133,11 @@ function uninstaller(out) {
   visit(out);
   return [...files, ...dirs].join("\n");
 }
-function compile(out, work) {
-  const output = path.join(
-    release,
-    "Open-Bot-" + version + "-Windows-x64-Setup.exe",
-  );
-  const script = path.join(work, "package.nsi");
+function installerScript(out, output) {
   const variables = {
     VERSION: version,
     OUT: output,
-    FILES: out,
+    FILES: path.join(out, "*"),
     ICON: icon,
     DELETE: uninstaller(out),
   };
@@ -155,7 +150,15 @@ function compile(out, work) {
       throw Error("Use a simple build path for NSIS.");
     return variables[key];
   });
-  fs.writeFileSync(script, "\ufeff" + generated);
+  return "\ufeff" + generated;
+}
+function compile(out, work) {
+  const output = path.join(
+    release,
+    "Open-Bot-" + version + "-Windows-x64-Setup.exe",
+  );
+  const script = path.join(work, "package.nsi");
+  fs.writeFileSync(script, installerScript(out, output));
   run(process.env.MAKENSIS || "makensis", [
     process.platform === "win32" ? "/V2" : "-V2",
     script,
@@ -206,4 +209,4 @@ if (require.main === module)
     console.error(e.message);
     process.exitCode = 1;
   });
-module.exports = { runtime, brand, uninstaller };
+module.exports = { runtime, brand, uninstaller, installerScript };

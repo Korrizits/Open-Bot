@@ -50,7 +50,7 @@ Section "Open Bot" main
     Abort
   ready:
   SetOutPath "$INSTDIR"
-  File /r "@FILES@/*"
+  File /r "@FILES@"
   WriteUninstaller "$INSTDIR\Uninstall Open Bot.exe"
   CreateShortcut "$SMPROGRAMS\Open Bot Desktop.lnk" "$INSTDIR\Open Bot.exe"
   CreateShortcut "$DESKTOP\Open Bot Desktop.lnk" "$INSTDIR\Open Bot.exe"

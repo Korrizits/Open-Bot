@@ -122,23 +122,145 @@ test(
       path.join(dir, "resources"),
       true,
     );
-    const output = execFileSync(
-      process.execPath,
-      [path.join(__dirname, "setup.cjs")],
-      {
-        timeout: 200000,
-        encoding: "utf8",
-        env: {
-          ...process.env,
-          OPENBOT_TEST_EXECUTABLE: exe,
-          OPENBOT_TEST_DOWNLOAD: "0",
-          OPENBOT_TEST_SOURCE: "",
+    const checkSetup = (executable) => {
+      const output = execFileSync(
+        process.execPath,
+        [path.join(__dirname, "setup.cjs")],
+        {
+          timeout: 200000,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            OPENBOT_TEST_EXECUTABLE: executable,
+            OPENBOT_TEST_DOWNLOAD: "0",
+            OPENBOT_TEST_SOURCE: "",
+          },
         },
-      },
-    );
-    assert.match(
-      output,
-      /Fresh package, canceled picker and invalid local copy/,
-    );
+      );
+      assert.match(
+        output,
+        /Fresh package, canceled picker and invalid local copy/,
+      );
+    };
+    checkSetup(exe);
+
+    // Only the ephemeral hosted Windows runner may install into the real
+    // per-user program directory. Local tests launch a disposable copy.
+    if (hostedWindows()) {
+      await t.test(
+        "Per-user installer, upgrade, native launch and selective removal",
+        async () => {
+          await checkInstaller(root, dir, checkSetup);
+        },
+      );
+    }
   },
 );
+
+function hostedWindows() {
+  return (
+    process.platform === "win32" &&
+    process.env.GITHUB_ACTIONS === "true" &&
+    process.env.RUNNER_OS === "Windows" &&
+    process.env.RUNNER_ENVIRONMENT === "github-hosted"
+  );
+}
+
+async function checkInstaller(root, source, checkSetup) {
+  assert.ok(hostedWindows());
+  const { installerScript } = require("../windows.cjs");
+  const { createHash } = require("node:crypto");
+  const { setTimeout: pause } = require("node:timers/promises");
+  const installed = path.join(
+    process.env.LOCALAPPDATA,
+    "Programs",
+    "Open Bot Desktop",
+  );
+  const program = path.join(installed, "Open Bot.exe");
+  const uninstaller = path.join(installed, "Uninstall Open Bot.exe");
+  const sentinel = path.join(installed, "preserve-local-file.txt");
+  const system = path.join(process.env.SystemRoot, "System32");
+  const options = { timeout: 90000, windowsHide: true, encoding: "utf8" };
+  const reg = path.join(system, "reg.exe");
+  const key =
+    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenBotDesktop";
+  const registration = () =>
+    require("node:child_process").spawnSync(
+      reg,
+      ["query", key, "/reg:64"],
+      options,
+    );
+  assert.equal(fs.existsSync(installed), false);
+  assert.equal(registration().status, 1);
+
+  // Use the portable NSIS archive from the publisher. Check the pinned
+  // digest before extracting anything or invoking the compiler.
+  const zip = path.join(root, "nsis.zip");
+  execFileSync(
+    path.join(system, "curl.exe"),
+    [
+      "--proto",
+      "=https",
+      "--proto-redir",
+      "=https",
+      "--fail",
+      "--silent",
+      "--show-error",
+      "--location",
+      "--retry",
+      "2",
+      "--max-time",
+      "45",
+      "--max-filesize",
+      "2363925",
+      "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip",
+      "--output",
+      zip,
+    ],
+    options,
+  );
+  assert.equal(
+    createHash("sha256").update(fs.readFileSync(zip)).digest("hex"),
+    "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8",
+  );
+  execFileSync(path.join(system, "tar.exe"), ["-xf", zip, "-C", root], options);
+  const setup = path.join(root, "Setup.exe");
+  const script = path.join(root, "setup.nsi");
+  fs.writeFileSync(script, installerScript(source, setup));
+  execFileSync(path.join(root, "nsis-3.13", "makensis.exe"), ["/V2", script], {
+    ...options,
+    timeout: 300000,
+  });
+  const install = () => execFileSync(setup, ["/S"], options);
+  try {
+    install();
+    assert.ok(fs.existsSync(program));
+    assert.ok(fs.existsSync(uninstaller));
+    const registered = registration();
+    assert.equal(registered.status, 0);
+    assert.ok(registered.stdout.includes(require("../package.json").version));
+    fs.writeFileSync(sentinel, "private document", { flag: "wx" });
+    install();
+    assert.equal(fs.readFileSync(sentinel, "utf8"), "private document");
+    assert.deepEqual(
+      fs.readFileSync(path.join(installed, "resources", "app.asar")),
+      fs.readFileSync(path.join(source, "resources", "app.asar")),
+    );
+    checkSetup(program);
+  } finally {
+    if (fs.existsSync(uninstaller)) {
+      execFileSync(uninstaller, ["/S"], options);
+      for (
+        let i = 0;
+        i < 120 && (fs.existsSync(uninstaller) || fs.existsSync(program));
+        i++
+      )
+        await pause(250);
+    }
+  }
+  assert.equal(registration().status, 1);
+  assert.deepEqual(fs.readdirSync(installed), ["preserve-local-file.txt"]);
+  assert.equal(fs.readFileSync(sentinel, "utf8"), "private document");
+  fs.unlinkSync(sentinel);
+  fs.rmdirSync(installed);
+}
