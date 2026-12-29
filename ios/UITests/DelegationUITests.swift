@@ -165,6 +165,26 @@ final class DelegationUITests: XCTestCase {
         XCTAssertFalse(app.buttons["bot.open.reply"].exists)
     }
 
+    @MainActor func testQueueCanBeCancelledWithoutInterruptingTheBusyBot() {
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-test", "--chat-preview", "--bot-messages", "--busy-bot"]
+        app.launch()
+        let cancel = app.buttons["bot.cancelQueued"]
+        waitFor(cancel)
+        waitFor(app.staticTexts["Waiting for Robin"])
+        capture("Bot waiting for a teammate")
+        open(app.navigationBars.buttons.element(boundBy: 0), showing: app.buttons["home.settings"])
+        let helper = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Robin")).firstMatch
+        open(helper, showing: app.staticTexts["Request from Scout"])
+        waitFor(app.staticTexts["Working on another request"])
+        capture("Incoming request while busy")
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Working on another request"].exists)
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Keep this draft.")
+    }
+
     @MainActor func testCasualAskStopsAndReopensReviewFromDestination() {
         let app = launch()
         _ = enter("Have Robin review the map", in: app)

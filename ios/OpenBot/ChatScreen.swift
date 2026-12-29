@@ -296,6 +296,7 @@ struct ChatScreen: View {
                     EmptyChat(room: room) { value in insertTool(value) }
                 }
             }
+            PendingRequests(chat: id, thread: thread)
             composer(room)
         }
         .background(Color(uiColor: .systemBackground))
