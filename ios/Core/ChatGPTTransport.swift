@@ -1,22 +1,23 @@
 import Foundation
 
-struct ChatGPTResponse: Sendable {
+struct AccountResponse: Sendable {
     var status: Int
     var data: Data
 }
 
-protocol ChatGPTTransport: Sendable {
-    func send(_ request: URLRequest) async throws -> ChatGPTResponse
+protocol AccountTransport: Sendable {
+    func send(_ request: URLRequest) async throws -> AccountResponse
 }
 
-struct OpenAITransport: ChatGPTTransport {
-    func send(_ request: URLRequest) async throws -> ChatGPTResponse {
+struct AccountHTTP: AccountTransport {
+    let provider: String
+    func send(_ request: URLRequest) async throws -> AccountResponse {
         let client = DirectSession().session(timeout: 35)
         defer { client.invalidateAndCancel() }
         do {
             let (bytes, response) = try await client.bytes(for: request)
             guard let http = response as? HTTPURLResponse, http.url == request.url else {
-                throw BotError("Unexpected ChatGPT response.")
+                throw BotError("Unexpected \(provider) response.")
             }
             var data = Data()
             for try await byte in bytes {
@@ -25,12 +26,12 @@ struct OpenAITransport: ChatGPTTransport {
                 data.append(byte)
             }
             try Task.checkCancellation()
-            return ChatGPTResponse(status: http.statusCode, data: data)
+            return AccountResponse(status: http.statusCode, data: data)
         } catch let error as BotError {
             throw error
         } catch {
             try Task.checkCancellation()
-            throw BotError("Couldn’t reach OpenAI. Check your internet connection and try again.")
+            throw BotError("Couldn’t reach \(provider). Check your internet connection and try again.")
         }
     }
 }
@@ -76,7 +77,7 @@ struct ChatGPTAPI: Sendable {
     static let signInAgain = BotError("Reconnect this account in Models → ChatGPT to continue.")
     static let planRequired = BotError(
         "This account hasn’t granted ChatGPT plan access. Check eligibility and consent in ChatGPT.")
-    let transport: any ChatGPTTransport
+    let transport: any AccountTransport
 
     // These requests cannot be sent to a custom provider, including one that
     // identifies itself as OpenAI. Do not accept endpoint overrides from JSON.

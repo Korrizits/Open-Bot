@@ -33,7 +33,7 @@ private struct FixtureIdentity: SignInHelper {
     }
 }
 
-private actor FixtureTransport: ChatGPTTransport {
+private actor FixtureTransport: AccountTransport {
     var history: [URLRequest] = []
     let reject: Int?
     let grants: String
@@ -48,21 +48,21 @@ private actor FixtureTransport: ChatGPTTransport {
         self.failedLogout = failedLogout
     }
 
-    func send(_ request: URLRequest) async throws -> ChatGPTResponse {
+    func send(_ request: URLRequest) async throws -> AccountResponse {
         history.append(request)
         switch request.url?.absoluteString {
         case "https://auth.openai.com/api/accounts/oauth/token":
-            if let reject { return ChatGPTResponse(status: reject, data: Data("never show secret".utf8)) }
+            if let reject { return AccountResponse(status: reject, data: Data("never show secret".utf8)) }
             try await Task.sleep(for: .milliseconds(20))
             let data = try JSONSerialization.data(withJSONObject: [
                 "access_token": "fresh-access", "refresh_token": "fresh-refresh",
                 "id_token": "synthetic-identity", "token_type": "Bearer", "scope": grants, "expires_in": 3600,
             ])
-            return ChatGPTResponse(status: 200, data: data)
+            return AccountResponse(status: 200, data: data)
         case "https://auth.openai.com/.well-known/jwks.json":
-            return ChatGPTResponse(status: 200, data: Data("fixture-keys".utf8))
+            return AccountResponse(status: 200, data: Data("fixture-keys".utf8))
         case "https://api.openai.com/v1/models":
-            return ChatGPTResponse(
+            return AccountResponse(
                 status: 200,
                 data: Data(
                     """
@@ -71,7 +71,7 @@ private actor FixtureTransport: ChatGPTTransport {
                     {"slug":"test-z","visibility":"list"},{"slug":"bad\\nname","visibility":"list"}]}
                     """.utf8))
         case "https://auth.openai.com/api/accounts/oauth/revoke":
-            return ChatGPTResponse(status: failedLogout ? 400 : 200, data: Data())
+            return AccountResponse(status: failedLogout ? 400 : 200, data: Data())
         default: throw BotError("Unexpected host")
         }
     }

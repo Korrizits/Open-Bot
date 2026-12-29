@@ -1,9 +1,9 @@
 import SafariServices
 import SwiftUI
 
-// Safari owns the account selection and consent UI. The app sees only OpenAI's
-// verified loopback callback. It never asks for a password or browser cookies.
-private struct AuthenticationBrowser: UIViewControllerRepresentable {
+// Safari owns account selection and consent. The app receives the provider's
+// loopback callback without accessing the user's password or browser cookies.
+struct AuthenticationBrowser: UIViewControllerRepresentable {
     let url: URL
     let closed: () -> Void
 

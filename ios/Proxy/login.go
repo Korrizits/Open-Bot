@@ -20,6 +20,7 @@ const scope = "openid profile email offline_access resource.invoke chatgpt.token
 type attempt struct {
 	listener                                 net.Listener
 	state, nonce, verifier, redirect, client string
+	host                                     string
 	response                                 chan result
 	expire                                   *time.Timer
 	once                                     sync.Once
@@ -50,8 +51,12 @@ func validClient(c string) bool {
 }
 
 func startLogin(op operation) result {
+	viaRouter := op.Op == "openrouter-login"
 	host, err := uuid.Parse(op.Host)
-	if err != nil || host.Version() != 4 || host.Variant() != uuid.RFC4122 || (op.Client != "" && !validClient(op.Client)) {
+	if viaRouter && (op.Host != "" || op.Client != "") {
+		return result{"error": "registration"}
+	}
+	if !viaRouter && (err != nil || host.Version() != 4 || host.Variant() != uuid.RFC4122 || (op.Client != "" && !validClient(op.Client))) {
 		return result{"error": "registration"}
 	}
 	logins.Lock()
@@ -67,19 +72,35 @@ func startLogin(op operation) result {
 	a := &attempt{
 		listener: listener, state: token(), nonce: token(), verifier: oauth2.GenerateVerifier(),
 		redirect: "http://" + listener.Addr().String() + callbackPath, client: op.Client,
+		host:     listener.Addr().String(),
 		response: make(chan result, 1),
 	}
-	client := op.Client
-	if client == "" {
-		client = registration
-	}
-	config := oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: issuer + "/api/accounts/authorize"},
-		ClientID: client, RedirectURL: a.redirect, Scopes: strings.Fields(scope)}
-	authURL := config.AuthCodeURL(a.state, oauth2.S256ChallengeOption(a.verifier),
-		oauth2.SetAuthURLParam("ext_agent_host_id", host.URN()),
-		oauth2.SetAuthURLParam("resource", resource), oauth2.SetAuthURLParam("nonce", a.nonce))
-	if op.Client == "" {
-		authURL += "&agent_name_hint=" + url.QueryEscape("Open Bot")
+	var authURL string
+	if viaRouter {
+		// OpenRouter grants a scoped user-controlled key. No OpenAI client
+		// identifier, agent registration or account data crosses this route.
+		_, port, _ := net.SplitHostPort(a.host)
+		a.host = net.JoinHostPort("localhost", port)
+		a.redirect = "http://" + a.host + callbackPath
+		a.client = "openrouter"
+		parameters := url.Values{
+			"callback_url": {a.redirect}, "code_challenge": {oauth2.S256ChallengeFromVerifier(a.verifier)},
+			"code_challenge_method": {"S256"}, "key_label": {"Open Bot on iPhone"}, "state": {a.state},
+		}
+		authURL = "https://openrouter.ai/auth?" + parameters.Encode()
+	} else {
+		client := op.Client
+		if client == "" {
+			client = registration
+		}
+		config := oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: issuer + "/api/accounts/authorize"},
+			ClientID: client, RedirectURL: a.redirect, Scopes: strings.Fields(scope)}
+		authURL = config.AuthCodeURL(a.state, oauth2.S256ChallengeOption(a.verifier),
+			oauth2.SetAuthURLParam("ext_agent_host_id", host.URN()),
+			oauth2.SetAuthURLParam("resource", resource), oauth2.SetAuthURLParam("nonce", a.nonce))
+		if op.Client == "" {
+			authURL += "&agent_name_hint=" + url.QueryEscape("Open Bot")
+		}
 	}
 	logins.entries[id] = a
 	a.expire = time.AfterFunc(5*time.Minute, func() { cancelLogin(id) })
@@ -96,7 +117,7 @@ func (a *attempt) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	bad := func() { http.Error(w, "Invalid sign-in callback.", http.StatusBadRequest) }
-	if r.Method != http.MethodGet || r.Host != a.listener.Addr().String() ||
+	if r.Method != http.MethodGet || r.Host != a.host ||
 		r.URL.IsAbs() || r.URL.EscapedPath() != callbackPath || len(r.URL.RawQuery) > 16384 ||
 		r.ContentLength != 0 {
 		bad()

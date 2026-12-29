@@ -81,6 +81,43 @@ func visit(t *testing.T, url string, want int) {
 	}
 }
 
+func TestOpenRouterCallback(t *testing.T) {
+	if dispatch(operation{Op: "openrouter-login", Client: "openai"})["error"] != "registration" {
+		t.Fatal("A user-controlled client must not affect the provider")
+	}
+	entry := dispatch(operation{Op: "openrouter-login"})
+	id := entry["handle"].(string)
+	defer cancelLogin(id)
+	u, err := url.Parse(entry["url"].(string))
+	if err != nil || u.Scheme != "https" || u.Host != "openrouter.ai" || u.Path != "/auth" {
+		t.Fatal("Wrong provider host")
+	}
+	q := u.Query()
+	callback, err := url.Parse(q.Get("callback_url"))
+	if err != nil || callback.Scheme != "http" || callback.Hostname() != "localhost" || callback.Port() == "" ||
+		callback.Path != callbackPath || q.Get("code_challenge_method") != "S256" || q.Get("key_label") == "" ||
+		len(q.Get("state")) < 40 || len(q) != 5 {
+		t.Fatal("Wrong local sign-in parameters")
+	}
+	visit(t, callback.String()+"?state=wrong&code=fixture", 400)
+	query := "?state=" + url.QueryEscape(q.Get("state")) + "&code=fixture"
+	visit(t, callback.String()+query+"&client_id=unrelated", 400)
+	visit(t, callback.String()+query+"&code=second", 400)
+	visit(t, strings.Replace(callback.String(), "localhost", "127.0.0.1", 1)+query, 400)
+	if pollLogin(id)["waiting"] != true {
+		t.Fatal("Unexpected sign-in consumed")
+	}
+	visit(t, callback.String()+query, 200)
+	proof := pollLogin(id)
+	if proof["client"] != "openrouter" || proof["code"] != "fixture" || proof["redirect"] != callback.String() ||
+		oauth2.S256ChallengeFromVerifier(proof["verifier"].(string)) != q.Get("code_challenge") {
+		t.Fatal("Wrong exchange proof")
+	}
+	if pollLogin(id)["error"] != "expired" {
+		t.Fatal("Code cannot be reused")
+	}
+}
+
 func TestRegistration(t *testing.T) {
 	id, u := newLogin(t, "")
 	q := u.Query()

@@ -59,7 +59,7 @@ func dispatch(op operation) result {
 		return translate(op)
 	case "gemini", "claude", "responses-text", "chat", "ollama":
 		return providerPayload(op)
-	case "begin":
+	case "begin", "openrouter-login":
 		return startLogin(op)
 	case "poll":
 		return pollLogin(op.Handle)

@@ -94,7 +94,7 @@ actor ChatGPTAccounts {
 
     init(
         vault: any OAuthVault = DeviceAccountVault(), helper: any SignInHelper = EmbeddedProxy(),
-        transport: any ChatGPTTransport = OpenAITransport()
+        transport: any AccountTransport = AccountHTTP(provider: "OpenAI")
     ) {
         self.vault = vault
         self.helper = helper

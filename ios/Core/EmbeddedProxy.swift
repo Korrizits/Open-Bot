@@ -53,7 +53,7 @@ struct EmbeddedProxy: SignInHelper {
             if let failure = result["error"] as? String {
                 switch failure {
                 case "identity": throw BotError("Couldn’t verify your ChatGPT identity. Sign in again.")
-                case "denied": throw BotError("ChatGPT access wasn’t approved.")
+                case "denied": throw BotError("Account access wasn’t approved.")
                 case "expired": throw BotError("Sign-in expired. Start a new sign-in.")
                 case "busy": throw BotError("Finish the current sign-in first.")
                 case "listener": throw BotError("Couldn’t open the local sign-in callback. Try again.")
@@ -107,6 +107,15 @@ struct EmbeddedProxy: SignInHelper {
         guard let handle = value["handle"] as? String, let raw = value["url"] as? String,
             let url = URL(string: raw), url.scheme == "https", url.host == "auth.openai.com",
             url.user == nil, url.password == nil, url.port == nil, url.path == "/api/accounts/authorize"
+        else { throw Self.invalid }
+        return BrowserLogin(id: handle, url: url)
+    }
+
+    func beginOpenRouter() throws -> BrowserLogin {
+        let value = try Self.perform(["op": "openrouter-login"])
+        guard let handle = value["handle"] as? String, let raw = value["url"] as? String,
+            let url = URL(string: raw), url.scheme == "https", url.host == "openrouter.ai",
+            url.user == nil, url.password == nil, url.port == nil, url.path == "/auth"
         else { throw Self.invalid }
         return BrowserLogin(id: handle, url: url)
     }
