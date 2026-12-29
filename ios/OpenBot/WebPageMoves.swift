@@ -9,7 +9,7 @@ enum WebPageMoves {
         WebPageContents.preflight + "\n" + #"""
             const current = document.location.href;
             const fail = error => ({error, url: current});
-            if (current !== expected) return fail("changed");
+            if (current !== new URL(expected).href) return fail("changed");
             const excluded = "script,style,noscript,form,input,textarea,select,button,label,output," +
               "template,dialog,[role=dialog],[role=textbox],[role=combobox],[role=button],[role=searchbox]," +
               "[contenteditable],[inert],[hidden],[aria-hidden=true]";

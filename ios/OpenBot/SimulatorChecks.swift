@@ -191,6 +191,12 @@
             if CommandLine.arguments.contains("--test-web-stores") {
                 do { try await WebsiteStoreChecks.seed(app) } catch { app.error = error.localizedDescription }
             }
+            if CommandLine.arguments.contains("--test-page-moves") {
+                do {
+                    try await PageControlChecks.verify()
+                    app.error = "Page actions verified"
+                } catch { app.error = error.localizedDescription }
+            }
             if CommandLine.arguments.contains("--test-web-result-forms") {
                 do {
                     try await WebsiteStoreChecks.checkResults()
