@@ -57,6 +57,7 @@ function bindShell({
   toast,
   settings,
   browser,
+  synthesize,
   trace,
 }) {
   const wc = win.webContents;
@@ -156,6 +157,8 @@ function bindShell({
     )
       return s.ui(method, a);
     switch (method) {
+      case "synthesizeSpeech":
+        return synthesize(a.text);
       case "getBotColorInChatEnabled":
         return s.get("accent") !== "neutral";
       case "setBotColorInChatEnabled":

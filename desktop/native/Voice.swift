@@ -32,14 +32,28 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
-    func read(_ request: Request, using synthesizer: AVSpeechSynthesizer) {
-        synthesizer.delegate = self
+    func utterance(_ request: Request) -> AVSpeechUtterance {
         let utterance = AVSpeechUtterance(string: request.text)
         if let key = request.voice, !key.isEmpty {
             utterance.voice = Speaker.choices.first { $0.identifier == key }
         }
-        synthesizer.speak(utterance)
+        return utterance
+    }
+
+    func read(_ request: Request, using synthesizer: AVSpeechSynthesizer) {
+        synthesizer.delegate = self
+        synthesizer.speak(utterance(request))
         send("speaking")
+    }
+
+    // The chat player manages pause, speed and seeking. Return one bounded
+    // mono WAV clip over stdout without opening an audio device or a file.
+    func render(_ request: Request, using synthesizer: AVSpeechSynthesizer) {
+        let clip = SpeechClip()
+        synthesizer.write(utterance(request)) { buffer in
+            guard let pcm = buffer as? AVAudioPCMBuffer else { exit(EXIT_FAILURE) }
+            clip.append(pcm)
+        }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
@@ -48,6 +62,53 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         finish("finished")
+    }
+}
+
+final class SpeechClip {
+    private var samples = [Int16]()
+    private var rate: UInt32 = 0
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        let count = Int(buffer.frameLength)
+        if count == 0 { finishClip() }
+        let sampleRate = UInt32(buffer.format.sampleRate)
+        guard sampleRate > 0, rate == 0 || rate == sampleRate,
+              samples.count + count <= 7_500_000 else { exit(EXIT_FAILURE) }
+        rate = sampleRate
+        let stride = buffer.stride
+        if let channel = buffer.int16ChannelData?[0] {
+            for i in 0..<count { samples.append(channel[i * stride]) }
+        } else if let channel = buffer.floatChannelData?[0] {
+            for i in 0..<count {
+                let value = max(-1, min(1, channel[i * stride]))
+                samples.append(Int16((value * 32767).rounded()))
+            }
+        } else {
+            exit(EXIT_FAILURE)
+        }
+    }
+
+    private func finishClip() -> Never {
+        guard !samples.isEmpty else { exit(EXIT_FAILURE) }
+        var wav = Data("RIFF".utf8)
+        func put(_ value: UInt32) {
+            var little = value.littleEndian
+            withUnsafeBytes(of: &little) { wav.append(contentsOf: $0) }
+        }
+        let bytes = UInt32(samples.count * 2)
+        put(bytes + 36)
+        wav.append(Data("WAVEfmt ".utf8))
+        put(16)
+        wav.append(contentsOf: [1, 0, 1, 0]) // Linear PCM, one channel
+        put(rate)
+        put(rate * 2)
+        wav.append(contentsOf: [2, 0, 16, 0]) // Two bytes per frame
+        wav.append(Data("data".utf8))
+        put(bytes)
+        samples.withUnsafeBytes { wav.append(contentsOf: $0) }
+        FileHandle.standardOutput.write(wav)
+        exit(EXIT_SUCCESS)
     }
 }
 
@@ -147,12 +208,16 @@ struct Voice {
                 FileHandle.standardOutput.write(data)
             }
             return
-        case "--speak":
+        case "--speak", "--render":
             let data = FileHandle.standardInput.readDataToEndOfFile()
             guard let request = try? JSONDecoder().decode(Speaker.Request.self, from: data), !request.text.isEmpty else { finish("finished") }
             let synth = AVSpeechSynthesizer()
             speech = synth
-            speaker.read(request, using: synth)
+            if CommandLine.arguments[1] == "--render" {
+                speaker.render(request, using: synth)
+            } else {
+                speaker.read(request, using: synth)
+            }
         default:
             finish("error", "Unknown speech action.")
         }

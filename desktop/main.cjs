@@ -377,6 +377,7 @@ async function launch({
     settings,
     trace,
     browser,
+    synthesize: (text) => voice.synthesize(text),
   });
   const voice = bindVoice({
     win,

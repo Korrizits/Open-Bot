@@ -10,6 +10,55 @@ const { string } = require("../store.cjs");
 
 function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
   let session;
+  // The player prefetches adjacent passages. Serialize work so a long answer
+  // cannot spawn a process per passage all at once.
+  let pending = 0,
+    queue = Promise.resolve(),
+    rendering;
+  async function synthesize(text) {
+    const id = store.get("selected");
+    const payload = JSON.stringify({
+      text: string(text, 8000),
+      voice: store.bot(id).speaker || "",
+    });
+    if (pending >= 12) throw Error("Wait for speech to finish loading.");
+    pending++;
+    const next = queue.then(async () => {
+      try {
+        if (coordinator.closed || store.get("selected") !== id) throw Error();
+        const job = runHelper(path.join(assets, "Voice"), ["--render"], {
+          encoding: "buffer",
+          timeout: 45000,
+          env: {},
+          maxBuffer: 16 * 1024 * 1024,
+        });
+        rendering = job.child;
+        rendering.stdin.on("error", () => {});
+        rendering.stdin.end(payload);
+        const { stdout } = await job;
+        if (
+          stdout.length <= 44 ||
+          stdout.toString("ascii", 0, 4) !== "RIFF" ||
+          stdout.toString("ascii", 8, 12) !== "WAVE"
+        )
+          throw Error();
+        return {
+          audioBase64: stdout.toString("base64"),
+          mimeType: "audio/wav",
+        };
+      } catch {
+        throw Error("Couldn’t read the message. Try another system voice.");
+      } finally {
+        rendering = null;
+        pending--;
+      }
+    });
+    queue = next.then(
+      () => {},
+      () => {},
+    );
+    return next;
+  }
   const target = () => {
     const id = store.get("selected");
     const bot = store.bot(id);
@@ -187,6 +236,13 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
       return { error: error.message };
     }
   });
-  return { close: () => session?.panel.close(), open };
+  return {
+    close: () => {
+      session?.panel.close();
+      rendering?.kill();
+    },
+    open,
+    synthesize,
+  };
 }
 module.exports = { bindVoice };
