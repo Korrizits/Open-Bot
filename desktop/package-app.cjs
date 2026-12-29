@@ -15,6 +15,7 @@ const common = [
   "routines.cjs",
   "shell.cjs",
   "files.cjs",
+  "pdf/main.cjs",
   "store.cjs",
   "settings/index.html",
   "settings/preload.cjs",

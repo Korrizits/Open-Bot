@@ -28,7 +28,8 @@
     "desktop:behavior": "node desktop/test/behavior.cjs",
     "desktop:check:vendor": "node desktop/compatibility.cjs",
     "desktop:release:mac": "node desktop/build.cjs --release --dmg",
-    "desktop:smoke:setup": "node desktop/test/setup.cjs"
+    "desktop:smoke:setup": "node desktop/test/setup.cjs",
+    "desktop:smoke:pdf": "npm --prefix desktop run test:pdf"
   },
   "dependencies": {
     "@composio/core": "0.14.0",

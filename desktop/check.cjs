@@ -8,7 +8,7 @@ function check(dir) {
     const file = path.join(dir, item.name);
     if (item.isDirectory() && item.name !== "node_modules") check(file);
     if (!item.isFile()) continue;
-    if (/\.c?js$/.test(file))
+    if (/\.[cm]?js$/.test(file))
       execFileSync(process.execPath, ["--check", file], { stdio: "inherit" });
     if (file.endsWith(".swift") && process.platform === "darwin")
       execFileSync(

@@ -72,7 +72,9 @@ async function launch({
   });
   const files = new Files(
     path.join(profile, "files"),
-    path.join(assets, "PDFText"),
+    windows
+      ? require("./pdf/main.cjs").reader(assets)
+      : path.join(assets, "PDFText"),
   );
   const web = {
     sandbox: true,

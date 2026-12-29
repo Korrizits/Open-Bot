@@ -55,6 +55,7 @@ class Files {
     return { ok: true, path: key };
   }
   async extractPdf(bytes) {
+    if (typeof this.pdfHelper === "function") return this.pdfHelper(bytes);
     const job = runHelper(this.pdfHelper, [], {
       env: {},
       encoding: "utf8",
