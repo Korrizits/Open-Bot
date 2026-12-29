@@ -6,7 +6,10 @@ import Observation
 final class Workshop {
     private struct Work {
         let token: UUID
-        let turn: Turn
+        // A reviewed bot request shares one operation across its two chats.
+        let rooms: [UUID]
+        let speakers: [UUID]
+        let models: [UUID]
         let task: Task<Void, Never>
     }
 
@@ -154,7 +157,7 @@ final class Workshop {
     }
 
     func removeModel(_ id: UUID) throws {
-        for (room, work) in active where work.turn.remote.contains(where: { $0.id == id }) {
+        for (room, work) in active where work.models.contains(id) {
             stop(room)
         }
         if state.model(id)?.hasKey == true { try secrets.remove(id) }
@@ -174,16 +177,18 @@ final class Workshop {
             throw BotError("The message or its recipients changed. Review and send again.")
         }
         guard turn.remote.isEmpty || approved else { throw BotError("Review the destination before sending.") }
-        let wasBusy = running(id)
+        let previous = active[id]
         let user = Post(
             role: .user, text: turn.draft.text.trimmed, attachments: turn.draft.attachments,
             quote: turn.draft.quote, privateCommand: turn.command != nil)
         try change { workspace in
+            if let previous {
+                for chat in previous.rooms { workspace.edit(chat) { Self.interrupt(&$0) } }
+            }
             try workspace.edit(id) { room in
-                if wasBusy { Self.interrupt(&room) }
                 room.posts.append(user)
                 if let command = turn.command {
-                    let result = try command.perform(in: &room, running: wasBusy)
+                    let result = try command.perform(in: &room, running: previous != nil)
                     room.posts.append(Post(role: .local, text: result, privateCommand: true))
                 }
                 room.updated = user.date
@@ -191,14 +196,80 @@ final class Workshop {
                 room.unread = false
             }
         }
-        active.removeValue(forKey: id)?.task.cancel()
+        if let previous {
+            previous.task.cancel()
+            release(previous)
+        }
         if turn.command != nil { return }
         let token = UUID()
         let task = Task { [weak self] in
             guard let self else { return }
             await self.run(turn, token: token, user: user.id)
         }
-        active[id] = Work(token: token, turn: turn, task: task)
+        active[id] = Work(
+            token: token, rooms: [id], speakers: turn.speakers.map(\.id), models: turn.remote.map(\.id),
+            task: task)
+    }
+
+    // An optional rewrite always runs locally with just the edited question
+    // and bot names. Only the owner can accept it and open the send review.
+    func rewriteDelegation(_ draft: DelegationDraft) async throws -> String {
+        let review = try state.review(draft)
+        let generation = Generation(
+            instructions: """
+                You are \(review.stamp.sender.name). Rewrite the user's text as one short, clear request to \
+                \(review.stamp.recipient.name). Preserve facts, quotes and constraints. Do not answer the \
+                question. Return only the rewritten request.
+                """,
+            messages: review.generation.messages,
+            localModel: room(draft.sender.id)?.localModel ?? .automatic)
+        try Task.checkCancellation()
+        let output = try await engine.complete(generation, with: nil) { _ in }
+        try Task.checkCancellation()
+        guard try state.review(draft) == review else {
+            throw BotError("The request changed. Review the new details and try again.")
+        }
+        return try output.checked("a shorter question", limit: 32_000)
+    }
+
+    func sendDelegation(_ review: DelegationReview, approved: Bool = false) throws {
+        guard approved, try state.review(review.draft) == review else {
+            throw BotError("Review the current recipient, question and model before sending.")
+        }
+        let stamp = review.stamp
+        for identity in [stamp.sender, stamp.recipient] where running(identity.id) {
+            throw BotError("Wait for \(identity.name) to finish or stop its reply first.")
+        }
+        let question = Post(
+            id: stamp.requestID, role: .user, text: review.message,
+            author: stamp.sender.id, authorName: stamp.sender.name, delegation: stamp)
+        let reply = Post(
+            role: .bot, text: "", author: stamp.recipient.id, authorName: stamp.recipient.name,
+            status: .streaming, delegation: stamp)
+        // Persist both sides before dispatch. A failed save cannot leave a
+        // one-sided transcript or a request running on an external provider.
+        try change { workspace in
+            for id in review.rooms {
+                workspace.edit(id) { chat in
+                    chat.posts.append(contentsOf: [question, reply])
+                    if id == stamp.sender.id && review.draft.usesComposer { chat.draft = Draft() }
+                    chat.updated = question.date
+                    chat.unread = focused != id
+                }
+            }
+        }
+        let token = UUID()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.generate(
+                review.generation, with: review.connection, in: stamp.sender.id, token: token, message: reply.id
+            )
+            if let work = self.active[stamp.sender.id], work.token == token { self.release(work) }
+        }
+        let work = Work(
+            token: token, rooms: review.rooms, speakers: [stamp.recipient.id],
+            models: review.connection.map { [$0.id] } ?? [], task: task)
+        for id in work.rooms { active[id] = work }
     }
 
     private func run(_ turn: Turn, token: UUID, user: UUID) async {
@@ -209,37 +280,48 @@ final class Workshop {
             let answer = Post(
                 role: .bot, text: "", author: speaker.id, authorName: speaker.name, status: .streaming)
             state.edit(id) { $0.posts.append(answer) }
-            do {
-                let result = try await engine.complete(generation, with: speaker.connection) {
-                    [weak self] text in
-                    await self?.update(id, token: token, message: answer.id, text: text, status: .streaming)
-                }
-                update(id, token: token, message: answer.id, text: result, status: .done)
-            } catch {
-                let message = (error as? BotError)?.message ?? "Couldn’t complete this reply. Try again."
-                update(id, token: token, message: answer.id, text: message, status: .failed)
-            }
-            guard active[id]?.token == token else { return }
-            state.edit(id) {
-                $0.updated = Date()
-                $0.unread = focused != id
-            }
-            flush()
+            await generate(generation, with: speaker.connection, in: id, token: token, message: answer.id)
         }
-        if active[id]?.token == token { active[id] = nil }
+        if let work = active[id], work.token == token { release(work) }
+    }
+
+    private func generate(
+        _ generation: Generation, with connection: Connection?, in id: UUID, token: UUID, message: UUID
+    ) async {
+        guard active[id]?.token == token, !Task.isCancelled else { return }
+        do {
+            let result = try await engine.complete(generation, with: connection) { [weak self] text in
+                await self?.update(id, token: token, message: message, text: text, status: .streaming)
+            }
+            update(id, token: token, message: message, text: result, status: .done)
+        } catch {
+            let explanation = (error as? BotError)?.message ?? "Couldn’t complete this reply. Try again."
+            update(id, token: token, message: message, text: explanation, status: .failed)
+        }
+        guard let work = active[id], work.token == token else { return }
+        let date = Date()
+        for chat in work.rooms {
+            state.edit(chat) {
+                $0.updated = date
+                $0.unread = focused != chat
+            }
+        }
+        flush()
     }
 
     private func update(_ id: UUID, token: UUID, message: UUID, text: String, status: Post.Status) {
-        guard active[id]?.token == token else { return }
-        state.edit(id) { room in
-            guard room.posts.last?.id == message, room.posts.last?.status == .streaming else { return }
-            let index = room.posts.count - 1
-            if status == .failed, !room.posts[index].text.isEmpty {
-                room.posts[index].text += "\n\n" + text
-            } else {
-                room.posts[index].text = text
+        guard let work = active[id], work.token == token else { return }
+        for chat in work.rooms {
+            state.edit(chat) { room in
+                guard room.posts.last?.id == message, room.posts.last?.status == .streaming else { return }
+                let index = room.posts.count - 1
+                if status == .failed, !room.posts[index].text.isEmpty {
+                    room.posts[index].text += "\n\n" + text
+                } else {
+                    room.posts[index].text = text
+                }
+                room.posts[index].status = status
             }
-            room.posts[index].status = status
         }
     }
 
@@ -251,15 +333,20 @@ final class Workshop {
         }
     }
 
+    private func release(_ work: Work) {
+        for id in work.rooms where active[id]?.token == work.token { active[id] = nil }
+    }
+
     func stop(_ id: UUID) {
-        guard let work = active.removeValue(forKey: id) else { return }
+        guard let work = active[id] else { return }
         work.task.cancel()
-        state.edit(id) { Self.interrupt(&$0) }
+        release(work)
+        for chat in work.rooms { state.edit(chat) { Self.interrupt(&$0) } }
         flush()
     }
 
     private func stopAffected(by id: UUID) {
-        for (room, work) in active where room == id || work.turn.speakers.contains(where: { $0.id == id }) {
+        for (room, work) in active where room == id || work.speakers.contains(id) {
             stop(room)
         }
     }
