@@ -48,6 +48,7 @@ xcodebuild -project "$root/ios/OpenBot.xcodeproj" -scheme OpenBot \
 
 app="$archive/Products/Applications/OpenBot.app"
 widget="$app/PlugIns/OpenBotActivity.appex"
+codesign --verify --strict "$app/Frameworks/llama.framework"
 codesign --verify --strict "$widget"
 codesign --verify --strict "$app"
 [ "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = "$bundle" ]

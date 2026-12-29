@@ -119,15 +119,15 @@ private actor OnDeviceModel {
                     // An enabled system model can temporarily lose access to
                     // its asset catalog. Never restart a partially emitted
                     // reply or reroute a failed request to another provider.
-                    if attempt == 0 && answer.isEmpty {
-                        try await Task.sleep(for: .seconds(1))
-                        continue
-                    }
                     if automatic && answer.isEmpty {
                         // Avoid another catalog timeout on every follow-up.
                         // Explicit Apple choices always retry Apple directly.
                         unavailableUntil = ContinuousClock.now.advanced(by: .seconds(60))
                         return try await bundled(generation, update: update)
+                    }
+                    if attempt == 0 && answer.isEmpty {
+                        try await Task.sleep(for: .seconds(1))
+                        continue
                     }
                     throw BotError(OnDeviceStatus.assetMessage)
                 }

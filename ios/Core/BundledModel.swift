@@ -1,3 +1,7 @@
+#if os(iOS) && !canImport(llama)
+    #error("Run ios/Scripts/prepare-model.sh before building for iPhone.")
+#endif
+
 #if canImport(llama)
     import Foundation
     import llama
@@ -6,6 +10,10 @@
     // No model downloads, dynamic plugins or inference server at runtime.
     enum BundledModel {
         private static let initialized: Void = {
+            // The runtime probes every GPU during registration, even if no
+            // layers are offloaded. Skip that shader compilation on a CPU
+            // session, including when the app starts on a fresh install.
+            setenv("GGML_METAL_DEVICES", "0", 1)
             llama_log_set({ _, _, _ in }, nil)
             llama_backend_init()
         }()
