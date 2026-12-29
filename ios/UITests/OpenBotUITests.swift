@@ -368,6 +368,34 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Ready on device"].exists)
     }
 
+    @MainActor func testRealLocalTeamSendsWebsiteAnswerToOwner() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
+            "Opt in with TEST_RUNNER_OPENBOT_LIVE_WEB=1 to access a real page.")
+        let app = launch(["--chat-preview", "--offline-check", "--offline-research"])
+        let run = app.buttons["web.run"]
+        open(app.buttons["chat.send"], expecting: run)
+        XCTAssertTrue(run.label.contains("Robin"))
+        startBrowserTask(in: app)
+        let answer = app.buttons["bot.open.reply"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 200))
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 240))
+        let grounded = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format:
+                    "identifier == %@ AND (label CONTAINS[c] 'example' OR label CONTAINS[c] 'document' OR label CONTAINS[c] 'domain')",
+                "message.bot")
+        )
+        XCTAssertTrue(grounded.firstMatch.waitForExistence(timeout: 30))
+        XCTAssertGreaterThanOrEqual(
+            app.descendants(matching: .any).matching(identifier: "message.bot").count, 2)
+        capture("Real research handoff")
+        if !answer.isHittable { app.swipeDown() }
+        open(answer, expecting: app.buttons["Details for Robin"])
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Unsent field notes")
+        waitFor(app.buttons["web.saved.0"].firstMatch)
+    }
+
     @MainActor func testRealOnDeviceModelReadsLiveWebsite() throws {
         let app = try browserTask(
             "Summarize https://example.org in one sentence", arguments: ["--offline-check"])

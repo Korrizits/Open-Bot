@@ -13,6 +13,19 @@
             }
             if CommandLine.arguments.contains("--offline-check") {
                 let app = try Workshop(disk: disk)
+                if CommandLine.arguments.contains("--offline-research") {
+                    let owner = Room(
+                        name: "Scout", localModel: .qwen,
+                        draft: Draft(text: "Ask Robin to summarize https://example.org in one sentence"))
+                    let reader = Room(
+                        name: "Robin", avatar: Avatar(tone: .orange, shape: .puff),
+                        localModel: .qwen, draft: Draft(text: "Unsent field notes"))
+                    try app.change { state in
+                        state.rooms = [owner, reader]
+                        state.primaryID = owner.id
+                        state.welcomed = true
+                    }
+                }
                 if CommandLine.arguments.contains("--apple-check"), let id = app.state.primaryID {
                     try app.selectModel(.local(.apple), for: id)
                 }
