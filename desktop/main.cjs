@@ -22,6 +22,7 @@ const { bindShell, isolate, protect, from } = require("./shell.cjs");
 const { validate, listModels, generate, presets } = require("./models.cjs");
 
 const { checkRelease, targetFor } = require("./compatibility.cjs");
+const windows = process.platform === "win32";
 const assets = app.isPackaged
   ? process.resourcesPath
   : path.resolve(__dirname, "../build/desktop");
@@ -66,7 +67,9 @@ async function launch({
     credits: "Independent local workspace · Grok Bot interface " + ui.version,
     copyright: "Open Bot contributors",
   });
-  const store = new Store(path.join(profile, "workspace.sqlite"), safeStorage);
+  const store = new Store(path.join(profile, "workspace.sqlite"), safeStorage, {
+    onDevice: !windows,
+  });
   const files = new Files(
     path.join(profile, "files"),
     path.join(assets, "PDFText"),
@@ -87,7 +90,8 @@ async function launch({
     minWidth: 760,
     minHeight: 530,
     title: "Open Bot",
-    titleBarStyle: "hiddenInset",
+    titleBarStyle: windows ? "default" : "hiddenInset",
+    autoHideMenuBar: windows,
     trafficLightPosition: { x: 19, y: 22 },
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#191919" : "#fafafa",
     webPreferences: {
@@ -144,6 +148,7 @@ async function launch({
             recipients: id ? store.destinations(id).model : null,
           }
         : {}),
+      windows,
       bot: bot?.name,
       group: !!bot?.isGroup,
       selected: id,
@@ -153,7 +158,7 @@ async function launch({
       modelId,
       model: bot?.isGroup
         ? "Group models"
-        : models.find((m) => m.id === modelId)?.name,
+        : models.find((m) => m.id === modelId)?.name || "Connect model",
       busy: c.active.has(id),
     };
   }
@@ -173,7 +178,10 @@ async function launch({
     infer,
     notify(event, value) {
       if (quitting) return;
-      if (event === "error") return toast(value);
+      if (event === "error") {
+        if (windows && value === "Choose a model in Models.") settings();
+        return toast(value);
+      }
       if (event === "finished") return alerts.show(value.id, value.failed);
       if (c) refresh();
     },
@@ -209,7 +217,8 @@ async function launch({
       height: 630,
       minWidth: 720,
       minHeight: 550,
-      titleBarStyle: "hiddenInset",
+      titleBarStyle: windows ? "default" : "hiddenInset",
+      autoHideMenuBar: windows,
       trafficLightPosition: { x: 18, y: 20 },
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1b1b" : "#fff",
       title: "Models",
@@ -235,6 +244,7 @@ async function launch({
   }
   function menu() {
     const s = state(false);
+    if (!s.models.length) return settings();
     const template = [];
     if (s.bot && !s.group) {
       template.push(
@@ -585,6 +595,10 @@ async function launch({
   app.on("second-instance", reveal);
   win.on("focus", refresh);
   win.on("close", (e) => {
+    if (windows && !quitting) {
+      app.quit();
+      return;
+    }
     if (!quitting) {
       e.preventDefault();
       panel?.close();
@@ -608,6 +622,7 @@ async function launch({
   });
   if (!hidden) win.once("ready-to-show", () => win.show());
   await win.loadFile(path.join(dir, "index.html"));
+  if (windows && !hidden && !store.models().length) settings();
   return {
     win,
     c,

@@ -9,6 +9,19 @@ const { protect, isolate, from } = require("../shell.cjs");
 const { string } = require("../store.cjs");
 
 function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
+  const windows = process.platform === "win32";
+  const executable = path.join(assets, windows ? "Voice.exe" : "Voice");
+  const env = windows
+    ? {
+        SystemRoot: process.env.SystemRoot,
+        windir: process.env.windir,
+        TEMP: process.env.TEMP,
+        TMP: process.env.TMP,
+        LOCALAPPDATA: process.env.LOCALAPPDATA,
+        APPDATA: process.env.APPDATA,
+        USERPROFILE: process.env.USERPROFILE,
+      }
+    : {};
   let session;
   // The player prefetches adjacent passages. Serialize work so a long answer
   // cannot spawn a process per passage all at once.
@@ -26,10 +39,11 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
     const next = queue.then(async () => {
       try {
         if (coordinator.closed || store.get("selected") !== id) throw Error();
-        const job = runHelper(path.join(assets, "Voice"), ["--render"], {
+        const job = runHelper(executable, ["--render"], {
           encoding: "buffer",
           timeout: 45000,
-          env: {},
+          env,
+          windowsHide: true,
           maxBuffer: 16 * 1024 * 1024,
         });
         rendering = job.child;
@@ -76,9 +90,10 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
   }
   function run(s, mode, text = "") {
     stopAudio(s);
-    const proc = spawn(path.join(assets, "Voice"), [mode], {
+    const proc = spawn(executable, [mode], {
       stdio: ["pipe", "pipe", "ignore"],
-      env: {},
+      env,
+      windowsHide: true,
     });
     s.child = proc;
     const fail = () => {
@@ -86,7 +101,7 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
       stopAudio(s);
       broadcast(s, {
         state: "error",
-        text: "Voice stopped. Check microphone and Speech Recognition access in System Settings, or type a message.",
+        text: "Voice stopped. Check microphone and Speech Recognition access in system settings, or type a message.",
       });
     };
     s.timer = setTimeout(fail, mode === "--listen" ? 120000 : 300000);
@@ -129,7 +144,8 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
-      titleBarStyle: "hiddenInset",
+      titleBarStyle: windows ? "default" : "hiddenInset",
+      autoHideMenuBar: windows,
       trafficLightPosition: { x: 16, y: 17 },
       title: mode === "chat" ? "Voice chat" : "Voice input",
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#191919" : "#fafafa",
@@ -175,17 +191,17 @@ function bindVoice({ win, assets, web, coordinator, store, send, toast }) {
       if (action === "load")
         return { name: s.name, model: s.model, mode: s.mode };
       if (action === "voices" && s.mode === "chat") {
-        const { stdout } = await runHelper(
-          path.join(assets, "Voice"),
-          ["--voices"],
-          { timeout: 15000, env: {} },
-        );
+        const { stdout } = await runHelper(executable, ["--voices"], {
+          timeout: 15000,
+          env,
+          windowsHide: true,
+        });
         s.choices = JSON.parse(stdout);
         return { voices: s.choices, selected: s.voice };
       }
       if (action === "select" && s.mode === "chat") {
         if (data.id !== "" && !s.choices?.some((v) => v.id === data.id))
-          throw Error("Choose a voice on this Mac.");
+          throw Error("Choose an installed voice.");
         store.update(s.id, { speaker: data.id });
         s.voice = data.id;
         return {};

@@ -2,7 +2,12 @@
 function showWorkspace(page) {
   if (!state) return;
   if (page === "models") {
-    edit(state.models.length === 1 ? null : state.modelId);
+    edit(
+      (state.models.length === 1 && !state.windows) ||
+        !state.models.some((m) => m.id === state.modelId)
+        ? null
+        : state.modelId,
+    );
     return;
   }
   $("modelPage").hidden = true;
@@ -76,11 +81,11 @@ function showWorkspace(page) {
         " go to " +
         (state.recipients || "the members you choose") +
         "."
-      : "Your local workspace is on this Mac.";
+      : "Your local workspace is on this computer.";
     const sections = [
       [
         "Local files",
-        "Chats, drafts, instructions and attachments are ordinary files in your user profile. Saved API keys use Keychain-backed encryption.",
+        "Chats, drafts, instructions and attachments are ordinary files in your user profile. Saved API keys use the operating system’s protected storage.",
       ],
       [
         "What you send",
@@ -88,7 +93,7 @@ function showWorkspace(page) {
       ],
       [
         "Voice and browser",
-        "Speech recognition runs on this Mac. Page excerpts go to the model when you review and send them. Closing a private browser clears its session.",
+        "Speech recognition runs on this computer. Page excerpts go to the model when you review and send them. Closing a private browser clears its session.",
       ],
     ];
     for (const [name, detail] of sections) {
@@ -304,7 +309,7 @@ function showWorkspace(page) {
   } else if (page === "routines") {
     heading.textContent = "Routines · " + bot.name;
     info.textContent =
-      "Runs in local time while this Mac is awake and Open Bot is open. Each run sends the prompt and recent chat history to " +
+      "Runs in local time while this computer is awake and Open Bot is open. Each run sends the prompt and recent chat history to " +
       (state.recipients || "the selected model") +
       " and may incur a charge.";
     const routines = state.routines.filter((r) => r.agentId === id);

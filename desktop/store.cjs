@@ -16,7 +16,9 @@ function string(value, limit, empty = false) {
 const decode = (row) => (row ? JSON.parse(row.body) : null);
 const sidebarKey = "sand.client.slice.account.local.ui-agent-refs";
 class Store {
-  constructor(file, vault) {
+  constructor(file, vault, { onDevice = true } = {}) {
+    this.onDevice = onDevice;
+    this.fallback = onDevice ? local.id : "unconfigured";
     this.vault = vault;
     this.db = new DatabaseSync(file);
     this.db.exec(
@@ -141,7 +143,7 @@ class Store {
   }
   models() {
     return [
-      local,
+      ...(this.onDevice ? [local] : []),
       ...this.db
         .prepare(
           "SELECT body,secret IS NOT NULL AS keyed FROM models ORDER BY rowid",
@@ -192,11 +194,13 @@ class Store {
         .prepare(
           "UPDATE app SET value=? WHERE (key='default' OR key GLOB 'model:*') AND value=?",
         )
-        .run(local.id, id);
+        .run(this.fallback, id);
     });
   }
   modelId(bot) {
-    return (bot && this.get("model:" + bot)) || this.get("default") || local.id;
+    return (
+      (bot && this.get("model:" + bot)) || this.get("default") || this.fallback
+    );
   }
   destinations(id) {
     const bot = this.bot(id);
@@ -204,6 +208,8 @@ class Store {
     const models = this.models();
     const recipients = members.map((member) => {
       const m = models.find((m) => m.id === this.modelId(member));
+      if (!m && !this.onDevice)
+        return { member, id: this.fallback, name: "No model selected" };
       if (!m) throw Error("Choose a model in Models.");
       return {
         member,
@@ -240,7 +246,7 @@ class Store {
   }
   connection(bot) {
     const id = this.modelId(bot);
-    if (id === local.id) return local;
+    if (this.onDevice && id === local.id) return local;
     const row = this.db.prepare("SELECT * FROM models WHERE id=?").get(id);
     if (!row) throw Error("Choose a model in Models.");
     const config = decode(row);

@@ -29,7 +29,7 @@ function failure(text) {
 window.voice.events((event) => {
   if (event.state === "error") return failure(event.text);
   if (event.state === "listening")
-    change("listening", "Listening on this Mac…");
+    change("listening", "Listening on this device…");
   if (event.state === "partial" || event.state === "result") {
     field.value = (prefix + event.text).slice(0, 12000);
     if (event.state === "result")
@@ -85,7 +85,7 @@ submit.onclick = async () => {
 };
 document.onkeydown = (e) => {
   if (e.key === "Escape") window.close();
-  if (e.metaKey && e.key === "Enter") submit.click();
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit.click();
 };
 window.voice.request("load").then((info) => {
   mode = info.mode;

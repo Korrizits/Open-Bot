@@ -8,7 +8,10 @@
     if (!bar) return;
     const label = snapshot.model || "Models";
     button.textContent = label + "  ⌄";
-    button.title = "Choose model · " + label + " (⇧⌘M)";
+    button.title =
+      "Choose model · " +
+      label +
+      (process.platform === "win32" ? " (Ctrl+Shift+M)" : " (⇧⌘M)");
     stop.hidden = !snapshot.busy;
     layout?.();
   }
@@ -234,7 +237,11 @@
       );
       if (label?.textContent?.trim() !== "Voice" || actions.has(button))
         continue;
-      replaceLabel(button, button.title, "Mac voice");
+      replaceLabel(
+        button,
+        button.title,
+        process.platform === "win32" ? "Windows voice" : "Mac voice",
+      );
       connect(button, "chat", "Voice settings");
     }
     for (const menu of document.querySelectorAll('[role="menu"]')) {

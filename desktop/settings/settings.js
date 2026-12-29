@@ -47,7 +47,10 @@ function scopes() {
   if (current !== "apple")
     options.push(new Option("Save without selecting", "none"));
   $("scope").replaceChildren(...options);
-  if (current === state.defaultId && !state.override)
+  if (
+    (!state.models.length && state.windows) ||
+    (current === state.defaultId && !state.override)
+  )
     $("scope").value = "default";
   if (current && current === state.override) $("scope").value = "bot";
 }
@@ -82,12 +85,14 @@ function edit(id) {
   $("key").value = "";
   $("key").placeholder = m?.keyed
     ? "••••••••••••"
-    : "Protected by macOS Keychain";
+    : state.windows
+      ? "Protected by Windows"
+      : "Protected by macOS Keychain";
   $("notice").hidden = device;
   $("catalog").replaceChildren();
   $("choose").hidden = true;
   if (!device) {
-    const k = m ? provider(m) : "openai";
+    const k = m ? provider(m) : state.windows ? "cliproxy" : "openai";
     $("provider").value = k;
     $("protocol").value = m?.protocol ?? presets[k][2];
     $("base").value = m?.base ?? presets[k][1];
@@ -128,7 +133,7 @@ async function run(action) {
   if (
     action === "delete" &&
     !confirm(
-      "Remove this model and its saved key? Pending replies using this connection will stop. Chats will be kept. Affected bots will use Apple Intelligence until you select another model.",
+      "Remove this model and its saved key? Pending replies using this connection will stop. Chats will be kept. Affected bots will return to the built-in default or ask you to select a model.",
     )
   )
     return;
@@ -167,7 +172,11 @@ async function run(action) {
     } else if (action === "test")
       status("Connected. The model returned a reply.");
     else {
-      edit(action === "delete" ? state.modelId : reply.id || current);
+      edit(
+        action === "delete"
+          ? state.models.find((m) => m.id === state.modelId)?.id || null
+          : reply.id || current,
+      );
       status(
         action === "delete"
           ? "Model removed."

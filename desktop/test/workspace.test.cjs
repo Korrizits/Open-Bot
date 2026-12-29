@@ -726,3 +726,27 @@ test("profile photos stay out of the roster payload and are cleared on reset and
   c.call("deleteAgents", { ids: [id] });
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM avatars").get().n, 0);
 });
+test("desktops without Apple Intelligence wait for an explicit provider, including after removal", (t) => {
+  const s = new Store(":memory:", vault, { onDevice: false });
+  t.after(() => s.close());
+  const id = s.get("main");
+  assert.deepEqual(s.models(), []);
+  assert.equal(s.destinations(id).onDevice, false);
+  assert.equal(s.destinations(id).model, "No model selected");
+  assert.throws(() => s.connection(id), /Choose a model/);
+  const proxy = s.saveModel({
+    ...config,
+    base: "http://127.0.0.1:8317/v1",
+    model: "custom",
+  });
+  s.choose(null, proxy);
+  assert.equal(s.connection(id).model, "custom");
+  const other = s.saveModel({ ...config, base: "https://other.invalid/v1" });
+  s.choose(id, other);
+  s.removeModel(other);
+  assert.throws(() => s.connection(id), /Choose a model/);
+  s.choose(id, null);
+  assert.equal(s.connection(id).id, proxy);
+  s.removeModel(proxy);
+  assert.throws(() => s.connection(id), /Choose a model/);
+});

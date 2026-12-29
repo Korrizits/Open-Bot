@@ -15,6 +15,7 @@ const presets = {
   openrouter: ["OpenRouter", "https://openrouter.ai/api/v1", "chat"],
   kimi: ["Kimi", "https://api.moonshot.ai/v1", "chat"],
   deepseek: ["DeepSeek", "https://api.deepseek.com/v1", "chat"],
+  cliproxy: ["CLIProxyAPI", "http://127.0.0.1:8317/v1", "chat"],
   ollama: ["Ollama", "http://127.0.0.1:11434", "ollama"],
   lmstudio: ["LM Studio", "http://127.0.0.1:1234/v1", "chat"],
   custom: ["Custom endpoint", "", "chat"],
