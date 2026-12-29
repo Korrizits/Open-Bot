@@ -55,6 +55,7 @@ function bindShell({
   files,
   toast,
   settings,
+  browser,
   trace,
 }) {
   const wc = win.webContents;
@@ -219,13 +220,14 @@ function bindShell({
         )
           throw Error("Only web links can be opened.");
         const { response } = await dialog.showMessageBox(win, {
-          message: "Open in your browser?",
+          message: "Where should this link open?",
           detail: url.href,
-          buttons: ["Cancel", "Open"],
+          buttons: ["Cancel", "Private browser", "Default browser"],
           cancelId: 0,
           defaultId: 0,
         });
-        if (response === 1) await shell.openExternal(url.href);
+        if (response === 1) await browser.open(s.get("selected"), url.href);
+        if (response === 2) await shell.openExternal(url.href);
         return;
       }
       case "signOut":

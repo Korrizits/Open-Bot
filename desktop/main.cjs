@@ -14,6 +14,7 @@ const { Store, string } = require("./store.cjs");
 const { Files } = require("./files.cjs");
 const { Coordinator } = require("./coordinator.cjs");
 const { bindVoice } = require("./voice/main.cjs");
+const { bindBrowser } = require("./browser/main.cjs");
 const { bindShell, isolate, protect, from } = require("./shell.cjs");
 const { validate, listModels, generate, presets } = require("./models.cjs");
 
@@ -74,6 +75,7 @@ async function launch({
   protect(win);
   isolate(wc.session, dir);
   let panel,
+    browser,
     quitting = false;
   const send = (channel, value) => {
     if (!quitting && !wc.isDestroyed()) wc.send(channel, value);
@@ -112,6 +114,7 @@ async function launch({
   }
   function refresh() {
     if (quitting) return;
+    browser?.prune();
     const s = state(!!panel);
     send("openbot:state", { model: s.model, busy: s.busy });
     if (panel && !panel.isDestroyed())
@@ -314,7 +317,28 @@ async function launch({
     ipcMain.on("openbot:" + name, (e) => {
       if (from(win, e)) fn();
     });
-  bindShell({ win, dir, coordinator: c, store, files, toast, settings, trace });
+  browser = bindBrowser({
+    win,
+    web,
+    store,
+    coordinator: c,
+    toast,
+    focusAgent: (id) => {
+      c.select(id);
+      send("dune-rpc:main:e:focus-agent", { id });
+    },
+  });
+  bindShell({
+    win,
+    dir,
+    coordinator: c,
+    store,
+    files,
+    toast,
+    settings,
+    trace,
+    browser,
+  });
   const voice = bindVoice({
     win,
     assets,
@@ -365,6 +389,11 @@ async function launch({
             click: menu,
           },
           { label: "Stop reply", accelerator: "CmdOrCtrl+.", click: stop },
+          {
+            label: "Private browser…",
+            accelerator: "CmdOrCtrl+Shift+B",
+            click: () => browser.open(),
+          },
           { label: "Voice input…", click: () => voice.open("input") },
           { label: "Voice chat…", click: () => voice.open("chat") },
           { type: "separator" },
@@ -406,6 +435,7 @@ async function launch({
     if (!quitting) {
       quitting = true;
       clearInterval(ticker);
+      browser.close();
       voice.close();
       c.close();
       store.close();

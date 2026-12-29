@@ -91,8 +91,13 @@ async function build() {
       "store.cjs",
       "settings",
       "voice",
+      "browser",
     ])
       copy(join(__dirname, file), join(src, file));
+    copy(
+      join(__dirname, "../src/browser-seats/public-web-proxy.cjs"),
+      join(src, "public-web-proxy.cjs"),
+    );
     const archive = join(resources, "app.asar");
     await asar.createPackage(src, archive);
     const hash = createHash("sha256")

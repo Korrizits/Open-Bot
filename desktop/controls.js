@@ -65,6 +65,17 @@
   addEventListener(
     "click",
     (event) => {
+      if (
+        event.isTrusted &&
+        event.target.closest?.(
+          'button[aria-label="Wake computer"],button[aria-label="Private browser"]',
+        )
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        ipcRenderer.send("openbot:browser");
+        return;
+      }
       const voice = event.target.closest?.(voiceSelector);
       if (event.isTrusted && voice) {
         event.preventDefault();
@@ -105,6 +116,19 @@
       let queued = false;
       function place() {
         queued = false;
+        for (const open of document.querySelectorAll(
+          'button[aria-label="Wake computer"]',
+        )) {
+          open.setAttribute("aria-label", "Private browser");
+          open.title = "Open a private browser for this bot";
+          for (const el of [open, ...open.querySelectorAll("*")])
+            for (const child of el.childNodes)
+              if (
+                child.nodeType === Node.TEXT_NODE &&
+                /^Wake( computer)?$/.test(child.textContent.trim())
+              )
+                child.textContent = "Browse";
+        }
         const connect = document.querySelector(
           'button[aria-label="Connect apps"]',
         );
