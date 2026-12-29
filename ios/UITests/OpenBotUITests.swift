@@ -373,6 +373,44 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["provider.save"].isEnabled)
     }
 
+    @MainActor func testImportRealWeightsAssignTestAndRemoveThePrivateCopy() {
+        let app = launch(["--offline-check", "--model-file-source"])
+        let files = app.buttons["models.files"]
+        open(app.buttons["welcome.models"], expecting: files)
+        let choose = app.buttons["model.file.choose"]
+        open(files, expecting: choose)
+        let start = app.buttons["model.file.import"]
+        open(choose, expecting: start)
+        let name = element("model.file.name", in: app)
+        waitFor(name)
+        XCTAssertEqual(name.value as? String, "qwen")
+        capture("Import local weights")
+        let row = app.buttons["model.file.row"]
+        start.press(forDuration: 0.18)
+        XCTAssertTrue(row.waitForExistence(timeout: 150))
+        capture("Local model files")
+        let test = app.buttons["model.file.test"]
+        open(row, expecting: test)
+        let bot = app.buttons["model.file.assign"].firstMatch
+        waitFor(bot)
+        XCTAssertEqual(bot.value as? String, "Choose")
+        test.press(forDuration: 0.18)
+        let answer = element("model.file.answer", in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: 180))
+        XCTAssertTrue(answer.label.localizedCaseInsensitiveContains("Paris"))
+        XCTAssertEqual(bot.value as? String, "Choose")
+        bot.press(forDuration: 0.18)
+        XCTAssertTrue(bot.wait(for: \.isSelected, toEqual: true, timeout: 15))
+        capture("Local model test and assignment")
+        let remove = app.buttons["model.file.remove"]
+        let confirm = app.buttons["Remove and use included Qwen"]
+        open(remove, expecting: confirm)
+        confirm.press(forDuration: 0.18)
+        XCTAssertTrue(row.waitForNonExistence(timeout: 25))
+        waitFor(choose)
+        XCTAssertFalse(app.buttons["model.file.test"].exists)
+    }
+
     @MainActor func testWorkersAIPinsTheAccountBeforeEnablingCredentials() {
         let app = launch()
         open(app.buttons["welcome.models"], expecting: app.buttons["models.providers"])

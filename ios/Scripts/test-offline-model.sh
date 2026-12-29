@@ -15,4 +15,4 @@ xcrun swiftc -swift-version 6 -parse-as-library -j 1 -whole-module-optimization 
     -target "$(uname -m)-apple-macos26.0" -F "$frameworks" -framework llama \
     -Xlinker -rpath -Xlinker "$frameworks" \
     "$root"/ios/Core/*.swift "$root/ios/Scripts/OfflineModelCheck.swift" -o "$work/check"
-"$work/check"
+"$work/check" "$@"

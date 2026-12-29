@@ -69,6 +69,69 @@ private actor Progress {
         print("Qwen selected the available link with constrained decoding.")
         try await checkLinks(engine, on: page)
         try await checkTeam(engine)
+        guard let builtin = Bundle.main.url(forResource: "qwen", withExtension: "gguf") else {
+            throw BotError("Missing bundled model file.")
+        }
+        try await checkImport(
+            builtin.resolvingSymlinksInPath(),
+            digest: "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db")
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if !arguments.isEmpty {
+            guard arguments.count == 3, arguments[0] == "--check-import",
+                try ImportedModel.checksum(arguments[2]) != nil
+            else { throw BotError("Use --check-import /path/to/trusted.gguf SHA256") }
+            try await checkImport(URL(fileURLWithPath: arguments[1]), digest: arguments[2])
+        }
+    }
+
+    @MainActor private static func checkImport(_ source: URL, digest: String) async throws {
+        let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let disk = WorkspaceDisk(directory: dir)
+        let app = try Workshop(disk: disk)
+        let file = try await app.importModel(source, name: "Imported", expectedChecksum: digest)
+        guard let bot = app.state.primaryID else { throw BotError("Missing bot.") }
+        try app.selectModel(.local(.imported(file)), for: bot)
+        let second = try Workshop(disk: disk)
+        guard let model = second.room(bot)?.localModel, model == .imported(file),
+            second.room(bot)?.modelID == nil
+        else { throw BotError("The imported model selection did not survive restart.") }
+        let question = Generation(
+            instructions: "Answer briefly.",
+            messages: [
+                .init(role: .user, text: "Hello"), .init(role: .assistant, text: "Hi."),
+                .init(role: .user, text: "What is the capital of France? Give just one word."),
+            ], localModel: model)
+        let progress = Progress()
+        let answer = try await second.engine.complete(question, with: nil) { value in
+            await progress.record(value)
+        }
+        guard answer.lowercased().contains("paris"), await progress.last == answer else {
+            throw BotError("The imported model did not return the expected capital.")
+        }
+        print(
+            "Imported model chat, streaming and restart passed for \(file.architecture), \(file.parameters) parameters."
+        )
+        let decision = Generation(
+            instructions: "Choose one available option.",
+            messages: [.init(role: .user, text: "Answer with 1.")], localModel: model, choiceLimit: 2)
+        let choice = try await second.engine.complete(decision, with: nil) { _ in }
+        guard ["0", "1", "2"].contains(choice) else { throw BotError("Invalid constrained choice.") }
+        do {
+            let huge = Generation(
+                instructions: "Answer briefly.",
+                messages: [.init(role: .user, text: String(repeating: " sample", count: 5000))],
+                localModel: model)
+            _ = try await second.engine.complete(huge, with: nil) { _ in }
+            throw BotError("The model silently dropped part of a question.")
+        } catch let error as BotError where error.message.contains("too long for this model") {}
+        try await second.removeImportedModel(file)
+        guard second.room(bot)?.localModel == .qwen else { throw BotError("Unexpected choice after removal.") }
+        do {
+            _ = try await second.engine.complete(question, with: nil) { _ in }
+            throw BotError("An unavailable file must not be substituted.")
+        } catch let error as BotError where error.message.contains("missing or unavailable") {}
+        print("Imported model constrained decision, context limit, removal and missing file checks passed.")
     }
 
     private static func checkLinks(_ engine: ModelDriver, on page: URL) async throws {
