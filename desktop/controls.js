@@ -44,6 +44,85 @@
   // Keep the renderer's native controls and layout. Only map workspace actions
   // that have local implementations. Do not match arbitrary transcript text.
   const actions = new WeakMap();
+  // The normal client commits pins to an account service. Save the ordered
+  // tiles only after a user pin or drag, never during hydration or search.
+  function pinnedIds() {
+    return [...document.querySelectorAll("[data-pinned-tile-agent]")]
+      .map((el) => el.dataset.pinnedTileAgent)
+      .filter(Boolean);
+  }
+  let dragPins, pinObserver, pinTimeout;
+  const stopObservingPins = () => {
+    pinObserver?.disconnect();
+    pinObserver = null;
+    clearTimeout(pinTimeout);
+  };
+  const recordPins = (before) => {
+    if (!before) return;
+    // Unpinning leaves the old tile mounted while it animates out. Wait for
+    // the order to actually change, including when motion is disabled.
+    stopObservingPins();
+    const changed = () => {
+      const after = pinnedIds();
+      if (JSON.stringify(before) === JSON.stringify(after)) return;
+      stopObservingPins();
+      ipcRenderer.send("openbot:pins", after);
+    };
+    pinObserver = new MutationObserver(changed);
+    pinObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["data-pinned-tile-agent"],
+    });
+    pinTimeout = setTimeout(stopObservingPins, 1500);
+    changed();
+  };
+  for (const name of ["pointerdown", "keydown", "click"]) {
+    addEventListener(
+      name,
+      (e) => {
+        if (
+          !e.isTrusted ||
+          (name === "keydown" && !["Enter", " "].includes(e.key))
+        )
+          return;
+        const item = e.target.closest?.('[role="menuitem"]');
+        if (
+          item &&
+          ["Pin", "Unpin", "Hide from sidebar"].includes(
+            item.textContent.trim(),
+          )
+        )
+          recordPins(pinnedIds());
+        if (
+          name === "pointerdown" &&
+          e.button === 0 &&
+          e.target.closest?.(".sand-agent-item")
+        )
+          dragPins = { ids: pinnedIds(), x: e.clientX, y: e.clientY };
+      },
+      true,
+    );
+  }
+  addEventListener(
+    "pointerup",
+    (e) => {
+      if (
+        dragPins &&
+        Math.hypot(e.clientX - dragPins.x, e.clientY - dragPins.y) > 5
+      )
+        recordPins(dragPins.ids);
+      dragPins = null;
+    },
+    true,
+  );
+  addEventListener(
+    "pointercancel",
+    () => {
+      dragPins = null;
+    },
+    true,
+  );
   const voiceSelector =
     'button[aria-label="Start voice input"],button[aria-label="Start voice chat"]';
   const replaceLabel = (el, source, replacement) => {

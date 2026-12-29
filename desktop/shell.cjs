@@ -116,7 +116,6 @@ function bindShell({
     getLocalComputerPreviews: [],
     getOnboardingSeen: true,
     getGrokBotTermsRecord: { seenAtMs: null },
-    getServerPinnedAgents: [],
     listGrokBotTeamAgents: [],
     listGrokBotConnections: [],
     getClickableCursor: true,
@@ -157,6 +156,8 @@ function bindShell({
     )
       return s.ui(method, a);
     switch (method) {
+      case "getServerPinnedAgents":
+        return s.pins();
       case "synthesizeSpeech":
         return synthesize(a.text);
       case "getBotColorInChatEnabled":
@@ -288,6 +289,14 @@ function bindShell({
   }
   ipcMain.on("sand:boot-snapshot-sync", (e) => {
     e.returnValue = from(win, e) ? boot() : {};
+  });
+  ipcMain.on("openbot:pins", (e, ids) => {
+    if (!from(win, e) || c.closed) return;
+    try {
+      s.transaction(() => s.pin(ids));
+    } catch {
+      toast("Couldn’t save the sidebar order.");
+    }
   });
   ipcMain.handle("sand:coordinator-port-request", (e) => {
     if (!from(win, e)) return;

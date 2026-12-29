@@ -14,6 +14,7 @@ function string(value, limit, empty = false) {
   return value;
 }
 const decode = (row) => (row ? JSON.parse(row.body) : null);
+const sidebarKey = "sand.client.slice.account.local.ui-agent-refs";
 class Store {
   constructor(file, vault) {
     this.vault = vault;
@@ -73,6 +74,27 @@ class Store {
   set(key, value) {
     this.db.prepare("INSERT OR REPLACE INTO app VALUES(?,?)").run(key, value);
   }
+  pins() {
+    return JSON.parse(this.get("pins") ?? "[]");
+  }
+  sidebar(value) {
+    if (this.get("pins") === null) return value;
+    const state = value ? JSON.parse(value) : { schemaVersion: 1, value: {} };
+    state.value.pinnedAgentIds = this.pins();
+    state.value.hasJoinedCachedPins = true;
+    return JSON.stringify(state);
+  }
+  pin(ids) {
+    if (!Array.isArray(ids) || ids.length > 1000) throw Error("Invalid pins.");
+    const known = new Set(this.bots().map((b) => b.id));
+    const order = [...new Set(ids.filter((id) => known.has(id)))];
+    this.set("pins", JSON.stringify(order));
+    const value = this.ui("readClientPersistence", { key: sidebarKey });
+    this.ui("writeClientPersistence", {
+      key: sidebarKey,
+      value: value ?? this.sidebar(null),
+    });
+  }
   ui(method, { key, value, include = [], exclude = [], prefix = "" }) {
     switch (method) {
       case "readClientPersistence":
@@ -81,6 +103,7 @@ class Store {
           null
         );
       case "writeClientPersistence":
+        if (key === sidebarKey) value = this.sidebar(value);
         this.db
           .prepare("INSERT OR REPLACE INTO ui VALUES(?,?)")
           .run(string(key, 1024), string(value, 16 * 1024 * 1024, true));
@@ -290,6 +313,10 @@ class Store {
   }
   deleteBots(ids) {
     this.transaction(() => {
+      // Remove the pin before clearing cached rows for this conversation.
+      // Otherwise deleting one pinned bot can erase unrelated preferences.
+      if (this.get("pins") !== null)
+        this.pin(this.pins().filter((id) => !ids.includes(id)));
       for (const id of ids) {
         this.bot(id);
         this.db.prepare("DELETE FROM bots WHERE id=?").run(id);
