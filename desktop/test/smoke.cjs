@@ -188,6 +188,26 @@ async function smoke() {
     await label("View conversation details")
       .filter({ hasText: "Nova" })
       .waitFor();
+    // Generate test input in memory. The fixture never leaves the temporary profile.
+    const pdf = await app.evaluate(async ({ BrowserWindow }) => {
+      const window = new BrowserWindow({
+        show: false,
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      try {
+        await window.webContents.loadURL(
+          "data:text/html," +
+            encodeURIComponent("<p>The project is called Otter.</p>"),
+        );
+        return (await window.webContents.printToPDF({})).toString("base64");
+      } finally {
+        window.destroy();
+      }
+    });
     // 1.16 opens the file picker directly. 1.15 has a composer menu.
     const direct = await label("Attach file").isVisible();
     if (!direct) await label("Composer actions").click();
@@ -195,12 +215,20 @@ async function smoke() {
       page.waitForEvent("filechooser"),
       (direct ? label("Attach file") : exact("Attach files")).click(),
     ]);
-    await chooser.setFiles({
-      name: "memo.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("The test color is cyan."),
-    });
+    await chooser.setFiles([
+      {
+        name: "memo.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("The test color is cyan."),
+      },
+      {
+        name: "brief.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from(pdf, "base64"),
+      },
+    ]);
     await exact("memo").waitFor();
+    await exact("brief").waitFor();
     await chat("Read this test memo");
     await visible("Studio response number 2");
     assert.equal(requests.at(-1).model, "studio/model");
@@ -208,11 +236,20 @@ async function smoke() {
       requests.at(-1).messages.at(-1).content,
       /memo\.txt\nThe test color is cyan/,
     );
+    assert.match(
+      requests.at(-1).messages.at(-1).content,
+      /brief\.pdf\nThe project is called Otter/,
+    );
+    assert.doesNotMatch(JSON.stringify(requests.at(-1)), /%PDF-|JVBERi0/);
     await exact("memo").click();
     await visible("The test color is cyan.");
     await label("Back to chat").click();
+    await exact("brief").click();
+    await visible("The project is called Otter.");
+    await label("Download file").waitFor();
+    await label("Back to chat").click();
     console.log(
-      "✓ New bot, file picker, transmission, streamed reply and local preview",
+      "✓ Text and PDF previews work and only their text reaches the chat provider",
     );
     const hoverReply = () =>
       page
@@ -278,8 +315,12 @@ async function smoke() {
       await privacy.getByText(/Saved a text copy/).waitFor();
       const saved = fs.readFileSync(savedFile, "utf8");
       assert.match(saved, /memo\.txt/);
+      assert.match(saved, /brief\.pdf/);
       assert.match(saved, /Read this test memo/);
-      assert.doesNotMatch(saved, /The test color is cyan/);
+      assert.doesNotMatch(
+        saved,
+        /The test color is cyan|The project is called Otter/,
+      );
     } finally {
       await app.evaluate(({ dialog }) => {
         dialog.showSaveDialog = global.restoreTestDialog;

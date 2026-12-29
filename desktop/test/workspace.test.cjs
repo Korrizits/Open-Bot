@@ -499,3 +499,60 @@ test("changing image consent or credentials cancels accepted requests while unre
   await Promise.all(jobs.map((j) => j.done));
   assert.equal(s.page({ id: other }).entries.at(-1).content, "Ready");
 });
+
+test("PDF input sends extracted text, previews locally and deletes both copies with the chat", async (t) => {
+  let received;
+  const {
+    attachments: f,
+    c,
+    id,
+    prompt,
+    store: s,
+  } = setup(t, async (_, request) => {
+    received = request.messages.at(-1);
+    return "Noted.";
+  });
+  const original = Buffer.from("%PDF-1.4\nraw metadata and binary content");
+  f.extractPdf = async (b) => {
+    assert.deepEqual(b, original);
+    return { text: "Visible content" };
+  };
+  const { path: key } = await f.stage("report.pdf", original);
+  assert.ok(key);
+  c.send({ ...prompt, attachmentPaths: [key] });
+  await c.active.get(id).done;
+  assert.equal(received.images, undefined);
+  assert.match(received.content, /report\.pdf\nVisible content/);
+  assert.doesNotMatch(received.content, /raw metadata/);
+  assert.equal(f.preview(key, "text").text, "Visible content");
+  assert.deepEqual(f.preview(key, "bytes").bytes, original);
+  assert.doesNotMatch(s.exportChat(id), /Visible content|raw metadata/);
+  c.call("deleteAgents", { ids: [id] });
+  assert.equal(fs.existsSync(path.join(f.dir, key)), false);
+  assert.equal(fs.existsSync(path.join(f.documents, key)), false);
+});
+test("unreadable PDFs fail before staging and missing extracts never fall back to raw bytes", async (t) => {
+  const { attachments: f } = setup(t);
+  const pdf = Buffer.from("%PDF-1.5");
+  for (const result of [
+    { problem: "locked" },
+    { text: "   " },
+    { text: "漢".repeat(100001) },
+  ]) {
+    f.extractPdf = async () => result;
+    const answer = await f.stage("invalid.pdf", pdf);
+    assert.equal(answer.ok, false);
+    assert.deepEqual(fs.readdirSync(f.dir), []);
+  }
+  assert.equal(
+    (await f.stage("false.pdf", Buffer.from("not a PDF"))).ok,
+    false,
+  );
+  f.extractPdf = async () => ({ text: "File text" });
+  const result = await f.stage("missing.pdf", pdf);
+  fs.unlinkSync(path.join(f.documents, result.path));
+  assert.throws(
+    () => f.prepare([result.path], "Hello"),
+    /PDF text unavailable/,
+  );
+});
