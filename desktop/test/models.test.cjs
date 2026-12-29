@@ -3,6 +3,10 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { createServer } = require("node:http");
 const { validate, generate, listModels, events } = require("../models.cjs");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+
 async function fixture(t, handle) {
   const server = createServer(async (req, res) => {
     let s = "";
@@ -252,3 +256,88 @@ test("native Ollama lists local tags and streams chat text without internal reas
   );
   assert.deepEqual(updated, ["A", "A🌎", "A🌎!"]);
 });
+
+for (const protocol of ["chat", "messages", "responses", "ollama"]) {
+  test(
+    protocol +
+      " sends only opted-in images in the correct format and decodes a full reply",
+    async (t) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-vision-"));
+      t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+      const image = path.join(dir, "pixel.png");
+      const data =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+      fs.writeFileSync(image, Buffer.from(data, "base64"));
+      const url = "data:image/png;base64," + data;
+      const formats = {
+        chat: { type: "image_url", image_url: { url } },
+        responses: { type: "input_image", image_url: url },
+        messages: {
+          type: "image",
+          source: { type: "base64", media_type: "image/png", data },
+        },
+      };
+      const replies = {
+        chat: { choices: [{ message: { content: "Ready" } }] },
+        responses: {
+          output: [
+            {
+              type: "message",
+              content: [{ type: "output_text", text: "Ready" }],
+            },
+          ],
+        },
+        messages: { content: [{ type: "text", text: "Ready" }] },
+        ollama: {
+          message: { role: "assistant", content: "Ready" },
+          done: true,
+        },
+      };
+      let calls = 0;
+      const base = await fixture(t, (_, res, body) => {
+        calls++;
+        assert.equal(body.stream, false);
+        const sent = (body.messages ?? body.input).at(-1);
+        assert.equal(sent.role, "user");
+        if (protocol === "ollama") {
+          assert.deepEqual(sent.images, [data]);
+          assert.equal(sent.content, "Describe");
+        } else {
+          assert.deepEqual(sent.content, [
+            {
+              type: protocol === "responses" ? "input_text" : "text",
+              text: "Describe",
+            },
+            formats[protocol],
+          ]);
+        }
+        assert.doesNotMatch(JSON.stringify(body), /pixel\.png|openbot-vision/);
+        if (protocol === "responses") assert.equal(body.store, false);
+        res.end(JSON.stringify(replies[protocol], null, 2));
+      });
+      const config = validate({
+        base,
+        protocol,
+        model: "vision",
+        stream: false,
+      });
+      const request = {
+        ...args,
+        messages: [
+          {
+            role: "user",
+            content: "Describe",
+            images: [{ path: image, mime: "image/png" }],
+          },
+        ],
+      };
+      await assert.rejects(generate(config, request), /Enable images/);
+      assert.equal(calls, 0);
+      assert.equal(
+        await generate({ ...config, images: true }, request),
+        "Ready",
+      );
+      assert.equal(calls, 1);
+    },
+  );
+}
