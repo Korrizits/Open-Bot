@@ -180,7 +180,9 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertEqual(cellular.value as? String, "0")
         capture("Optional offline model")
         open(download, expecting: app.buttons["Download over Wi-Fi"])
-        app.buttons["Cancel"].tap()
+        let cancel = app.alerts.buttons["Cancel"]
+        waitFor(cancel)
+        cancel.press(forDuration: 0.18)
         XCTAssertTrue(app.buttons["Download over Wi-Fi"].waitForNonExistence(timeout: 10))
         XCTAssertTrue(download.isEnabled)
         XCTAssertFalse(app.buttons["Cancel download"].exists)

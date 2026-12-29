@@ -193,9 +193,7 @@ private struct OfflineModelDetail: View {
             }
         }
         .navigationTitle("Offline model").navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            "Download Qwen from Hugging Face?", isPresented: $confirming, titleVisibility: .visible
-        ) {
+        .alert("Download Qwen from Hugging Face?", isPresented: $confirming) {
             Button(cellular ? "Download using available data" : "Download over Wi-Fi") {
                 download.start(cellular: cellular)
             }
