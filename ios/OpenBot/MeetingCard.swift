@@ -34,12 +34,17 @@ extension AgendaStore {
 }
 
 struct MeetingCard: View {
+    private struct Edit: Identifiable {
+        let store: EKEventStore
+        let event: SystemEvent
+        var id: UUID { event.id }
+    }
+
     let room: UUID
     let post: UUID
     let options: MeetingOptions
     @Environment(Workshop.self) private var app
-    @State private var edit: SystemEvent?
-    @State private var store: EKEventStore?
+    @State private var edit: Edit?
     @State private var problem: String?
     @State private var refreshing = false
 
@@ -95,13 +100,11 @@ struct MeetingCard: View {
         .padding(14).frame(maxWidth: 304, alignment: .leading)
         .background(.background, in: .rect(cornerRadius: 20))
         .overlay { RoundedRectangle(cornerRadius: 20).stroke(.quaternary, lineWidth: 1) }
-        .sheet(item: $edit, onDismiss: { store = nil }) { event in
-            if let store {
-                EventEditor(store: store, selection: event) { _ in
-                    let receipt = MeetingOptions(request: options.request, starts: [], saved: true)
-                    do { try app.updateOpenings(receipt, replacing: options, in: room, post: post) } catch {
-                        problem = "The calendar changed, but this receipt couldn’t be saved."
-                    }
+        .sheet(item: $edit) { session in
+            EventEditor(store: session.store, selection: session.event) { _ in
+                let receipt = MeetingOptions(request: options.request, starts: [], saved: true)
+                do { try app.updateOpenings(receipt, replacing: options, in: room, post: post) } catch {
+                    problem = "The calendar changed, but this receipt couldn’t be saved."
                 }
             }
         }
@@ -115,8 +118,7 @@ struct MeetingCard: View {
             guard app.room(room)?.post(post)?.meeting == options else {
                 throw BotError("The times changed. Review the latest options.")
             }
-            self.store = store
-            edit = event
+            edit = Edit(store: store, event: event)
         } catch { problem = error.localizedDescription }
     }
 
