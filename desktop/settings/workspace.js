@@ -28,7 +28,12 @@ function showWorkspace(page) {
   const heading = add(
     container,
     "h1",
-    { bot: "Bot instructions", group: "New group", routines: "Routines" }[page],
+    {
+      bot: "Bot instructions",
+      group: "New group",
+      routines: "Routines",
+      privacy: "Privacy & data",
+    }[page],
   );
   const info = add(container, "p");
   const form = add(container, "section");
@@ -63,6 +68,49 @@ function showWorkspace(page) {
   }
   const id = state.selected;
   const bot = state.bots.find((b) => b.id === id);
+  if (page === "privacy") {
+    info.textContent = bot
+      ? "Messages for " +
+        bot.name +
+        " go to " +
+        (state.recipients || "the members you choose") +
+        "."
+      : "Your local workspace is on this Mac.";
+    const sections = [
+      [
+        "Local files",
+        "Chats, drafts, instructions and attachments are ordinary files in your user profile. Saved API keys use Keychain-backed encryption.",
+      ],
+      [
+        "What you send",
+        "Your selected providers receive recent chat history and submitted files. Group members see earlier replies. Changing models can share earlier messages with a new provider.",
+      ],
+      [
+        "Voice and browser",
+        "Speech recognition runs on this Mac. Page excerpts go to the model when you review and send them. Closing a private browser clears its session.",
+      ],
+    ];
+    for (const [name, detail] of sections) {
+      const card = add(form, "div", null, "info");
+      add(card, "strong", name);
+      add(card, "p", detail);
+    }
+    button(row, "Show local files", () => request("reveal", {}));
+    add(row, "span");
+    if (bot)
+      button(
+        row,
+        "Export this chat…",
+        async () => {
+          const reply = await request("export", { id });
+          if (reply.saved)
+            result.textContent =
+              "Saved a text copy with attachment names. Attached files stay in the local workspace.";
+        },
+        "primary",
+      );
+    return;
+  }
   if (page !== "group" && !bot) {
     info.textContent = "Select a bot in the sidebar first.";
     return;

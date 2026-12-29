@@ -128,7 +128,6 @@ function bindShell({
     getEgressTunnelEnabled: false,
     getEgressTunnelForcedByAdmin: false,
     getWebauthnProxyEnabled: false,
-    getBotColorInChatEnabled: true,
   };
   const windowState = () => ({
     isFullscreen: win.isFullScreen(),
@@ -156,6 +155,11 @@ function bindShell({
     )
       return s.ui(method, a);
     switch (method) {
+      case "getBotColorInChatEnabled":
+        return s.get("accent") !== "neutral";
+      case "setBotColorInChatEnabled":
+        s.set("accent", a.enabled ? "bot" : "neutral");
+        return a.enabled === true;
       // Local conversations do not reserve or upload anything to a cloud computer.
       case "signalBoxIntent":
       case "precaptionStagedAttachment":

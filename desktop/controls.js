@@ -60,6 +60,69 @@
     el.title = title;
   }
   function adapt() {
+    for (const button of document.querySelectorAll(
+      "button.sand-settings-nav__item",
+    )) {
+      if (actions.has(button)) continue;
+      const old = button.ariaLabel;
+      const next = new Map([
+        ["Account", ["Models", "settings"]],
+        ["Vault", ["Routines", "routines"]],
+        ["Permissions", ["Privacy & data", "privacy"]],
+      ]).get(old);
+      if (!next) continue;
+      replaceLabel(button, old, next[0]);
+      connect(button, next[1], next[0]);
+    }
+    for (const row of document.querySelectorAll(".sand-settings-row")) {
+      const text = row.textContent.trim();
+      if (
+        text.startsWith("Exit computer viewer") ||
+        text.startsWith("Language")
+      ) {
+        row.style.setProperty("display", "none", "important");
+      } else if (text.startsWith("Microphone")) {
+        const button = row.querySelector("button");
+        if (button && !actions.has(button)) {
+          replaceLabel(row, "Microphone", "Voice input");
+          replaceLabel(button, button.textContent.trim(), "Dictate…");
+          connect(button, "input", "Voice input");
+        }
+      } else if (text.startsWith("Import memory from another AI assistant")) {
+        replaceLabel(
+          row,
+          "Import memory from another AI assistant",
+          "Instructions for this bot",
+        );
+        replaceLabel(row, "Import", "Edit…");
+        connect(
+          row.querySelector("button"),
+          "instructions",
+          "Edit instructions",
+        );
+      } else if (
+        text.startsWith("Reset computer") ||
+        text.startsWith("Update computer")
+      ) {
+        row
+          .closest("section")
+          ?.style.setProperty("display", "none", "important");
+      } else if (
+        text.startsWith("Version ") &&
+        text.includes("Check for updates")
+      ) {
+        const button = [...row.querySelectorAll("button")].find(
+          (b) => b.textContent.trim() === "Check for updates",
+        );
+        replaceLabel(
+          row,
+          "Updates come from the system package manager. A new release can take a day to appear there.",
+          "This private build is updated manually.",
+        );
+        replaceLabel(row, "Check for updates", "About Open Bot");
+        connect(button, "about", "About Open Bot");
+      }
+    }
     for (const open of document.querySelectorAll(
       'button[aria-label="Wake computer"]',
     )) {

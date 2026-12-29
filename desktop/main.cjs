@@ -5,6 +5,7 @@ const {
   app,
   BrowserWindow,
   dialog,
+  shell,
   ipcMain,
   Menu,
   safeStorage,
@@ -246,6 +247,29 @@ async function launch({
     try {
       if (action === "load")
         return { state: state(), presets, page: currentPage };
+      if (action === "reveal") {
+        shell.showItemInFolder(path.join(profile, "workspace.sqlite"));
+        return { state: state() };
+      }
+      if (action === "export") {
+        const id = string(input.id, 200);
+        const bot = store.bot(id);
+        const file =
+          bot.name
+            .replace(/[^\p{L}\p{N} _-]/gu, "_")
+            .trim()
+            .slice(0, 60) || "Chat";
+        const { filePath, canceled } = await dialog.showSaveDialog(panel, {
+          title: "Export conversation text",
+          defaultPath: file + ".txt",
+          filters: [{ name: "Plain text", extensions: ["txt"] }],
+        });
+        if (!canceled && filePath)
+          await fs.promises.writeFile(filePath, store.exportChat(id), {
+            mode: 0o600,
+          });
+        return { state: state(), saved: !canceled && !!filePath };
+      }
       if (action === "instructions") {
         store.update(input.id, {
           instructions: string(input.text, 6000, true).trim(),
@@ -323,6 +347,8 @@ async function launch({
     stop,
     ready: refresh,
     hide: () => win.hide(),
+    about: () => app.showAboutPanel(),
+    privacy: () => settings("privacy"),
     settings,
     routines: () => settings("routines"),
     instructions: () => settings("bot"),
@@ -379,6 +405,7 @@ async function launch({
           },
           { label: "Bot instructions…", click: () => settings("bot") },
           { label: "Routines…", click: () => settings("routines") },
+          { label: "Privacy & data…", click: () => settings("privacy") },
           { type: "separator" },
           { role: "hide" },
           { role: "hideOthers" },

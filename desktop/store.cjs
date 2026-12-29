@@ -322,6 +322,21 @@ class Store {
         .get(id, nonce),
     );
   }
+  exportChat(id) {
+    const bot = this.bot(id);
+    const lines = [bot.name, ""];
+    const rows = this.db.prepare(
+      "SELECT body FROM entries WHERE bot=? ORDER BY seq",
+    );
+    for (const row of rows.iterate(id)) {
+      const m = decode(row);
+      const author = m.role === "user" ? "You" : m.senderName || bot.name;
+      lines.push(author + " · " + new Date(m.timestampMs).toISOString());
+      for (const name of m.attachmentNames ?? []) lines.push("[File] " + name);
+      lines.push(m.content, "");
+    }
+    return lines.join("\n");
+  }
   page({ id, beforeSeq = Number.MAX_SAFE_INTEGER, limit = 500 }) {
     this.bot(id);
     const count = Math.max(
