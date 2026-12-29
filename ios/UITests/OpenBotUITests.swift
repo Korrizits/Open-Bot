@@ -89,6 +89,30 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(send.waitForNonExistence(timeout: 10), "Sending must clear the draft")
     }
 
+    @MainActor func testVoiceChatStaysUnderTheHeaderWhileExpandedAndMinimized() {
+        let app = launch(["--chat-preview"])
+        waitFor(app.staticTexts["Keep the list handy, please."])
+        let toggle = app.buttons["voice.expand"]
+        let microphone = app.buttons["Start voice chat"]
+        open(microphone, expecting: toggle)
+        let end = app.buttons["voice.end"]
+        waitFor(end)
+        XCTAssertFalse(element("chat.prompt", in: app).exists)
+        XCTAssertTrue(app.staticTexts["Keep the list handy, please."].exists)
+        capture("Voice chat in conversation")
+        let minimize = app.buttons["voice.minimize"]
+        open(toggle, expecting: minimize)
+        waitFor(app.buttons["Try again"])
+        capture("Expanded voice chat")
+        dismissSheet(minimize, returningTo: toggle)
+        waitFor(end)
+        open(end, expecting: microphone)
+        XCTAssertTrue(toggle.waitForNonExistence(timeout: 10))
+        open(app.buttons["Start dictation"], expecting: app.buttons["Cancel"])
+        dismissSheet(app.buttons["Cancel"], returningTo: microphone)
+        XCTAssertFalse(end.exists)
+    }
+
     @MainActor func testLocalVoiceMemoRendersAndSeeksWithoutPlayingOnTheHost() {
         let app = launch(["--chat-preview"])
         waitFor(app.staticTexts["Keep the list handy, please."])

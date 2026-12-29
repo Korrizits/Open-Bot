@@ -281,6 +281,7 @@ struct ThreadView: View {
                     MailCard(room: room.id, post: post.id, draft: email)
                 } else if post.showsMemo {
                     VoiceMemoCard(post: post, player: memo, stopReading: player.stop)
+                        .disabled(voiceActive)
                         .contextMenu { menu(post) }
                 } else if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing).contextMenu { menu(post) }

@@ -7,6 +7,7 @@ struct VoiceRequest: Identifiable {
     let id: UUID
     let conversation: Bool
     var thread: UUID?
+    let session = UUID()
 }
 
 // The audio tap runs off the main actor. This bridge bounds access to the
@@ -144,7 +145,14 @@ private final class AudioFeed: @unchecked Sendable {
                 return
             }
         }
-        guard await AVAudioApplication.requestRecordPermission(), !closed else {
+        #if DEBUG && targetEnvironment(simulator)
+            if CommandLine.arguments.contains("--ui-test") {
+                // UI checks never open the host microphone.
+                pause()
+                return
+            }
+        #endif
+        guard await AVAudioApplication.requestRecordPermission(), !closed, phase == .requesting else {
             if !closed { pause("Allow microphone access in Settings to use voice.") }
             return
         }
@@ -231,14 +239,22 @@ private final class AudioFeed: @unchecked Sendable {
                 if let text { owner.words = text }
                 ActivityHub.shared.update(owner.sessionKey, phase: .listening, canSend: owner.canSendNow)
                 if failed || isFinal {
-                    owner.review()
+                    if !failed, owner.request?.conversation == true, owner.canSendNow,
+                        UIApplication.shared.applicationState == .active
+                    {
+                        owner.send()
+                    } else {
+                        owner.review()
+                    }
                     return
                 }
                 if owner.request?.conversation == true && !owner.words.trimmed.isEmpty {
                     owner.silence?.cancel()
                     owner.silence = Task { [weak owner] in
                         do { try await Task.sleep(for: .milliseconds(1400)) } catch { return }
-                        guard let owner, owner.token == key else { return }
+                        guard let owner, owner.token == key,
+                            UIApplication.shared.applicationState == .active
+                        else { return }
                         owner.send()
                     }
                 }
@@ -372,17 +388,112 @@ private final class AudioFeed: @unchecked Sendable {
     }
 }
 
-struct VoicePanel: View {
+/// The call belongs to its conversation. Expanding and minimizing the sheet
+/// never starts a second listener or tears down a live microphone.
+struct VoiceControls: View {
     let request: VoiceRequest
+    let close: () -> Void
+    @Environment(Workshop.self) private var app
+    @Environment(\.scenePhase) private var phase
+    @State private var audio = ConversationAudio()
+    @State private var expanded = false
+
+    var body: some View {
+        Group {
+            if request.conversation {
+                strip
+                    .sheet(isPresented: $expanded) {
+                        VoicePanel(request: request, audio: audio)
+                    }
+            } else {
+                VoicePanel(request: request, audio: audio)
+            }
+        }
+        .task { await audio.start(request, in: app) }
+        .onChange(of: phase) { _, next in if next == .background { audio.leavingApp() } }
+        .onChange(of: audio.words) { _, _ in audio.updateReview() }
+        .onChange(of: audio.closed) { _, closed in if closed { close() } }
+        .onDisappear {
+            audio.end()
+            close()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+            if audio.phase == .listening || audio.phase == .speaking {
+                audio.pause("Audio interrupted. Tap to resume.")
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) {
+            update in
+            if let reason = update.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue,
+                audio.phase == .speaking || audio.phase == .listening || audio.phase == .thinking
+            {
+                audio.pause("Headphones disconnected. Tap to resume.")
+            }
+        }
+    }
+
+    private var strip: some View {
+        HStack(spacing: 6) {
+            Button {
+                expanded = true
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "waveform").font(.title3)
+                        .symbolEffect(
+                            .variableColor.iterative,
+                            isActive: audio.phase == .listening || audio.phase == .speaking)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Voice chat").font(.subheadline.weight(.semibold))
+                        Text(verbatim: audio.issue ?? audio.phase.rawValue)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }.accessibilityIdentifier("voice.expand")
+            if audio.phase == .requesting {
+                ProgressView().frame(width: 42, height: 42)
+            } else if audio.phase != .ready {
+                let paused = audio.phase == .paused
+                Button {
+                    if paused { Task { await audio.start(request, in: app) } } else { audio.pause() }
+                } label: {
+                    Image(systemName: paused ? "mic.fill" : "pause.fill")
+                        .frame(width: 44, height: 44).contentShape(Circle())
+                }.accessibilityLabel(paused ? "Resume voice chat" : "Pause voice chat")
+                    .accessibilityIdentifier("voice.pause")
+            }
+            Button(role: .destructive) {
+                audio.end()
+            } label: {
+                Image(systemName: "phone.down.fill").font(.subheadline.bold()).foregroundStyle(.white)
+                    .frame(width: 38, height: 38).background(.red, in: .circle)
+                    .frame(width: 44, height: 44)
+            }.accessibilityLabel("End voice chat").accessibilityIdentifier("voice.end")
+        }
+        .buttonStyle(.plain).padding(.leading, 15).padding(.trailing, 6).padding(.vertical, 6)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24)).padding(.horizontal, 14).padding(.vertical, 6)
+    }
+}
+
+private struct VoicePanel: View {
+    let request: VoiceRequest
+    @Bindable var audio: ConversationAudio
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.scenePhase) private var phase
-    @State private var audio = ConversationAudio()
 
     var body: some View {
         VStack(spacing: 21) {
             Text(request.conversation ? "Voice chat" : "Dictation").font(.headline)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .leading) {
+                    if request.conversation {
+                        Button("Minimize", systemImage: "chevron.down") { dismiss() }
+                            .labelStyle(.iconOnly).buttonStyle(.bordered)
+                            .accessibilityIdentifier("voice.minimize")
+                    }
+                }
             Spacer()
             if let room = app.conversation(request.id, at: request.thread) {
                 Portrait(room: room, size: 114)
@@ -446,15 +557,5 @@ struct VoicePanel: View {
             .buttonBorderShape(.capsule).buttonStyle(.bordered).controlSize(.large)
         }
         .padding(22)
-        .task { await audio.start(request, in: app) }
-        .onChange(of: phase) { _, next in if next == .background { audio.leavingApp() } }
-        .onChange(of: audio.words) { _, _ in audio.updateReview() }
-        .onChange(of: audio.closed) { _, closed in if closed { dismiss() } }
-        .onDisappear { audio.end() }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
-            if audio.phase == .listening || audio.phase == .speaking {
-                audio.pause("Audio interrupted. Tap to resume.")
-            }
-        }
     }
 }

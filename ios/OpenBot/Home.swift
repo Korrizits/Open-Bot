@@ -27,6 +27,12 @@ struct WorkspaceHome: View {
     @State private var launcher = LaunchCenter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var dictation: Binding<VoiceRequest?> {
+        Binding(
+            get: { voice?.conversation == false ? voice : nil },
+            set: { value in if voice?.conversation == false { voice = value } })
+    }
+
     var body: some View {
         // Keep one stack mounted before and after onboarding. A chat
         // opened on the first tap needs a real root to pop back to.
@@ -68,8 +74,10 @@ struct WorkspaceHome: View {
                 }
             }
         }
-        .sheet(item: $voice) { request in
-            VoicePanel(request: request).interactiveDismissDisabled()
+        .sheet(item: dictation) { request in
+            VoiceControls(request: request) {
+                if voice?.session == request.session { voice = nil }
+            }.interactiveDismissDisabled()
         }
         .sheet(item: $scheduled) { RoutineSheet(route: $0) }
         .onChange(of: path.last?.id, initial: true) { _, id in app.focus(id) }
@@ -213,6 +221,14 @@ struct WorkspaceHome: View {
     }
 
     private func handle(_ request: Launch) {
+        // Pressing the Action Button again hangs up without navigating out
+        // of a thread or touching an unrelated bot's unsent draft.
+        if let voice, request.action == .talk || request.action == .dictate {
+            ActivityHub.shared.cancelCurrentVoice()
+            if self.voice?.session == voice.session { self.voice = nil }
+            return
+        }
+        if request.action == .open, let voice, request.room == voice.id { return }
         guard let room = app.room(request.room ?? app.state.primaryID) else {
             problem = "Choose an available primary bot first."
             return
@@ -236,12 +252,7 @@ struct WorkspaceHome: View {
                 guard let item = room.routines.first(where: { $0.id == id }), item.enabled else { return }
                 scheduled = RoutineRoute(id: item.id, room: room.id)
             case .dictate, .talk:
-                if voice != nil {
-                    ActivityHub.shared.cancelCurrentVoice()
-                    voice = nil
-                } else {
-                    voice = VoiceRequest(id: room.id, conversation: request.action == .talk)
-                }
+                voice = VoiceRequest(id: room.id, conversation: request.action == .talk)
             }
         } catch { problem = error.localizedDescription }
     }

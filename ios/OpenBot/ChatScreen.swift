@@ -162,7 +162,7 @@ struct ChatScreen: View {
     }
 
     @ToolbarContentBuilder private func header(_ room: Room) -> some ToolbarContent {
-        ToolbarItem(placement: .principal) {
+        ToolbarItem(placement: .topBarLeading) {
             Button {
                 showProfile = true
             } label: {
@@ -174,13 +174,13 @@ struct ChatScreen: View {
                             .foregroundStyle(thread == nil ? Color.primary : Color.secondary).lineLimit(1)
                     }.frame(maxWidth: 142)
                 }
-                .frame(minHeight: 42).padding(.horizontal, 13)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .frame(minHeight: 42).padding(.horizontal, 5).contentShape(.capsule)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(thread == nil ? "Details for \(room.name)" : "Thread in \(room.name)")
             .accessibilityIdentifier("chat.details")
         }
+        .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 if app.running(id) {
@@ -249,6 +249,11 @@ struct ChatScreen: View {
         // Keep the composer outside the scroll view so the interactive
         // keyboard-dismiss gesture cannot consume touches on Send.
         VStack(spacing: 0) {
+            if let request = voice, request.conversation, request.id == id, request.thread == thread {
+                VoiceControls(request: request) {
+                    if voice?.session == request.session { voice = nil }
+                }.id(request.session)
+            }
             ThreadView(
                 room: thread == nil ? room.mainTranscript : room, startAt: route.message, thread: thread,
                 voiceActive: voice != nil,
@@ -298,7 +303,7 @@ struct ChatScreen: View {
                 }
             }
             PendingRequests(chat: id, thread: thread)
-            composer(room)
+            if voice?.conversation != true { composer(room) }
         }
         .background(Color(uiColor: .systemBackground))
     }
