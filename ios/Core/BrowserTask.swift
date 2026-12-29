@@ -194,6 +194,7 @@ struct BrowserTrail: Equatable, Sendable {
     let question: String
     let limit: Int
     private(set) var observations: [BrowserObservation] = []
+    private(set) var calculation: WebCalculation?
     private var alternatives: [PageAnchor] = []
     private var attempted: [URL] = []
     var full: Bool { observations.count >= limit }
@@ -206,7 +207,7 @@ struct BrowserTrail: Equatable, Sendable {
 
     mutating func add(
         page: URL, title: String, text: String, anchors: [PageAnchor], resuming: Bool = false,
-        focus: String? = nil
+        focus: String? = nil, result: WebCalculation? = nil
     )
         throws -> BrowserObservation
     {
@@ -216,7 +217,11 @@ struct BrowserTrail: Equatable, Sendable {
             throw BotError("You’ve already read this page. Open a different link or use your sources.")
         }
         guard !full || existing != nil else { throw BotError("This task has reached its page limit.") }
-        let quote = WebSource.focusedExcerpt(text, focus: focus, question: question, limit: 1_200)
+        guard result == nil || (limit == 1 && result?.request == WebTableQuestion.parse(question)) else {
+            throw BotError("Use one matching table to calculate an answer.")
+        }
+        let quote =
+            result?.summary ?? WebSource.focusedExcerpt(text, focus: focus, question: question, limit: 1_200)
         let source = try WebSource(title: title, url: page, excerpt: quote)
         // Keep a small shortlist of earlier results. A leaf article rarely
         // links to other results of the same search. Discard the shortlist
@@ -227,6 +232,7 @@ struct BrowserTrail: Equatable, Sendable {
             Array(anchors.prefix(100 - alternatives.count)) + alternatives, from: page,
             question: question, excluding: visited)
         alternatives = options
+        calculation = result
         let observation = BrowserObservation(source: source, options: options)
         if let existing {
             observations[existing] = observation

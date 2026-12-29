@@ -92,11 +92,18 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         return PageInstruction.plan(question)
     }
 
+    var calculation: WebTableQuestion? {
+        guard readingOrder == nil, siteSearch == nil, invalidLinks == nil, !reviewFirst,
+            let url = URL(string: address), WebDestination.allows(url)
+        else { return nil }
+        return WebTableQuestion.parse(question)
+    }
+
     var pageLimit: Int {
         if let readingOrder { return readingOrder.pages.count }
         if siteSearch != nil { return 2 }
         let prompt = question.key
-        if WebPhrasing.stayOnPage(prompt) || !pageCommands.isEmpty { return 1 }
+        if WebPhrasing.stayOnPage(prompt) || !pageCommands.isEmpty || calculation != nil { return 1 }
         guard let url = URL(string: address), WebDestination.allows(url),
             ["summarize ", "summarise ", "what is on ", "what’s on "].contains(where: prompt.hasPrefix)
         else { return WebSource.maximum }
@@ -164,6 +171,8 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         let links = WebPhrasing.addresses(in: input)
         if let link = links.first, let range = Range(link.range, in: input),
             link.range.location == 0 || actions.contains(where: input.key.hasPrefix)
+                || WebTableQuestion.parse(input.replacingCharacters(in: range, with: "the attached page"))
+                    != nil
         {
             guard links.count == 1 else {
                 return WebIntent(
