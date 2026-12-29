@@ -10,6 +10,8 @@ Apple Intelligence handles text locally. When you choose a provider, it receives
 
 Voice input uses on-device recognition when available. You can edit text before sending. The private browser uses a temporary session and a local proxy. Websites see normal browser traffic. The selected model receives a page excerpt only after you review and send it. [Read the complete Mac guide](desktop/README.md#your-data).
 
+Open **Privacy & data** to review the current recipients or export a chat. Text exports include messages and attachment names. They remain on disk after the original chat is deleted. Reactions, speech synthesis and optional completion alerts stay local. Alerts omit chat contents and bot names. Scheduled prompts pause if the selected model, endpoint, image permission or group changes. Removing a model resets affected selections to Apple Intelligence.
+
 ## Windows edition
 
 Open Bot is local-first. Private browser seats remain the default. Its services listen only on `127.0.0.1`, use fresh random local credentials, and store each bot's browser profile separately under the current Windows user's Local AppData folder.

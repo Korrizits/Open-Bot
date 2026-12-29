@@ -39,13 +39,16 @@ To update, quit Open Bot, rebuild and test, then run `npm run desktop:install --
 
 | Adapter | Base URL examples | Behavior |
 | --- | --- | --- |
-| Apple Intelligence | Built into macOS | Short text conversations with no API key |
+| Apple Intelligence | Built into macOS | Short text conversations with no API key. If the service cannot load the model before the first token, Open Bot retries once. |
 | Chat Completions | `https://api.x.ai/v1`, `https://openrouter.ai/api/v1` | OpenAI-compatible chat and optional image input |
 | Responses | `https://api.openai.com/v1` | Responses API with storage disabled in the request |
 | Anthropic Messages | `https://api.anthropic.com/v1` | Messages API with the provider's API key header |
-| Local OpenAI-compatible server | `http://127.0.0.1:11434/v1`, `http://127.0.0.1:1234/v1` | Ollama, LM Studio or a compatible service you run |
+| Ollama | `http://127.0.0.1:11434` | Native [model discovery](https://docs.ollama.com/api/tags), [chat](https://docs.ollama.com/api/chat) and [image input](https://docs.ollama.com/capabilities/vision) |
+| Local OpenAI-compatible server | `http://127.0.0.1:1234/v1`, `http://127.0.0.1:11434/v1` | LM Studio, Ollama in compatibility mode or a service you run |
 
 Presets also cover Google Gemini, Kimi and DeepSeek. Choose **Custom endpoint** to enter your own base URL and API format. HTTPS is required outside loopback. Put keys in the API key field. Embedded credentials, query strings, fragments and provider redirects are refused. If a server only supports full responses, turn off **Stream replies**. Enable **Send images** only for a model with image input.
+
+If you remove a connection, the bots that were using it switch to Apple Intelligence. Review the workspace default and individual overrides before sending another message. Open Bot never retries a request with a different provider.
 
 ## Work with bots
 
@@ -55,19 +58,25 @@ Presets also cover Google Gemini, Kimi and DeepSeek. Choose **Custom endpoint** 
 | Save a role or style | **Open Bot → Bot instructions** |
 | Compare different models | Assign each bot its model and choose **File → New group**. Members answer in order. |
 | Search, pin or delete | Search in the sidebar. Secondary-click a bot for its menu. |
+| Reply to a message or add an emoji | Hover over a message and choose the reply arrow or smile. A reply includes up to 2,000 characters of the selected message for context. Reactions stay local. |
+| Listen to a message | Hover over a reply, open **More message actions** and choose **Read aloud**. The system voice generates audio in memory on this Mac. |
+| Receive a completion alert | Open the conversation details, choose **Bot settings** and turn on **Notifications**. Allow notifications for Open Bot in macOS if prompted. |
 | Attach a file | Choose **Attach file** in the composer, or use the plus menu in 1.15.1. Select the sent card to preview or save a copy. |
 | Dictate or use spoken replies | The composer microphone or voice button. Choose **Start listening** to request permission, then review the transcript. Voice chat also remembers the system voice you pick for the bot. |
 | Read a public page | **File → Private browser** or ⇧⌘B. Select text and choose **Ask bot** to review it. |
 | Schedule a prompt | **Open Bot → Routines**. Choose daily, weekdays or one weekday. Pause, resume, edit, delete or run manually. |
 | Appearance | Open the sidebar account menu and choose **Settings**. |
+| Check recipients or export the current chat | **Open Bot → Privacy & data**. Choose **Show local files** to locate the profile in Finder. |
 
-A routine runs in the Mac's local time while the app is open and the computer is awake. Closing the main window hides it. Quit with ⌘Q to stop the app. Missed time slots are skipped. Scheduled requests include recent conversation history and may incur model charges.
+A routine runs in the Mac's local time while the app is open and the computer is awake. Closing the main window hides it. Quit with ⌘Q to stop the app. Missed time slots are skipped. Scheduled requests include recent conversation history and may incur model charges. Changing the model, API endpoint, image permission or group membership pauses the schedule before its next run. Review the recipients in **Routines** before choosing **Resume**.
 
 The native controls share the local chat history. The Mac implementation does not connect to Grok's hosted account, cloud computers, live calls, mobile sync, hosted skills or enterprise integrations. The browser is user-controlled. A bot can reason about reviewed excerpts and cannot operate the Mac. Voice uses local speech services and the selected text model. Model capabilities, limits and answer quality depend on the selected service.
 
 ## Your data
 
 - The local profile is `~/Library/Application Support/Open Bot Desktop`. Its SQLite database stores bots, model settings, drafts, routine definitions and conversation history. The files directory contains attachments. These are ordinary local files. Protect them as you would other private documents.
+- **Export this chat** creates a separate plain text copy of the current conversation with speaker names, UTC timestamps, visible messages and attachment names. Attached files, unsent drafts, credentials and internal model context are excluded. A message itself may quote sensitive information. Protect the exported file separately, even if you delete the original chat.
+- Completion alerts are optional per bot. They only appear outside the focused conversation, and include no chat content, bot names or provider names.
 - API keys are encrypted with Electron safeStorage and macOS Keychain protection. The chat renderer receives only the selected model label and activity state for the switcher. Editing the endpoint or API format requires a new key or explicit removal of the saved key.
 - A selected model receives its instructions, recent conversation context and submitted files. Changing providers can send earlier history to the new provider. A group sends its shared chat and earlier responses to each participating model. A locally running server may itself relay data elsewhere.
 - Text attachments support UTF-8 up to 300,000 bytes each. PNG, JPEG and WebP images are limited to 8 MiB each. A prompt accepts up to ten files and 16 MiB combined. Text may reappear in later context. Images are only sent on the originating turn.
@@ -91,7 +100,7 @@ The root test suite includes the portable desktop tests. Native Windows integrat
 After building, run `npm run desktop:smoke` to exercise the packaged executable across two launches using a disposable profile and a loopback model fixture. It does not require an API key, access the microphone or play audio. Optional live checks are explicit.
 
 ```sh
-OPENBOT_TEST_APPLE=1 OPENBOT_TEST_WEB=1 npm run desktop:smoke
+OPENBOT_TEST_APPLE=1 OPENBOT_TEST_WEB=1 OPENBOT_TEST_VOICE=1 npm run desktop:smoke
 ```
 
-The Apple check sends a simple arithmetic prompt to the local model. The web check opens the public IANA example-domains page, cancels a preview, then sends edited test text to the loopback fixture. Neither test uses a paid provider.
+The Apple check sends a simple arithmetic prompt to the local model. The web check opens the public IANA example-domains page, cancels a preview, then sends edited test text to the loopback fixture. The voice check verifies playback of a local speech clip in a muted test window. No check uses a paid provider, changes system sound settings or requests microphone access.
