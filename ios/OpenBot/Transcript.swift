@@ -1,10 +1,12 @@
 import SwiftUI
 
 struct ThreadView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let room: Room
     let startAt: UUID?
     let thread: UUID?
     let voiceActive: Bool
+    let browsing: Bool
     let summaries: [UUID: ThreadSummary]
     let openThread: (UUID) -> Void
     let show: (Document) -> Void
@@ -68,6 +70,7 @@ struct ThreadView: View {
                     }
                     Color.clear.frame(height: 1).id("latest")
                 }
+                .disabled(browsing)
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
             }

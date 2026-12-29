@@ -5,6 +5,10 @@ struct WebResearchView: View {
     let roomID: UUID
     let intent: WebIntent
     var thread: UUID?
+    var canMinimize = false
+    @State private var detent: PresentationDetent = .large
+    private static let compactHeight = PresentationDetent.height(83)
+    private var minimized: Bool { canMinimize && detent == Self.compactHeight }
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @AppStorage("webSearchEngine") private var engine = SearchEngine.duckDuckGo
@@ -17,6 +21,11 @@ struct WebResearchView: View {
     @State private var clearing = false
     @State private var showWebsites = false
     @State private var goal = ""
+    @State private var controls: WebDocument?
+    @State private var command: PageControlsView.Request?
+    @State private var moving: Task<Void, Never>?
+    @State private var movingID: UUID?
+    @State private var preserveOriginal = false
     @State private var limit = WebSource.maximum
     @Environment(\.scenePhase) private var scene
     @State private var input = ""
@@ -28,6 +37,11 @@ struct WebResearchView: View {
     @FocusState private var typing: Bool
 
     private var target: URL? { try? WebDestination.destination(input, engine: engine) }
+    private var requestedMoves: [PageInstruction] {
+        guard target == (try? WebDestination.destination(intent.address, engine: engine)) else { return [] }
+        return intent.pageCommands
+    }
+
     private var reader: Room? {
         guard let identity = intent.researcher else { return app.conversation(roomID, at: thread) }
         guard let bot = app.room(identity.id), BotIdentity(bot) == identity, !bot.isGroup, !bot.hidden else {
@@ -59,10 +73,53 @@ struct WebResearchView: View {
     }
 
     var body: some View {
+        if canMinimize {
+            ZStack {
+                fullBrowser
+                    .opacity(minimized ? 0 : 1)
+                    .allowsHitTesting(!minimized)
+                    .accessibilityHidden(minimized)
+                if minimized {
+                    BrowserShelf(
+                        title: browser.address?.host ?? "Browser",
+                        status: navigator.status,
+                        tabs: tabs.all.count,
+                        running: navigator.running,
+                        expand: { withAnimation { detent = .large } },
+                        takeOver: {
+                            navigator.takeOver(browser)
+                            withAnimation { detent = .large }
+                        },
+                        close: {
+                            endMotion()
+                            navigator.cancel(browser)
+                            dismiss()
+                        })
+                }
+            }
+            .presentationDetents(
+                browser.address == nil || busy ? [.large] : [.large, Self.compactHeight], selection: $detent
+            )
+            .presentationDragIndicator(.hidden)
+            .presentationBackgroundInteraction(.enabled(upThrough: Self.compactHeight))
+            .onChange(of: detent) { _, value in
+                if value == Self.compactHeight {
+                    typing = false
+                    browser.page.endEditing(true)
+                    browser.page.pauseAllMediaPlayback()
+                }
+            }
+            .onChange(of: problem) { _, issue in if issue != nil { detent = .large } }
+        } else {
+            fullBrowser
+        }
+    }
+
+    private var fullBrowser: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if browser.address != nil || intent.readingOrder == nil {
-                    addressBar.disabled(navigator.running)
+                    addressBar.disabled(navigator.running || moving != nil)
                 }
                 Divider()
                 if browser.address == nil {
@@ -84,7 +141,7 @@ struct WebResearchView: View {
                             navigator: navigator, bot: bot, browser: browser,
                             resume: { beginTask(at: nil) }, finish: { finishTask($0, answer: false) })
                     }
-                    if !navigator.running { actions }
+                    if !navigator.running { actions.disabled(moving != nil) }
                 }
             }
             .navigationTitle(browser.address?.host ?? (usingShared ? "Shared browser" : "Browser"))
@@ -92,8 +149,17 @@ struct WebResearchView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
+                        endMotion()
                         navigator.cancel(browser)
                         dismiss()
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    if canMinimize && browser.address != nil && !busy {
+                        Button("Minimize browser", systemImage: "chevron.down") {
+                            withAnimation { detent = Self.compactHeight }
+                        }
+                        .labelStyle(.iconOnly).accessibilityIdentifier("web.minimize")
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -123,11 +189,21 @@ struct WebResearchView: View {
                                 .accessibilityIdentifier("web.saveOffline")
                             }
                             if browser.pdf == nil {
+                                if navigator.trail == nil, reader != nil {
+                                    Button("Page controls", systemImage: "list.bullet.indent") {
+                                        typing = false
+                                        controls = browser.currentDocument
+                                    }.accessibilityIdentifier("web.controls.menu")
+                                }
                                 Button("Find on page", systemImage: "magnifyingglass") {
                                     typing = false
                                     browser.page.findInteraction?.presentFindNavigator(showingReplace: false)
                                 }.accessibilityIdentifier("web.find")
                             }
+                        }
+                        if let url = browser.address, !browser.loading {
+                            Button("Reload", systemImage: "arrow.clockwise") { browser.visit(url) }
+                                .accessibilityIdentifier("web.reload")
                         }
                         if browser.address != nil && !navigator.running && !browser.manualInteraction {
                             Button("Take over", systemImage: "hand.tap") {
@@ -159,7 +235,19 @@ struct WebResearchView: View {
                     typing = input.isEmpty
                 }
             }
-            .onDisappear { navigator.cancel(browser) }
+            .onDisappear {
+                endMotion()
+                navigator.cancel(browser)
+            }
+            .sheet(item: $controls, onDismiss: runPageAction) { document in
+                if let bot = reader {
+                    PageControlsView(
+                        browser: browser, document: document, bot: bot,
+                        allowReading: mayRead && intent.researcher == nil,
+                        hasDraft: original?.text.trimmed.isEmpty == false
+                    ) { command = $0 }
+                }
+            }
             .sheet(isPresented: $showTabs, onDismiss: openPendingArticle) {
                 BrowserTabsSheet(
                     tabs: tabs, saved: app.room(roomID)?.readingList ?? [],
@@ -198,13 +286,17 @@ struct WebResearchView: View {
             }
             .onChange(of: storageAllowed) { _, allowed in
                 if !allowed {
+                    endMotion()
                     navigator.cancel(browser)
                     tabs.reset(profile: nil)
                     dismiss()
                 }
             }
             .onChange(of: scene) { _, phase in
-                if phase != .active, navigator.running { navigator.takeOver(browser, user: false) }
+                if phase != .active {
+                    endMotion()
+                    if navigator.running { navigator.takeOver(browser, user: false) }
+                }
             }
             .confirmationDialog(
                 usingShared
@@ -314,7 +406,23 @@ struct WebResearchView: View {
                         if let warning = intent.invalidLinks {
                             Text(warning).font(.footnote).foregroundStyle(.secondary)
                         }
-                        if WebPhrasing.stayOnPage(intent.question) {
+                        if let metric = intent.calculation {
+                            Label(
+                                "Calculate the \(metric.operation.rawValue) of \(metric.column) on this iPhone",
+                                systemImage: "chart.bar"
+                            )
+                            .font(.subheadline).accessibilityIdentifier("web.calculate")
+                            Text(
+                                "Uses one complete table with a matching column. Check which rows the page includes."
+                            )
+                            .font(.footnote).foregroundStyle(.secondary)
+                        } else if !requestedMoves.isEmpty {
+                            PageInstructionList(moves: requestedMoves)
+                            Text(
+                                "These steps run on this page only. Scrolling or expanding a section can load more content."
+                            )
+                            .font(.footnote).foregroundStyle(.secondary)
+                        } else if WebPhrasing.stayOnPage(intent.question) {
                             Label("Read this page without following links", systemImage: "doc.text")
                                 .font(.subheadline).accessibilityIdentifier("web.onePage")
                         } else {
@@ -336,6 +444,7 @@ struct WebResearchView: View {
                         target == nil || !mayRead
                             || (intent.siteSearch != nil && target != intent.siteSearch?.site)
                             || (intent.readingOrder != nil && target != intent.readingOrder?.pages.first)
+                            || (intent.calculation != nil && target != URL(string: intent.address))
                     )
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .accessibilityIdentifier("web.run")
@@ -434,18 +543,28 @@ struct WebResearchView: View {
                 Label("Forward", systemImage: "chevron.right").labelStyle(.iconOnly).frame(
                     width: 40, height: 44)
             }.disabled(!browser.canGoForward)
-            Button {
-                if browser.loading {
-                    browser.stop()
-                } else if let current = browser.address {
-                    browser.visit(current)
+            if navigator.trail == nil, let document = browser.currentDocument, reader != nil {
+                Button {
+                    typing = false
+                    controls = document
+                } label: {
+                    Label("Page controls", systemImage: "list.bullet.indent")
+                        .labelStyle(.iconOnly).frame(width: 40, height: 44)
+                }.accessibilityIdentifier("web.controls")
+            } else {
+                Button {
+                    if browser.loading {
+                        browser.stop()
+                    } else if let current = browser.address {
+                        browser.visit(current)
+                    }
+                } label: {
+                    Label(
+                        browser.loading ? "Stop" : "Reload",
+                        systemImage: browser.loading ? "xmark" : "arrow.clockwise"
+                    )
+                    .labelStyle(.iconOnly).frame(width: 40, height: 44)
                 }
-            } label: {
-                Label(
-                    browser.loading ? "Stop" : "Reload",
-                    systemImage: browser.loading ? "xmark" : "arrow.clockwise"
-                )
-                .labelStyle(.iconOnly).frame(width: 40, height: 44)
             }
             Spacer()
             if navigator.trail == nil, let bot = reader,
@@ -511,12 +630,62 @@ struct WebResearchView: View {
         }
     }
 
-    private func beginTask(at url: URL?) {
+    private func endMotion() {
+        command = nil
+        guard let active = moving else { return }
+        movingID = nil
+        moving = nil
+        active.cancel()
+        browser.setControl(false)
+        busy = false
+    }
+
+    private func runPageAction() {
+        guard let request = command else { return }
+        command = nil
+        guard scene == .active, storageAllowed, !navigator.running, navigator.trail == nil,
+            !busy, request.document == browser.currentDocument
+        else {
+            problem = "Check the current page before continuing."
+            return
+        }
+        if request.question != nil {
+            beginTask(at: nil, request: request)
+            return
+        }
+        guard let step = request.moves.first else { return }
+        let id = UUID()
+        movingID = id
+        let current = browser
+        let manual = current.manualInteraction
+        busy = true
+        current.setControl(true)
+        moving = Task {
+            defer {
+                if id == movingID {
+                    current.setControl(false)
+                    current.manualInteraction = manual
+                    busy = false
+                    moving = nil
+                    movingID = nil
+                }
+            }
+            do {
+                _ = try await current.perform(step, in: request.document)
+            } catch {
+                if id == movingID && !Task.isCancelled {
+                    problem = (error as? BotError)?.message ?? "Couldn’t move on this page."
+                }
+            }
+        }
+    }
+
+    private func beginTask(at url: URL?, request: PageControlsView.Request? = nil) {
         guard let bot = reader, mayRead else { return }
         typing = false
         if navigator.trail == nil {
             guard browser.address != nil || url != nil else { return }
-            let question = intent.question.trimmed
+            let question = request?.question ?? intent.question.trimmed
             if !question.isEmpty {
                 goal = question
             } else if url == nil || input.contains("://") {
@@ -525,10 +694,16 @@ struct WebResearchView: View {
                 goal = "Summarize the information about \(input.trimmed)."
             }
         }
+        if navigator.trail == nil {
+            preserveOriginal = request != nil && original?.text.trimmed.isEmpty == false
+        }
         navigator.start(
-            browser: browser, app: app, room: bot, initial: url, question: goal, limit: limit,
-            search: intent.siteSearch, thread: intent.researcher == nil ? thread : nil,
-            order: url == nil ? nil : intent.readingOrder
+            browser: browser, app: app, room: bot, initial: url, question: goal,
+            limit: request == nil ? limit : 1,
+            search: url == nil ? nil : intent.siteSearch, thread: intent.researcher == nil ? thread : nil,
+            order: url == nil ? nil : intent.readingOrder,
+            instructions: request?.moves ?? (url == nil ? [] : requestedMoves), from: request?.document,
+            metric: request?.question.flatMap(WebTableQuestion.parse) ?? (url == nil ? nil : intent.calculation)
         ) {
             trail in
             finishTask(trail, answer: url != nil && browser.profile == nil)
@@ -544,11 +719,19 @@ struct WebResearchView: View {
             return
         }
         do {
-            var next = try trail.draft(updating: original, preserveText: intent.reviewFirst)
+            var next = try trail.draft(updating: original, preserveText: intent.reviewFirst || preserveOriginal)
             if intent.researcher != nil {
                 next.text = intent.addressQuestion(trail.question)
             }
             let turn = try preparedTask(next, in: bot)
+            if answer && !needsDraft && turn.remote.isEmpty && intent.researcher == nil,
+                let calculation = trail.calculation
+            {
+                try app.finishCalculation(calculation, original: original, turn: turn)
+                app.thumbnails.save(navigator.thumbnails, in: app.state)
+                dismiss()
+                return
+            }
             try app.change { state in state.edit(roomID) { $0[draftFor: thread] = next } }
             app.thumbnails.save(navigator.thumbnails, in: app.state)
             if answer && !needsDraft && turn.remote.isEmpty {

@@ -94,7 +94,9 @@ struct ChatScreen: View {
                     Text(request.explanation)
                 }
                 .sheet(item: $preview) { FilePreview(room: id, file: $0, thread: thread) }
-                .sheet(item: $web) { WebResearchView(roomID: id, intent: $0, thread: thread) }
+                .sheet(item: $web) {
+                    WebResearchView(roomID: id, intent: $0, thread: thread, canMinimize: true)
+                }
                 .sheet(item: $savedSource) { SavedSource(item: $0, roomID: id, thread: thread) }
                 .sheet(item: $botRequest) { BotRequest($0, in: id) }
                 .fileImporter(
@@ -183,7 +185,7 @@ struct ChatScreen: View {
                 showProfile = true
             } label: {
                 HStack(spacing: 8) {
-                    Portrait(room: room, size: 26)
+                    Portrait(room: room, size: 28)
                     VStack(alignment: .leading, spacing: 0) {
                         if thread != nil { Text("Thread").font(.subheadline.weight(.semibold)) }
                         Text(room.name).font(thread == nil ? .subheadline.weight(.semibold) : .caption)
@@ -193,11 +195,15 @@ struct ChatScreen: View {
                     .layoutPriority(1)
                 }
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(minHeight: 42).padding(.horizontal, 5).contentShape(.capsule)
+                .frame(minHeight: 42).padding(.leading, 7).padding(.trailing, 14)
+                .background(.background, in: .capsule)
+                .overlay { Capsule().strokeBorder(.primary.opacity(0.045)) }
+                .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
+                .contentShape(.capsule)
             }
             .buttonStyle(.plain).labelStyle(.titleAndIcon)
             .accessibilityLabel(thread == nil ? "Details for \(room.name)" : "Thread in \(room.name)")
-            .accessibilityIdentifier("chat.details")
+            .accessibilityIdentifier("chat.details").disabled(web != nil)
         }
         .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .topBarTrailing) {
@@ -252,7 +258,7 @@ struct ChatScreen: View {
             } label: {
                 Image(systemName: "ellipsis")
             }
-            .accessibilityLabel("Chat actions").accessibilityIdentifier("chat.actions")
+            .accessibilityLabel("Chat actions").accessibilityIdentifier("chat.actions").disabled(web != nil)
         }
     }
 
@@ -275,7 +281,7 @@ struct ChatScreen: View {
             }
             ThreadView(
                 room: thread == nil ? room.mainTranscript : room, startAt: route.message, thread: thread,
-                voiceActive: voice != nil,
+                voiceActive: voice != nil, browsing: web != nil,
                 summaries: thread == nil ? room.threads : [:], openThread: openThread, show: { preview = $0 },
                 consult: { openRequest($0) }, navigate: navigate,
                 read: { source in
@@ -322,7 +328,12 @@ struct ChatScreen: View {
                 }
             }
             PendingRequests(chat: id, thread: thread)
-            if voice?.conversation != true { composer(room) }
+            if web != nil {
+                // Keep the transcript scrollable above the minimized browser.
+                Color.clear.frame(height: 94).accessibilityHidden(true)
+            } else if voice?.conversation != true {
+                composer(room)
+            }
         }
         .background(Color(uiColor: .systemBackground))
     }
