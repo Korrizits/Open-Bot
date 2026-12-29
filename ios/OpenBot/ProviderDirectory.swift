@@ -51,6 +51,7 @@ private struct PhoneConnectionEditor: View {
     @Environment(Workshop.self) private var app
     @State private var key = ""
     @State private var name = ""
+    @State private var location = ""
     @State private var model = ""
     @State private var bot: UUID?
     @State private var streaming = true
@@ -63,25 +64,38 @@ private struct PhoneConnectionEditor: View {
     @State private var checkTask: Task<Void, Never>?
 
     private var connection: Connection {
-        provider.connection(name: name, model: model, streams: streaming)
+        provider.connection(name: name, model: model, streams: streaming, location: location)
     }
     private var ready: Bool {
         !key.trimmed.isEmpty && !model.trimmed.isEmpty && !checking
+            && provider.endpoint(location: connection.location) != nil
     }
 
     var body: some View {
         Form {
             Section {
-                LabeledContent("Endpoint", value: connection.host)
+                if let label = provider.locationLabel {
+                    TextField(label, text: $location).autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .disabled(!key.isEmpty).accessibilityIdentifier("provider.location")
+                }
+                if provider.endpoint(location: connection.location) != nil {
+                    LabeledContent("Endpoint", value: connection.host)
+                } else {
+                    Text("Enter the name only, without a URL or path.").foregroundStyle(.secondary)
+                }
                 LabeledContent("API", value: provider.format.rawValue)
                 SecureField("API key", text: $key)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .disabled(provider.endpoint(location: connection.location) == nil)
                     .accessibilityIdentifier("provider.key")
+                if provider == .openRouter { OpenRouterAuthorization(key: $key) }
             } footer: {
                 Text("The key is saved on this iPhone and sent only to \(connection.host).")
             }
             Section {
-                TextField("Model ID", text: $model).autocorrectionDisabled()
+                TextField(provider == .azure ? "Deployment name" : "Model ID", text: $model)
+                    .autocorrectionDisabled()
                     .textInputAutocapitalization(.never).accessibilityIdentifier("provider.model")
                 if provider.catalog {
                     Button("Browse models", systemImage: "list.bullet") {
@@ -132,7 +146,11 @@ private struct PhoneConnectionEditor: View {
                 }.disabled(!ready || name.trimmed.isEmpty).accessibilityIdentifier("provider.save")
             }
         }
-        .onAppear { if name.isEmpty { name = provider.rawValue } }
+        .onAppear {
+            if name.isEmpty { name = provider.rawValue }
+            if location.isEmpty { location = provider.locationDefault }
+        }
+        .onChange(of: location) { _, _ in verified = false }
         .onDisappear { checkTask?.cancel() }
         .onChange(of: key) { _, _ in verified = false }
         .onChange(of: model) { _, _ in verified = false }

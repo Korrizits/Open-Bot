@@ -42,6 +42,13 @@ grep -q 'github.com/router-for-me/CLIProxyAPI/v8 v8.1.40' "$app/ProxyLicenses.tx
 grep -aq 'chatgpt.tokens.use.direct' "$app/OpenBot" || fail "Missing on-device sign-in."
 grep -aq 'github.com/router-for-me/CLIProxyAPI/v8/sdk/translator' "$app/OpenBot" || fail "Missing linked CLIProxyAPI."
 test ! -e "$app/Frameworks/OpenBotProxy.framework" || fail "Unexpected proxy framework."
+grep -aq 'https://openrouter.ai/api/v1/auth/keys' "$app/OpenBot" || fail "Missing direct OpenRouter connection."
+for permission in NSCalendarsFullAccessUsageDescription NSRemindersFullAccessUsageDescription NSContactsUsageDescription NSLocationWhenInUseUsageDescription NSAlarmKitUsageDescription; do
+    test -n "$(readkey "$app" "$permission")" || fail "Missing usage description for $permission."
+done
+if strings "$app/OpenBot" | grep -Eq -- '--test-phone-store|--offline-research|--bot-messages|Demo appointment'; then
+    fail "Simulator workspace included in device build."
+fi
 model="$app/qwen.gguf"
 runtime="$app/Frameworks/llama.framework/llama"
 test -f "$model" && test ! -L "$model" || fail "Missing offline weights."

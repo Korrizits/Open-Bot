@@ -12,7 +12,7 @@ private let sampleChat = Generation(
 
 @Test(arguments: PhoneProvider.allCases)
 func phoneProviderKeepsKeysScopedToExactlyOneDestination(_ provider: PhoneProvider) throws {
-    let model = provider.connection(model: "fixture")
+    let model = provider.connection(model: "fixture", location: provider == .azure ? "sample-resource" : nil)
     #expect(try model.checked().provider == provider)
     #expect(model.base.hasPrefix("https://"))
     #expect(!model.base.contains("127.0.0.1") && !model.base.contains("localhost"))
@@ -20,12 +20,13 @@ func phoneProviderKeepsKeysScopedToExactlyOneDestination(_ provider: PhoneProvid
     let request = try model.request(key: "sample-credential", generation: sampleChat)
     let encoded = try #require(request.httpBody)
     #expect(!String(decoding: encoded, as: UTF8.self).contains("sample-credential"))
-    #expect(request.url?.host == URL(string: provider.base)?.host)
+    #expect(request.url?.host == URL(string: model.base)?.host)
     #expect(request.url?.absoluteString.contains("sample-credential") == false)
     let field =
-        switch model.format {
-        case .gemini: "x-goog-api-key"
-        case .messages: "x-api-key"
+        switch provider {
+        case .azure: "api-key"
+        case .gemini, .vertex: "x-goog-api-key"
+        case .anthropic: "x-api-key"
         default: "Authorization"
         }
     #expect(request.value(forHTTPHeaderField: field)?.hasSuffix("sample-credential") == true)
@@ -50,6 +51,29 @@ func phoneProviderKeepsKeysScopedToExactlyOneDestination(_ provider: PhoneProvid
     altered = model
     altered.format = provider.format == .chat ? .messages : .chat
     #expect(throws: BotError.self) { try altered.checked() }
+}
+
+@Test func cloudResourceNamesStayInsideThePinnedServiceDomain() throws {
+    let amazon = PhoneProvider.aws.connection(model: "demo", location: "eu-west-1")
+    let bedrock = try amazon.request(key: "test-only", generation: sampleChat)
+    #expect(
+        bedrock.url?.absoluteString
+            == "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1/chat/completions")
+    #expect(bedrock.value(forHTTPHeaderField: "Authorization") == "Bearer test-only")
+    let az = PhoneProvider.azure.connection(model: "deployment", location: "my-test")
+    let azure = try az.request(key: "test-only", generation: sampleChat)
+    #expect(azure.url?.absoluteString == "https://my-test.openai.azure.com/openai/v1/chat/completions")
+    #expect(azure.value(forHTTPHeaderField: "api-key") == "test-only")
+    #expect(azure.value(forHTTPHeaderField: "Authorization") == nil)
+    for value in [
+        "", "-bad", "end-", "abc..com", "user@host", "my.resource", "example.org/path", "q?token",
+        "https://evil.test", "ab\\cd", "a%2efake",
+    ] {
+        for provider in [PhoneProvider.azure, .aws] {
+            let model = provider.connection(model: "deployment", location: value)
+            #expect(throws: BotError.self) { try model.request(key: "secret", generation: sampleChat) }
+        }
+    }
 }
 
 @Test func nativeGoogleRequestsKeepModelAndKeyOutOfUserContent() throws {

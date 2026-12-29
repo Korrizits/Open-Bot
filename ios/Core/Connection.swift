@@ -29,6 +29,7 @@ struct Connection: Identifiable, Equatable, Codable {
     var gateway: EmbeddedGateway?
     var accountID: UUID?
     var provider: PhoneProvider?
+    var location: String?
 
     static func embedded(_ gateway: EmbeddedGateway, model: String, name: String, account: UUID? = nil) -> Self
     {
@@ -39,7 +40,9 @@ struct Connection: Identifiable, Equatable, Codable {
 
     private func checkRoute() throws {
         if let provider {
-            guard gateway == nil, accountID == nil, provider.base == base, provider.format == format else {
+            guard gateway == nil, accountID == nil, provider.endpoint(location: location) == base,
+                provider.format == format
+            else {
                 throw BotError("This provider’s endpoint changed. Add a new connection instead.")
             }
         }
@@ -135,7 +138,9 @@ struct Connection: Identifiable, Equatable, Codable {
         if provider != nil && key.isEmpty {
             throw BotError("Enter an API key for \(provider?.rawValue ?? name).")
         }
-        if format == .gemini {
+        if provider == .azure {
+            request.setValue(key, forHTTPHeaderField: "api-key")
+        } else if format == .gemini {
             if !key.isEmpty { request.setValue(key, forHTTPHeaderField: "x-goog-api-key") }
         } else if format == .messages {
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
