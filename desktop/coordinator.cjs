@@ -352,10 +352,15 @@ class Coordinator {
         });
         this.publish();
         return { stateUpdatedAt: Date.now() };
-      case "setAgentNotifyOnUpdates":
-        s.update(id, { notifyOnUpdatesEnabled: !!(a.enabled ?? a.isEnabled) });
+      case "setAgentNotifyOnUpdates": {
+        const enabled = (a.enabled ?? a.isEnabled) === true;
+        s.update(id, {
+          notifyOnUpdatesEnabled: enabled,
+          notificationsEnabled: enabled,
+        });
         this.publish();
         return;
+      }
       case "deleteAgents": {
         const ids = [...new Set(a.ids)];
         if (!ids.length) throw Error("Select a bot first.");
@@ -625,6 +630,8 @@ class Coordinator {
       this.active.delete(id);
       this.publish();
       this.notify("busy", id);
+      if (s.bot(id).notifyOnUpdatesEnabled)
+        this.notify("finished", { id, failed: !!job.failed });
     }
   }
   finishMessage(id, msg) {

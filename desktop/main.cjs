@@ -8,11 +8,13 @@ const {
   shell,
   ipcMain,
   Menu,
+  Notification,
   safeStorage,
   nativeTheme,
 } = require("electron");
 const { Store, string } = require("./store.cjs");
 const { Files } = require("./files.cjs");
+const { replyAlerts } = require("./alerts.cjs");
 const { Coordinator } = require("./coordinator.cjs");
 const { bindVoice } = require("./voice/main.cjs");
 const { bindBrowser } = require("./browser/main.cjs");
@@ -91,6 +93,22 @@ async function launch({
     if (!quitting && !wc.isDestroyed()) wc.send(channel, value);
   };
   const toast = (text) => send("openbot:toast", text);
+  function focusAgent(id) {
+    c.select(id);
+    send("dune-rpc:main:e:focus-agent", { id });
+  }
+  const alerts = replyAlerts({
+    Notification,
+    viewing: (id) =>
+      win.isFocused() && win.isVisible() && store.get("selected") === id,
+    open(id) {
+      if (quitting || !store.bots().some((b) => b.id === id)) return;
+      focusAgent(id);
+      reveal();
+    },
+    unavailable: () =>
+      toast("Check notification permissions for Open Bot in System Settings."),
+  });
   function state(full = true) {
     const id = store.get("selected");
     const bot = id ? store.bot(id) : null;
@@ -126,6 +144,7 @@ async function launch({
   function refresh() {
     if (quitting) return;
     browser?.prune();
+    alerts.prune(() => store.bots());
     const s = state(!!panel);
     send("openbot:state", { model: s.model, busy: s.busy });
     if (panel && !panel.isDestroyed())
@@ -136,8 +155,12 @@ async function launch({
     helper,
     attachments: files,
     infer,
-    notify: (event, value) =>
-      event === "error" ? toast(value) : c && refresh(),
+    notify(event, value) {
+      if (quitting) return;
+      if (event === "error") return toast(value);
+      if (event === "finished") return alerts.show(value.id, value.failed);
+      if (c) refresh();
+    },
   });
   const ticker = setInterval(() => {
     try {
@@ -362,10 +385,7 @@ async function launch({
     store,
     coordinator: c,
     toast,
-    focusAgent: (id) => {
-      c.select(id);
-      send("dune-rpc:main:e:focus-agent", { id });
-    },
+    focusAgent,
   });
   bindShell({
     win,
@@ -464,6 +484,7 @@ async function launch({
   };
   app.on("activate", reveal);
   app.on("second-instance", reveal);
+  win.on("focus", refresh);
   win.on("close", (e) => {
     if (!quitting) {
       e.preventDefault();
@@ -476,6 +497,7 @@ async function launch({
     if (!quitting) {
       quitting = true;
       clearInterval(ticker);
+      alerts.close();
       browser.close();
       voice.close();
       c.close();
