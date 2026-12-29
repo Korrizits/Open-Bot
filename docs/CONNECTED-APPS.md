@@ -1,4 +1,6 @@
-# Connected apps
+# Connected apps · Windows 0.1.11
+
+For current packages see [Open Bot Desktop](../desktop/README.md) and [Open Bot for iPhone](../ios/README.md).
 
 Open Bot keeps the genuine Grok Bot desktop shell. The stock **Plugins** row in its sidebar is restored as **Connected apps** and opens a local Open Bot dialog backed by [Composio Tool Router](https://docs.composio.dev/docs/tool-router/overview).
 

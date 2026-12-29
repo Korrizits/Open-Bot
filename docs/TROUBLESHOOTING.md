@@ -1,4 +1,6 @@
-# Troubleshooting
+# Troubleshooting · Windows 0.1.11
+
+For current packages see [Open Bot Desktop](../desktop/README.md) and [Open Bot for iPhone](../ios/README.md).
 
 ## Provider sign-in finishes in the browser but not in Open Bot
 

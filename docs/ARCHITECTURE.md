@@ -1,5 +1,13 @@
 # Architecture
 
+## Installed apps · 0.3.0
+
+The [desktop shell](../desktop/main.cjs) loads a locally verified interface, routes its events to a local coordinator and stores state in SQLite. The app enforces per-turn destinations, stages attachments and keeps API keys behind a separate settings window. Optional browser sessions use an isolated Chromium context. Only reviewed page excerpts are added to the prompt. The desktop scheduler runs in that app process.
+
+The [iPhone project](../ios) combines a local Swift core with SwiftUI views, Apple Foundation Models, system app actions and an ActivityKit extension. The extension reports progress and controls the current session. The phone can run independently with no network configuration. Direct model adapters are optional. The desktop and phone clients keep separate data stores.
+
+## Windows 0.1.11
+
 Open Bot is a patched desktop shell around a reviewed local control plane. The vendor application is copied only from an exact verified Grok Bot 0.24.0 tree; the public repository and release wrapper contain no vendor binary.
 
 ```mermaid

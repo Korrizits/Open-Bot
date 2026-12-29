@@ -1,4 +1,6 @@
-# Providers
+# Providers · Windows 0.1.11
+
+For current packages see [Open Bot Desktop](../desktop/README.md) and [Open Bot for iPhone](../ios/README.md).
 
 Open Bot routes one selected provider at a time. It never silently falls back to another account or vendor when authentication, entitlement, or a request fails.
 

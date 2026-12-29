@@ -1,39 +1,24 @@
-# Open Bot for Mac
+# Open Bot Desktop
 
-A standalone Apple Silicon app with a local chat workspace and the Grok Bot 1.16.0 desktop interface. Builds from a signed 1.15.1 installation also work. It opens without a vendor account, a terminal, a separate server or a cloud API key. You can use the model built into your Mac, connect a local server, or bring a hosted provider.
+[Download Open Bot 0.3.0](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) for Apple Silicon on macOS 26+ or Windows 10/11 x64. The [iPhone client](../ios/README.md) works independently.
 
-**Private build.** Build from an installation you are entitled to use. The generated application contains vendor interface files. Keep it and the contents of `build/` on your Mac. This repository contains the independent shell, adapters and preparation code. Follow the vendor's terms for your copy. This is an independent project.
+## Install and launch
 
-## Build and install
+1. Download the package and `SHA256SUMS.txt` from the same release. Compare the digest using `shasum -a 256 <file>` on Mac or `Get-FileHash -Algorithm SHA256 <file>` in PowerShell. Check the source and publisher before opening software. The Mac build uses ad hoc signing without notarization and Windows Setup has no Authenticode signature. Your system may block either package.
+2. **Mac** users can drag Open Bot from the disk image to Applications. **Windows** users can run Setup as their ordinary account. This installs `%LOCALAPPDATA%\Programs\Open Bot Desktop` and creates shortcuts. The old 0.1.11 Windows app and profile remain separate.
+3. On the first launch, choose **Download 1.16.0** to request the reviewed [desktop interface](https://grok.com/bot/download) from the vendor. Alternatively, use **Use local copy** with a matching Mac app or disk image, or the matching Windows installer or application archive. Use only a copy you are entitled to use.
+4. Open Bot checks the approved version, archive and interface digests in [compatibility.cjs](compatibility.cjs). It uses the Mac app signature or the pinned Windows installer payload to verify the source. It never launches the vendor installer. On later launches it verifies the cached interface before loading. If verification fails, select a verified source again. Reimporting keeps your conversations.
 
-You need Apple Silicon, macOS 26 or later, Xcode or Command Line Tools with the macOS 26 SDK or newer, Node.js 24 or newer and permission to use the [Grok Bot desktop interface](https://grok.com/bot/download). Apple Intelligence is optional when using another provider.
+Once configured, the shell and model connections work without the source checkout, an Open Bot account, a companion application or a hosted Open Bot service. Network models and websites require connectivity.
 
-Run from the repository root.
-
-```sh
-npm ci
-npm --prefix desktop ci
-npm run desktop:check
-npm run desktop:build
-npm run desktop:smoke
-npm run desktop:install
-open "$HOME/Applications/Open Bot.app"
-```
-
-The default source is `/Applications/Grok Bot.app`. Set `GROK_BOT_APP` to the full path of another copy if necessary. Preparation checks the vendor code signature, team identifier, bundle identifier and exact archive hash listed in [prepare.cjs](prepare.cjs). It fails on interface changes. The source installation remains untouched. Review updated IPC contracts and rerun the package tests before accepting a new version.
-
-**Optional vendor download.** To use 1.16.0 without replacing an existing installation, substitute `npm run desktop:build:vendor` for the build command. This explicitly requests the [pinned Apple Silicon image](https://downloads.cursor.com/grokbot/stable/darwin-arm64/1.16.0/Grok_Bot_1.16.0.dmg) from the vendor. [The download helper](vendor.cjs) checks the image size and SHA-256 before mounting it read-only, checks the app as above, then ejects the image and removes its temporary files. The vendor app is never launched. The normal build has no vendor download step.
-
-The builder compiles the Swift helpers, copies the reviewed local interface into an independent Electron application, includes license notices and verifies the ad hoc signature. The output is `build/desktop/Open Bot.app`. The installed copy runs independently of the source checkout and the original app. It is a personal build without Developer ID notarization or automatic updates.
-
-To update, quit Open Bot, rebuild and test, then run `npm run desktop:install -- --replace`. Installation stages the new bundle in your Applications directory and verifies it before swapping. Your profile is separate. To uninstall, quit and move `~/Applications/Open Bot.app` to Trash. Your workspace remains until you remove its profile.
+**Updates and removal.** Use **Open Bot → Check for updates** to compare installed versions with GitHub and the official download channel. Checking requires approval. Install updates manually after quitting the app. Move the Mac app to Trash or use Installed apps on Windows to uninstall. Your local workspace remains in the location described below.
 
 ## First conversation
 
-1. Open **Open Bot** and type in the composer. Return sends and Shift–Return adds a line. The default Apple Intelligence model works locally when enabled in macOS System Settings.
+1. Open **Open Bot** and type in the composer. Return sends and Shift–Return adds a line. On Mac, the default Apple Intelligence model runs locally when enabled and available. Windows prompts you to choose a provider. Press Alt to show the Windows menu bar.
 2. Select **Connect models** or use **Open Bot → Models**. Choose a provider or custom endpoint, enter credentials if needed and choose **Fetch models**. You can also enter an exact model ID when discovery is unavailable.
 3. **Test connection** sends a short request and may incur a provider charge. Choose the current bot, workspace default, or save without selecting. **Save model** keeps the connection for later.
-4. Use the model button at the top of the chat to switch providers. Choose **Use workspace default** to clear a bot-specific override. The stop button and ⌘. cancel a live turn.
+4. Use the model button at the top of the chat to switch providers. Choose **Use workspace default** to clear a bot-specific override. The stop button and ⌘. or Ctrl+. cancel a live turn.
 
 ### Supported APIs
 
@@ -45,44 +30,78 @@ To update, quit Open Bot, rebuild and test, then run `npm run desktop:install --
 | Anthropic Messages | `https://api.anthropic.com/v1` | Messages API with the provider's API key header |
 | Ollama | `http://127.0.0.1:11434` | Native [model discovery](https://docs.ollama.com/api/tags), [chat](https://docs.ollama.com/api/chat) and [image input](https://docs.ollama.com/capabilities/vision) |
 | Local OpenAI-compatible server | `http://127.0.0.1:1234/v1`, `http://127.0.0.1:11434/v1` | LM Studio, Ollama in compatibility mode or a service you run |
+| CLIProxyAPI | `http://127.0.0.1:8317/v1` | Optional Chat Completions preset for an existing proxy |
 
 Presets also cover Google Gemini, Kimi and DeepSeek. Choose **Custom endpoint** to enter your own base URL and API format. HTTPS is required outside loopback. Put keys in the API key field. Embedded credentials, query strings, fragments and provider redirects are refused. If a server only supports full responses, turn off **Stream replies**. Enable **Send images** only for a model with image input.
 
-If you remove a connection, Open Bot cancels any pending reply that still needs it, including queued group speakers. Affected bots switch to Apple Intelligence. Removing a connection cannot recall a request a provider already received. Review the workspace default and individual overrides before sending another message. Open Bot never retries a request with a different provider.
+Removing a model interrupts pending work that needs that connection. Affected selections fall back to Apple Intelligence on Mac or require a new model on Windows. An existing request cannot be recalled. Check the recipients in **Privacy & data** before changing the model on a populated conversation.
 
-## Work with bots
+## Working with bots
 
-| Task | Where to find it |
+| Task | How |
 | --- | --- |
-| Create a bot | The sidebar plus button or ⌘N |
-| Save a role or style | **Open Bot → Bot instructions** |
-| Compare different models | Assign each bot its model and choose **File → New group**. Members answer in order. |
-| Search, pin or delete | Search in the sidebar. Secondary-click a bot for its menu. |
-| Reply to a message or add an emoji | Hover over a message and choose the reply arrow or smile. A reply includes up to 2,000 characters of the selected message for context. Reactions stay local. |
-| Listen to a message | Hover over a reply, open **More message actions** and choose **Read aloud**. The system voice generates audio in memory on this Mac. |
-| Receive a completion alert | Open the conversation details, choose **Bot settings** and turn on **Notifications**. Allow notifications for Open Bot in macOS if prompted. |
-| Attach a file | Choose **Attach file** in the composer, or use the plus menu in 1.15.1. Select the sent card to preview or save a copy. |
-| Dictate or use spoken replies | The composer microphone or voice button. Choose **Start listening** to request permission, then review the transcript. Voice chat also remembers the system voice you pick for the bot. |
-| Read a public page | **File → Private browser** or ⇧⌘B. Select text and choose **Ask bot** to review it. |
-| Schedule a prompt | **Open Bot → Routines**. Choose daily, weekdays or one weekday. Pause, resume, edit, delete or run manually. |
-| Appearance | Open the sidebar account menu and choose **Settings**. |
-| Check recipients or export the current chat | **Open Bot → Privacy & data**. Choose **Show local files** to locate the profile in Finder. |
+| Create a bot | Use the sidebar plus button or ⌘N / Ctrl+N. Give it a role in **Bot instructions**. |
+| Customize a bot | Open the conversation details and choose **Bot settings**. Upload and crop a photo, or configure an image generation model and approve a generation request. |
+| Remember a preference | Say “Remember that I prefer metric units”. Ask “What do you remember?” or say “Forget memory 1”. Review, edit or remove saved notes under **Memory & skills**. Group access is off by default. |
+| Teach a skill | Say “Save a skill called Brief: List the decision and next steps”. Say “Use Brief” with your material. Skills are named instructions. Enable them for other bots in **Memory & skills**. |
+| Copy or reset | Choose **Duplicate Bot** to copy a role, enabled skills, voice, avatar and model. Copied routines start paused. A fresh copy has no chat, files or personal memory. **Reset conversation** removes chat text and keeps that bot’s settings, files, memories, skills and routines. |
+| Work together | Create a group of two to six bots with **File → New group**. Mention one member with @, reply to that member, or include everyone. Responses arrive in sequence. A later speaker sees earlier replies. |
+| Delegate a task | In a direct chat, try “Ask Nova to review this outline”. Review the named recipient, model, task and optional quotation before approving. The reply appears in both chats. |
+| Change course | Send a follow-up to redirect an active reply. Say “Stop now”, use the stop control or press ⌘. / Ctrl+. |
+| Find work | Search from the sidebar. Use the context menu to pin, hide or delete a bot. Hover over a message to reply or react. Quoted text is limited to 2,000 characters. |
+| Save results | Choose **File → Files & replies**, press ⇧⌘S / Ctrl+Shift+S or type `/save Brief.pdf`. Pick a completed model reply. Text and Markdown keep the source. Word and PDF format headings and bold text. Excel exports the first Markdown table as text in up to 26 columns. |
+| Use your voice | Choose the microphone or voice chat control, then **Start listening**. Review the transcript before sending. Select a system voice or choose **Read aloud** on an existing reply. |
+| Review the web | Type “Read https://www.iana.org/”, “Search the web for hiking trails” or “Compare” with up to four public URLs. Review the pages and edit the excerpts. **File → Private browser** also lets you navigate and select text yourself. |
+| Schedule work | Try “Every weekday at 9 AM, plan my day”. Review the prompt, time and recipients before saving. **Routines** lets you edit, pause, resume, delete or run manually. Type `/routines` to list them. |
+| Get notified | Turn on **Notifications** in Bot settings and allow system notifications. Alerts omit bot names and message contents. |
+| Get help | Send `/help` for examples. This command stays local. |
 
-A routine runs in the Mac's local time while the app is open and the computer is awake. Closing the main window hides it. Quit with ⌘Q to stop the app. Missed time slots are skipped. Scheduled requests include recent conversation history and may incur model charges. Changing the model, API endpoint, image permission or group membership pauses the schedule before its next run. Review the recipients in **Routines** before choosing **Resume**.
+Desktop routines follow local time while Open Bot is open and the computer is awake. Closing the Mac window hides it. Quit with ⌘Q. Closing the main Windows window quits the app. Missed time slots are skipped. Scheduled requests include recent conversation history and may incur charges. A model, endpoint, image permission or group membership change pauses the schedule before its next run. Review the recipients before choosing **Resume**.
 
-The native controls share the local chat history. The Mac implementation does not connect to Grok's hosted account, cloud computers, live calls, mobile sync, hosted skills or enterprise integrations. The browser is user-controlled. A bot can reason about reviewed excerpts and cannot operate the Mac. Voice uses local speech services and the selected text model. Model capabilities, limits and answer quality depend on the selected service.
+The desktop coordinator handles chat and local actions. It has no hosted Grok account, remote computer, mobile sync, Slack, Teams, calling or purchasing service. The private browser is user-controlled. A model can read approved excerpts. It has no general access to the computer.
 
 ## Your data
 
-- The local profile is `~/Library/Application Support/Open Bot Desktop`. Its SQLite database stores bots, model settings, drafts, routine definitions and conversation history. The files directory contains attachments. These are ordinary local files. Protect them as you would other private documents.
-- **Export this chat** creates a separate plain text copy of the current conversation with speaker names, UTC timestamps, visible messages and attachment names. Attached files, unsent drafts, credentials and internal model context are excluded. A message itself may quote sensitive information. Protect the exported file separately, even if you delete the original chat.
-- Completion alerts are optional per bot. They only appear outside the focused conversation, and include no chat content, bot names or provider names.
-- API keys are encrypted with Electron safeStorage and macOS Keychain protection. The chat renderer receives only the selected model label and activity state for the switcher. Editing the endpoint or API format requires a new key or explicit removal of the saved key.
-- A selected model receives its instructions, recent conversation context and submitted files. Changing providers can send earlier history to the new provider. A group sends its shared chat and earlier responses to each participating model. A locally running server may itself relay data elsewhere.
-- Attach up to ten files per prompt, 16 MiB combined. UTF-8 text files support up to 300,000 bytes each. PNG, JPEG and WebP images are limited to 8 MiB each. Images are only sent on the originating turn.
-- Searchable PDFs support up to 150 pages, 8 MiB and 300,000 bytes of extracted text per file. macOS PDFKit extracts copyable text locally. The original is kept for preview and download. The model receives the file name and extracted text, which can include hidden text. Text from attachments can reappear in later context. For scanned pages and charts, attach an image to a compatible vision model.
-- A private browser opens an in-memory session for a bot. Public web traffic goes through an authenticated loopback proxy. Downloads and device permissions are disabled. Closing the browser clears that session. The page origin and reviewed text are included in the chat when you choose **Send to chat**. Remove any private content before sending.
-- Speech input requires a supported on-device language and macOS permission. The helper does not store audio. Typing remains available when speech recognition is unavailable. Disable **Read replies aloud** for private surroundings.
+- **Local files.** The profile is `~/Library/Application Support/Open Bot Desktop` on Mac or `%APPDATA%\Open Bot Desktop` on Windows. **Privacy & data → Show local files** reveals it. The SQLite database and attachments are ordinary user files. Protect your profile. API keys use Electron safeStorage and the OS credential service.
+- **What is sent.** The current provider receives applicable instructions, saved memories, skills, recent history and submitted file content. Switching providers can send earlier messages to the new provider. Group messages are shared with each participating model. A loopback service may relay requests elsewhere. Explicit memory-management commands and canceled browser requests stay out of automatic model history.
+- **Attachments.** Attach up to 20 files per message, 16 MiB combined and 8 MiB each. UTF-8 text and extracted document text are limited to 300,000 bytes per file. Searchable PDFs support up to 150 pages. DOCX import reads document paragraphs, XLSX import reads visible cell values, and PPTX import reads slide text. PDFs and Office files can contain text you cannot see on screen. Review sensitive documents before submitting. The original document stays in your profile. Text can reappear in later prompts. Images in PNG, JPEG or WebP format are sent only on the originating turn to a compatible model. The model may have a smaller context window.
+- **Exports.** Save a reply, download an original file, or use **Privacy & data → Export this chat** for visible text, names, UTC timestamps and attachment names. Exports stay wherever you save them, even if you later delete the chat.
+- **Browser.** A temporary browser session uses an authenticated loopback proxy to access public sites. Downloads and device permissions are disabled. A site sees normal web traffic while you browse. Only approved text and source information go to the model. Close the browser to clear the session.
+- **Voice.** Speech requires a supported local language and microphone permission. The app uses the operating system’s local speech engine. Typed input remains available when recognition is unavailable.
+
+## Building from source
+
+Use Node.js 24+ and the checked-in lockfiles. The root package also supports the separate historical Windows build. The version for the standalone apps comes from [desktop/package.json](package.json).
+
+```sh
+npm ci
+npm --prefix desktop ci
+npm run desktop:check
+npm test
+npm run audit:release
+npm run desktop:check:vendor
+```
+
+**Public builds** contain the independent runtime, setup and app code. Only files in the package allowlist may enter the app archive. The renderer is imported on the user’s device. Publish packages only from `build/release/` after verifying the contents, signatures and hashes. Keep the rest of `build/` private.
+
+| Target | Dependencies | Build command |
+| --- | --- | --- |
+| macOS arm64 | Apple Silicon, macOS 26 SDK or newer with Swift and the system image tools | `npm run desktop:release:mac` |
+| Windows x64 | .NET SDK with .NET Framework 4.8 reference assemblies, NSIS 3, tar and a network connection to fetch the pinned Electron zip | `npm run desktop:release:win` |
+
+On Windows, place `makensis` on the path or set `MAKENSIS` to its full path. The same packaging script can cross-build the x64 installer on Mac with a native NSIS compiler. The Windows runtime includes a local speech helper and PDF.js reader.
+
+**Private Mac builds** can include your verified local interface. `npm run desktop:build` reads `/Applications/Grok Bot.app` by default. Set `GROK_BOT_APP` to select a different signed and reviewed copy of 1.16.0 or 1.15.1. Alternatively `npm run desktop:build:vendor` downloads the pinned 1.16.0 disk image, checks it and mounts it read-only during preparation. The original app remains untouched. Keep the resulting application private.
+
+```sh
+npm run desktop:build
+npm run desktop:smoke
+npm run desktop:behavior
+npm run desktop:install
+open "$HOME/Applications/Open Bot.app"
+```
+
+To replace a previous private build, quit it first and use `npm run desktop:install -- --replace`. The installer stages the new bundle and verifies its signature before a swap.
 
 ## Testing
 
@@ -96,9 +115,9 @@ npm audit
 npm --prefix desktop audit
 ```
 
-The root test suite includes the portable desktop tests. Native Windows integration tests require Windows. The desktop check validates JavaScript and formatting, and type-checks Swift on macOS. For interactive development, run `npm run desktop:prepare` followed by `npm run desktop:start`.
+The root test suite includes the portable desktop tests. Windows CI compiles the voice helper and opens the packaged first-run screen in an isolated profile. Run `npm run desktop:smoke:pdf` after installing desktop dependencies to test the isolated PDF.js reader. Native Windows integration tests require Windows. The desktop check validates JavaScript and formatting, and type-checks Swift on macOS. For interactive development, run `npm run desktop:prepare` followed by `npm run desktop:start`.
 
-After building, run `npm run desktop:smoke` to exercise the packaged executable across two launches using a disposable profile and a loopback model fixture. It does not require an API key, access the microphone or play audio. Optional live checks are explicit.
+After building a private Mac app, run `npm run desktop:smoke` to exercise the packaged executable across two launches using a disposable profile and a loopback model fixture. It does not require an API key, access the microphone or play audio. Optional live checks are explicit.
 
 ```sh
 OPENBOT_TEST_APPLE=1 OPENBOT_TEST_WEB=1 OPENBOT_TEST_VOICE=1 npm run desktop:smoke
@@ -112,3 +131,7 @@ Set `OPENBOT_TEST_INSTALLED=1` to exercise the app in `~/Applications` with a fr
 OPENBOT_TEST_INSTALLED=1 OPENBOT_TEST_OLLAMA_PORT=11434 \
   OPENBOT_TEST_OLLAMA_MODEL='smollm2:135m-instruct-q4_K_M' npm run desktop:smoke
 ```
+
+Run `OPENBOT_TEST_WEB=1 npm run desktop:behavior` for the packaged group, public web, memory, avatar, handoff, scheduling, duplication, reset and file-export flows. Tests use temporary profiles and synthetic requests.
+
+After a public Mac build, `npm run desktop:smoke:setup` verifies first launch and invalid file handling. Set `OPENBOT_TEST_SOURCE` to a local approved disk image for import, cache validation, tamper detection and recovery. Setting `OPENBOT_TEST_DOWNLOAD=1` explicitly tests a live download from the vendor.

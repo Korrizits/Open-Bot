@@ -2,7 +2,14 @@
 
 This page distinguishes Open Bot's implementation claims from upstream product documentation. The repository source, tests, manifests, and hash pins define what a specific Open Bot release actually supports. Upstream links explain the external systems it integrates with.
 
-## Upstream projects
+## Standalone packages
+
+- [Desktop interface and supported platforms](https://grok.com/bot/download) and [reviewed package digests](../desktop/compatibility.cjs)
+- [Grok Bot mobile workflow](https://docs.grok.com/grok-bot/mobile) and [phone app listing](https://apps.apple.com/us/app/grok-bot/id6794501026)
+- [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels), [ActivityKit](https://developer.apple.com/documentation/activitykit) and [on-device availability](https://support.apple.com/en-us/121115)
+- [Desktop dependencies](../desktop/package-lock.json), [project lockfile](../package-lock.json) and [license notices](../NOTICE.md)
+
+## Earlier Windows edition
 
 | Component       | Purpose                                  | Source                                                                    |
 | --------------- | ---------------------------------------- | ------------------------------------------------------------------------- |

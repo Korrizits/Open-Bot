@@ -1,6 +1,6 @@
 # Installation
 
-For Apple Silicon, see [Build and install the standalone Mac app](../desktop/README.md). The installer instructions below cover Windows.
+For 0.3.0 use [desktop setup for Mac and Windows](../desktop/README.md#install-and-launch) or [iPhone setup and signing](../ios/README.md#get-it-onto-a-phone). The following instructions apply to the earlier Windows 0.1.11 installer.
 
 ## Interactive setup
 

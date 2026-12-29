@@ -1,53 +1,70 @@
-# Open Bot
+<p align="center"><img src="assets/codex-bot.svg" alt="" width="82"></p>
 
-Run persistent AI coworkers on your own desktop. Choose a model for the workspace or give each bot a different one.
+<h1 align="center">Open Bot</h1>
 
-| Platform | Get started | Interface |
+<p align="center">
+  <a href="https://github.com/Korrizits/Open-Bot/actions/workflows/ci.yml"><img alt="Continuous integration" src="https://img.shields.io/github/actions/workflow/status/Korrizits/Open-Bot/ci.yml?branch=main&style=flat-square&label=tests"></a>
+  <a href="https://github.com/Korrizits/Open-Bot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Korrizits/Open-Bot?style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT source license" src="https://img.shields.io/badge/source-MIT-2f855a?style=flat-square"></a>
+</p>
+
+Work with a team of bots on Mac, Windows or iPhone. Give each bot a role, a voice and a model. Keep conversations on the device, ask a second bot to review a draft, and decide what each provider receives.
+
+[**Open Bot 0.3.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) · [Checksums](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/SHA256SUMS.txt) · [What changed](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
+
+| Platform | Package | First launch |
 | --- | --- | --- |
-| Apple Silicon · macOS 26+ | [Build the standalone Mac app](desktop/README.md) | Grok Bot 1.16.0 or 1.15.1 from a verified local copy |
-| Windows 10/11 x64 | [Windows setup](#start-here) | Grok Bot 0.24.0 from the pinned Windows installer |
+| Mac · Apple Silicon · macOS 26+ | [Download DMG](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-macOS-arm64.dmg) | Drag Open Bot to Applications. Use Apple Intelligence or connect a model. |
+| Windows 10/11 · x64 | [Download Setup EXE](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-Windows-x64-Setup.exe) | Install for your account. Choose a local endpoint or hosted model. |
+| iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-iPhone-unsigned.ipa) | [Sign the app and Live Activity](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
 
-<p align="center">
-  <img src="docs/assets/readme-hero.svg" alt="Open Bot showing a team of AI coworkers coordinating in chat while one uses a private browser" width="840">
-</p>
+**Desktop setup** asks you to choose a local copy of the [Grok Bot desktop interface](https://grok.com/bot/download) or approve a direct download of the reviewed 1.16.0 version from the vendor. The installer contains Open Bot and its runtime. The interface stays with you. Open Bot verifies the files before use. Only import software you are entitled to use.
 
-<p align="center">
-  <strong>One workspace for your AI coworkers.</strong><br>
-  Chat one-to-one, assemble a team, research the web, control isolated browsers, and schedule recurring work.
-</p>
+**Signing** matters for these community builds. The Mac app has an ad hoc signature and is unnotarized. The Windows installer is unsigned. The operating system may warn about or block these downloads. Check the hashes before use or [build from source](desktop/README.md#building-from-source). The iPhone IPA requires Apple signing and provisioning before installation.
 
-<p align="center">
-  <a href="desktop/README.md"><strong>Mac app</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Korrizits/Open-Bot/releases"><strong>Windows releases</strong></a>
-  &nbsp;·&nbsp;
-  <a href="docs/INSTALLATION.md">Install guide</a>
-  &nbsp;·&nbsp;
-  <a href="docs/PROVIDERS.md">Connect a provider</a>
-  &nbsp;·&nbsp;
-  <a href="SECURITY.md">Security model</a>
-</p>
+## On your phone
 
-<p align="center">
-  <a href="https://github.com/Korrizits/Open-Bot/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Korrizits/Open-Bot/ci.yml?branch=main&style=flat-square&label=tests"></a>
-  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-1674CE?style=flat-square">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/source-MIT-2f855a?style=flat-square"></a>
-</p>
+Start with **Use on device**. Apple Intelligence handles generative chat on a [supported iPhone](https://support.apple.com/en-us/121115) with the model downloaded and enabled. Offline notes, task extraction, word counts, local files and memory also work without the model. Open Bot runs independently of a desktop, account, proxy or application server.
 
-> [!IMPORTANT]
-> Open Bot is an independent community project. It is not affiliated with or endorsed by xAI, OpenAI, Anthropic, Google, Moonshot AI, or OpenRouter. Public releases contain no Grok Bot binary. Setup can reuse a user-owned exact installation or, with explicit consent, fetch the pinned installer directly from the vendor.
+Use the composer to attach an image, dictate or start voice chat. Follow a reply or voice session from the Lock Screen or Dynamic Island on supported devices. A routine can remind you to run a saved prompt. Shortcuts can open a bot or start a conversation. [See the iPhone guide](ios/README.md).
 
-## Standalone Mac app
+## In a conversation
 
-The private Mac build runs independently once installed. Use Apple Intelligence without an API key or choose **Connect models** to add a local server, an OpenAI-compatible API or Anthropic Messages. The app supports streaming replies, per-bot instructions, group conversations, voice input, attachments, search and scheduled prompts. Each bot can open an isolated browser. You review the excerpt before sharing a page.
+| Try this | What happens |
+| --- | --- |
+| “Remember that I prefer metric units.” | Saves a memory for this bot. Ask “What do you remember?” to review it. |
+| “Save a skill called Brief: List the decision and next steps.” | Creates reusable instructions. Say “Use Brief” with your notes. |
+| Mention `@Nova` in a group | Addresses one bot. Mention `@everyone` to include the whole team. |
+| “Stop now” | Stops the reply. Sending a new instruction can redirect work in progress. |
+| “Ask Nova to review this draft” on desktop | Shows the handoff for approval. Nova receives the task and any explicit quote. |
+| “Compare https://www.iana.org/ and https://example.com/” on desktop | Opens each page for review before the selected model receives the excerpts. |
+| “Every weekday at 9 AM, plan my day” on desktop | Opens a routine draft with its time, prompt and recipients. |
+| `/save report.pdf` on desktop | Lets you save a completed reply locally. Word, Markdown, plain text and Excel tables are also supported. |
 
-The Mac build uses a separate local workspace. Hosted Grok accounts, remote computers and third-party account integrations are outside this build. [See the Mac build guide, privacy details and test commands](desktop/README.md). The sections below describe the Windows edition.
+## Model choice
 
-## Windows workspace
+Select a compatible Chat Completions, Responses, Anthropic Messages or Ollama endpoint. Use your exact model ID. CLIProxyAPI is an optional preset. `127.0.0.1` always refers to the device running Open Bot. A proxy can forward requests off-device. On iPhone, leave the bot set to **On device** for local processing.
+
+**Each device has its own workspace.** The desktop app uses the verified interface with an independent local coordinator. The iPhone client uses native SwiftUI. The hosted Grok account, cloud computer, team sync, phone calls and provider-specific tools are outside this edition. Model capabilities, responses and fees vary.
+
+- [Desktop setup, model formats, file limits and testing](desktop/README.md)
+- [iPhone setup, signing, local tools and optional connections](ios/README.md)
+- [Contributing](CONTRIBUTING.md) · [Notices](NOTICE.md) · [License](LICENSE) · [Build checks](https://github.com/Korrizits/Open-Bot/actions/workflows/ci.yml)
+
+Open Bot is an independent community project. No vendor affiliation or endorsement is implied.
+
+## Earlier Windows edition
+
+The original Windows workflow uses Grok Bot 0.24.0, a supervised worker and separate provider sign-ins. Its source, local profile and setup remain separate from the 0.3.0 desktop app. The 0.3.0 installer leaves that installation and its data alone.
+
+<details>
+<summary>Windows 0.1.11 features, provider setup, security disclosures and build commands</summary>
+
+## Windows workspace in 0.1.11
+
+<p align="center"><img src="docs/assets/readme-hero.svg" alt="Illustration of the earlier Windows workspace with a private browser" width="840"></p>
 
 Open Bot turns a model connection into coworkers that remember their role, keep their own conversations, collaborate in group chats, and return to scheduled work. Each coworker can use an isolated browser while you watch, approve consequential actions, or take over directly.
-
-This is not a single chat box wrapped in a desktop window:
 
 - **Coworkers coordinate while work is running.** They can ask each other for current context, hand off focused work, and bring the answer back to the active task.
 - **Model choice stays yours.** Set workspace defaults, then override model, reasoning, and Fast mode for an individual coworker.
@@ -77,7 +94,7 @@ Open Bot supports reviewed CLIProxyAPI sign-in routes, direct OpenAI and OpenRou
 
 ## Start here
 
-1. Download the current Windows installer from [GitHub Releases](https://github.com/Korrizits/Open-Bot/releases).
+1. For the older worker and integrations, download the [0.1.11 installer](https://github.com/Korrizits/Open-Bot/releases/tag/v0.1.11).
 2. Let Setup reuse a verified Grok Bot 0.24.0 installation, or explicitly authorize the separate vendor-hosted download.
 3. Launch Open Bot and choose a provider. Authentication opens only reviewed official pages; Open Bot never asks for the provider password.
 4. Create a coworker, choose its model, and give it a real job.
@@ -141,3 +158,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 Canonical builds require a clean worktree, the exact supported vendor tree, reviewed dependency pins, and passing release audits. Development installers are marked **DO NOT PUBLISH** and cannot be promoted into release artifacts.
 
 Open Bot supports Windows 10/11 x64 and pins Grok Bot 0.24.0 by exact source hash. Upstream drift fails closed. Open Bot source is available under the [MIT License](LICENSE); third-party and compatibility notices are listed in [NOTICE.md](NOTICE.md).
+
+</details>
