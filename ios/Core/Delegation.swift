@@ -38,6 +38,7 @@ enum DelegationStart {
     case mention
     case compose
     case message(UUID)
+    case followUp(UUID)
     case retry(UUID)
 }
 
@@ -72,6 +73,7 @@ struct DelegationDraft: Equatable, Sendable, Identifiable {
     fileprivate enum Origin: Equatable, Sendable {
         case composer(Draft, Selection?)
         case selection(Selection)
+        case followUp(UUID, String)
         case retry(DelegationStamp, String)
     }
 
@@ -89,6 +91,11 @@ struct DelegationDraft: Equatable, Sendable, Identifiable {
     var isRetry: Bool {
         if case .retry = origin { return true }
         return false
+    }
+
+    var recipientLocked: Bool {
+        if case .followUp = origin { return true }
+        return isRetry
     }
 
     var usesComposer: Bool {
@@ -129,6 +136,17 @@ extension Workspace {
         return request
     }
 
+    // Deliberately following up is a new, owner-approved message. Both
+    // participants must already have this exact answer in their chat.
+    private func sharedAnswer(_ id: UUID, in source: Room) throws -> (Post, UUID) {
+        guard let reply = source.post(id), reply.role == .bot, reply.status == .done,
+            let stamp = reply.delegation, let peer = stamp.peer(of: source.id),
+            let copy = try visibleBot(peer.id).post(id), copy.delegation == stamp,
+            copy.status == .done, reply.text == copy.text
+        else { throw BotError("Choose a completed answer that’s still in both chats.") }
+        return (reply, peer.id)
+    }
+
     // Opening, editing or cancelling a review neither changes the workspace
     // nor calls a provider. Only an explicit Send consumes a composer draft.
     func delegation(_ start: DelegationStart, in id: UUID) throws -> DelegationDraft? {
@@ -156,6 +174,13 @@ extension Workspace {
             let selected = try DelegationDraft.Selection(source.post(message))
             return DelegationDraft(
                 sender: BotIdentity(source), origin: .selection(selected), text: selected.question(""))
+        case .followUp(let message):
+            let source = try visibleBot(id)
+            let (answer, peer) = try sharedAnswer(message, in: source)
+            let question = answer.author == id ? "What do you think of my answer?" : "Could you expand on this?"
+            return DelegationDraft(
+                sender: BotIdentity(source), origin: .followUp(message, answer.text), recipient: peer,
+                text: question + "\n\n> " + answer.text.replacingOccurrences(of: "\n", with: "\n> "))
         case .retry(let message):
             guard let stamp = chat.post(message)?.delegation, stamp.peer(of: id) != nil else {
                 throw Self.changed
@@ -186,6 +211,9 @@ extension Workspace {
             guard try DelegationDraft.Selection(source.post(selection.id)) == selection else {
                 throw Self.changed
             }
+        case .followUp(let message, let text):
+            let (answer, peer) = try sharedAnswer(message, in: source)
+            guard peer == recipient.id && answer.text == text else { throw Self.changed }
         case .retry(let stamp, let text):
             guard recipient.id == stamp.recipient.id, try originalRequest(stamp).text == text else {
                 throw Self.changed

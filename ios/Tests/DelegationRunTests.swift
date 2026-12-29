@@ -288,3 +288,32 @@ private actor Inbox: Inference {
     #expect(!chats.app.running(chats.recipient))
     #expect(await chats.engine.deliveries.isEmpty)
 }
+
+@Test @MainActor func delegationFollowUpReversesDirectionOnlyAfterNewApproval() async throws {
+    let chats = try ExchangeFixture()
+    defer { chats.clean() }
+    let app = chats.app
+    let initial = try chats.review()
+    try app.sendDelegation(initial, approved: true)
+    await app.operation(chats.sender)?.value
+    let answer = try #require(app.room(chats.recipient)?.posts.last)
+    let forward = try chats.request(.followUp(answer.id))
+    #expect(forward.recipient == chats.recipient && forward.recipientLocked)
+    let reverse = try chats.request(.followUp(answer.id), from: chats.recipient)
+    #expect(reverse.sender.id == chats.recipient && reverse.recipient == chats.sender)
+    #expect(reverse.text.contains("> " + answer.text))
+    #expect(!reverse.text.contains("Original prompt"))
+    let next = try app.state.review(reverse)
+    #expect(next.connection?.model == "source-fixture")
+    #expect(next.generation.messages.count == 1)
+    #expect(next.generation.instructions.contains("Source details"))
+    #expect(!next.generation.instructions.contains("Receiver details"))
+    #expect(throws: BotError.self) { try app.sendDelegation(next) }
+    #expect(await chats.engine.deliveries.count == 1)
+    try app.sendDelegation(next, approved: true)
+    await app.operation(chats.recipient)?.value
+    #expect(await chats.engine.deliveries.count == 2)
+    #expect(app.room(chats.recipient)?.draft.text == "Notes for later")
+    try app.reset(chats.recipient)
+    #expect(throws: BotError.self) { try app.state.review(forward) }
+}
