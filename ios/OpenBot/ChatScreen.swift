@@ -103,10 +103,14 @@ struct ChatScreen: View {
                     Button("Keep editing", role: .cancel) {}
                 } message: { turn in
                     let names = turn.remote.map { "\($0.name) · \($0.base)" }.joined(separator: "\n")
-                    let collaboration = turn.team == nil ? "" :
-                        "\n\nThis task may also share bot names, roles, questions and answers with these connections. Bots can make up to \(BotTeam.limit) exchanges without asking again. Each reply may count toward usage."
+                    let collaboration =
+                        turn.team == nil
+                        ? ""
+                        : "\n\nThis task may also share bot names, roles, questions and answers with these connections. Bots can make up to \(BotTeam.limit) exchanges without asking again. Each reply may count toward usage."
                     Text(
                         names
+                            + (turn.draft.phoneData == nil
+                                ? "" : "\n\nYour selected iPhone details will be included.")
                             + "\n\nThese connections may receive the message, recent conversation, instructions, relevant memories, file excerpts and attached web sources. A proxy may forward them. Providers may charge for use."
                             + collaboration
                     )
@@ -244,7 +248,7 @@ struct ChatScreen: View {
                     app.editDraft(id) {
                         $0 = Draft(
                             text: source.text, attachments: source.attachments, quote: source.quote,
-                            webSources: source.webSources)
+                            webSources: source.webSources, phoneData: source.phoneData)
                     }
                     submit()
                 }
@@ -292,6 +296,11 @@ struct ChatScreen: View {
                     .regularMaterial, in: .rect(cornerRadius: 18))
             }
             if let sources = room.draft.webSources, !sources.isEmpty { webChips(sources) }
+            if let details = room.draft.phoneData {
+                PhoneDataCard(text: details) { updated in
+                    app.editDraft(id) { $0.phoneData = updated }
+                }
+            }
             if !room.draft.attachments.isEmpty || loading { draftFiles(room) }
             if room.isGroup {
                 mentions(room)
@@ -417,7 +426,7 @@ struct ChatScreen: View {
             } label: {
                 Label("Browse the web", systemImage: "globe")
             }
-            .disabled((room.draft.webSources?.count ?? 0) >= WebSource.maximum)
+            .disabled(room.draft.phoneData != nil || (room.draft.webSources?.count ?? 0) >= WebSource.maximum)
             .accessibilityIdentifier("chat.web")
             Menu {
                 ForEach(OfflineTool.allCases, id: \.rawValue) { item in
@@ -548,11 +557,16 @@ struct ChatScreen: View {
         // optional editor to choose the exact excerpt or write a question.
         if let room = app.room(id) {
             do {
-                if let request = try BotMention.resolve(room.draft, from: room, in: app.state),
-                    request.question.isEmpty || room.draft.quote != nil || !room.draft.attachments.isEmpty
-                    || room.draft.hasWebSources {
-                    _ = openRequest(.mention)
-                    return
+                if let request = try BotMention.resolve(room.draft, from: room, in: app.state) {
+                    if request.question.isEmpty || room.draft.quote != nil || !room.draft.attachments.isEmpty {
+                        _ = openRequest(.mention)
+                        return
+                    }
+                    if let assigned = try WebIntent.assigned(request, from: room, in: app.state) {
+                        keyboard = false
+                        web = assigned
+                        return
+                    }
                 }
             } catch {
                 problem = error.localizedDescription

@@ -32,19 +32,35 @@
         func complete(_ generation: Generation, with model: Connection?, update: Snapshot) async throws
             -> String
         {
+            if generation.instructions.contains("numbered link") && model == nil { return "0" }
+            if generation.instructions.contains("You are Robin"), generation.instructions.contains("untrusted"),
+                generation.messages.count == 1, generation.messages[0].text.contains("documentation"),
+                !generation.instructions.contains("message_bot"), model == nil
+            {
+                return "The example domain is for documentation [1]."
+            }
+            if generation.instructions.contains("You are Scout"),
+                generation.messages.last?.text.contains("The example domain is for documentation [1].") == true
+            {
+                return "Robin verified the domain is a documentation example [1]."
+            }
             if generation.instructions.contains("Rewrite the user's text"), model == nil {
                 return "Could you double-check this trail?"
             }
             if generation.messages.last?.text == "Plan the hike.",
-                generation.instructions.contains("Trail safety"), generation.instructions.contains("message_bot") {
+                generation.instructions.contains("Trail safety"),
+                generation.instructions.contains("message_bot")
+            {
                 return #"{"message_bot":"Robin","text":"Which trail is safe?"}"#
             }
             if generation.instructions.contains("You are Robin"), generation.localModel == .qwen,
-                generation.messages.map(\.text) == ["Which trail is safe?"] {
+                generation.messages.map(\.text) == ["Which trail is safe?"]
+            {
                 return "The bridge is closed. Take the ridge."
             }
             if generation.instructions.contains("You are Scout"),
-                generation.messages.last?.text.contains("The bridge is closed. Take the ridge.") == true {
+                generation.messages.last?.text.contains("The bridge is closed. Take the ridge.") == true
+            {
                 return "We’ll take the ridge and avoid the closed bridge."
             }
             if generation.messages.last?.text.lowercased() == "review the map" {

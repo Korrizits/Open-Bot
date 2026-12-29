@@ -134,6 +134,29 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
     }
 
+    @MainActor func testPublicProviderCatalogOnPhoneWithoutSendingCredentials() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
+            "Opt in with TEST_RUNNER_OPENBOT_LIVE_WEB=1 to load the public catalog.")
+        let app = launch()
+        open(app.buttons["welcome.models"], expecting: app.buttons["models.providers"])
+        open(app.buttons["models.providers"], expecting: app.buttons["provider.OpenRouter"])
+        capture("Choose a hosted provider")
+        let browse = app.buttons["provider.browse"]
+        open(app.buttons["provider.OpenRouter"], expecting: browse)
+        XCTAssertTrue(browse.isEnabled)
+        XCTAssertFalse(app.buttons["provider.save"].firstMatch.isEnabled)
+        let item = app.buttons["catalog.item"].firstMatch
+        open(browse, expecting: item)
+        let id = item.label
+        XCTAssertFalse(id.isEmpty)
+        capture("Public provider catalog")
+        open(item, expecting: browse)
+        XCTAssertEqual(element("provider.model", in: app).value as? String, id)
+        XCTAssertFalse(app.buttons["provider.save"].firstMatch.isEnabled)
+        XCTAssertFalse(app.buttons["provider.test"].isEnabled)
+    }
+
     @MainActor func testEmbeddedGPTSetupRequiresExplicitCredentials() {
         let app = launch()
         open(app.buttons["welcome.models"], expecting: app.buttons["models.gpt"])
@@ -275,7 +298,7 @@ final class OpenBotUITests: XCTestCase {
 
     @MainActor func testBotReadsRealLinksAndCitesBothPages() throws {
         let app = try browserTask("Read https://example.org and follow the first link")
-        app.buttons["web.run"].press(forDuration: 0.17)
+        startBrowserTask(in: app)
         XCTAssertTrue(app.buttons["web.saved.1"].waitForExistence(timeout: 100))
         waitFor(app.buttons["web.saved.0"])
         message("Ready on device", in: app)
@@ -307,7 +330,7 @@ final class OpenBotUITests: XCTestCase {
     @MainActor func testRealOnDeviceModelReadsLiveWebsite() throws {
         let app = try browserTask(
             "Summarize https://example.org in one sentence", arguments: ["--offline-check"])
-        app.buttons["web.run"].press(forDuration: 0.17)
+        startBrowserTask(in: app)
         XCTAssertTrue(app.buttons["web.saved.0"].waitForExistence(timeout: 160))
         let response = app.descendants(matching: .any).matching(
             NSPredicate(

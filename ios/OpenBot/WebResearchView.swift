@@ -21,6 +21,21 @@ struct WebResearchView: View {
     @FocusState private var typing: Bool
 
     private var target: URL? { try? WebDestination.destination(input, engine: engine) }
+    private var reader: Room? {
+        guard let identity = intent.researcher else { return app.room(roomID) }
+        guard let bot = app.room(identity.id), BotIdentity(bot) == identity, !bot.isGroup, !bot.hidden else {
+            return nil
+        }
+        return bot
+    }
+    private var needsDraft: Bool {
+        app.room(roomID)?.isGroup != false || app.room(roomID)?.modelID != nil || reader?.modelID != nil
+            || browser.profile != nil
+    }
+    private var mayRead: Bool {
+        guard let room = app.room(roomID), let reader else { return false }
+        return !app.running(roomID) && !app.running(reader.id) && !room.draft.hasWebSources && !busy
+    }
 
     var body: some View {
         NavigationStack {
@@ -37,7 +52,7 @@ struct WebResearchView: View {
                     }
                     ResearchPage(browser: browser)
                     Divider()
-                    if let bot = app.room(roomID), navigator.trail != nil || navigator.paused {
+                    if let bot = reader, navigator.trail != nil || navigator.paused {
                         BrowserProgress(
                             navigator: navigator, bot: bot, browser: browser,
                             resume: { beginTask(at: nil) }, finish: { finishTask($0, answer: false) })
@@ -80,7 +95,7 @@ struct WebResearchView: View {
                 if original == nil {
                     input = intent.address
                     original = app.room(roomID)?.draft
-                    if app.room(roomID)?.saveWebsiteData == true {
+                    if intent.researcher == nil && app.room(roomID)?.saveWebsiteData == true {
                         browser = ResearchBrowser(profile: roomID)
                     }
                     typing = input.isEmpty
@@ -153,7 +168,7 @@ struct WebResearchView: View {
     private var introduction: some View {
         ScrollView {
             VStack(spacing: 16) {
-                if let bot = app.room(roomID) {
+                if let bot = reader {
                     Portrait(room: bot, size: 62).padding(.top, 22)
                     Text("Browse with \(bot.name)").font(.title2.bold())
                     Text(
@@ -166,11 +181,11 @@ struct WebResearchView: View {
                         Label("Let \(bot.name) browse", systemImage: "globe")
                             .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .disabled(target == nil || busy || app.running(roomID) || bot.draft.hasWebSources)
+                    .disabled(target == nil || !mayRead)
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .accessibilityIdentifier("web.run")
                     Text(
-                        bot.isGroup || bot.modelID != nil || browser.profile != nil
+                        needsDraft
                             ? "The bot chooses links locally. Review the sources in your draft before sending."
                             : "The bot will answer in this chat on your iPhone and save cited excerpts."
                     )
@@ -189,25 +204,36 @@ struct WebResearchView: View {
                 .accessibilityIdentifier("web.open")
                 .disabled(input.trimmed.isEmpty)
                 .buttonStyle(.bordered).controlSize(.large)
-                Toggle(
-                    "Keep website data for this chat",
-                    isOn: Binding(
-                        get: { browser.profile != nil },
-                        set: { enabled in
-                            do {
-                                try app.change { state in state.edit(roomID) { $0.saveWebsiteData = enabled } }
-                                browser = ResearchBrowser(profile: enabled ? roomID : nil)
-                            } catch { problem = error.localizedDescription }
-                        })
-                )
-                .font(.subheadline).disabled(busy).accessibilityIdentifier("web.persist")
-                Text(
-                    browser.profile == nil
-                        ? "Private browsing. Website data from this session is discarded when you close it."
-                        : "Cookies and site storage stay on this iPhone for this chat. You can clear them in Browser settings."
-                )
-                .font(.footnote).foregroundStyle(.secondary)
-                if let sources = app.room(roomID)?.posts.reversed().compactMap(\.webSources).flatMap({ $0 }),
+                if let researcher = intent.researcher {
+                    Label(
+                        "\(researcher.name) will send the answer back to \(app.room(roomID)?.name ?? "this chat"). Both chats will keep the excerpts. This task uses a private browser.",
+                        systemImage: "bubble.left.and.bubble.right"
+                    )
+                    .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Toggle(
+                        "Keep website data for this chat",
+                        isOn: Binding(
+                            get: { browser.profile != nil },
+                            set: { enabled in
+                                do {
+                                    try app.change { state in
+                                        state.edit(roomID) { $0.saveWebsiteData = enabled }
+                                    }
+                                    browser = ResearchBrowser(profile: enabled ? roomID : nil)
+                                } catch { problem = error.localizedDescription }
+                            })
+                    )
+                    .font(.subheadline).disabled(busy).accessibilityIdentifier("web.persist")
+                    Text(
+                        browser.profile == nil
+                            ? "Private browsing. Website data from this session is discarded when you close it."
+                            : "Cookies and site storage stay on this iPhone for this chat. You can clear them in Browser settings."
+                    )
+                    .font(.footnote).foregroundStyle(.secondary)
+                }
+                if intent.researcher == nil,
+                    let sources = app.room(roomID)?.posts.reversed().compactMap(\.webSources).flatMap({ $0 }),
                     !sources.isEmpty
                 {
                     Divider()
@@ -260,14 +286,14 @@ struct WebResearchView: View {
                 .labelStyle(.iconOnly).frame(width: 40, height: 44)
             }
             Spacer()
-            if navigator.trail == nil, let bot = app.room(roomID), !bot.draft.hasWebSources {
+            if navigator.trail == nil, let bot = reader, app.room(roomID)?.draft.hasWebSources == false {
                 Button {
                     beginTask(at: nil)
                 } label: {
                     Label("Let \(bot.name) browse from here", systemImage: "sparkle.magnifyingglass")
                         .labelStyle(.iconOnly).frame(width: 40, height: 44)
                 }
-                .disabled(!browser.readable || browser.loading || busy || app.running(roomID))
+                .disabled(!browser.readable || browser.loading || !mayRead)
                 .accessibilityIdentifier("web.continueHere")
             }
             Button {
@@ -298,7 +324,7 @@ struct WebResearchView: View {
     }
 
     private func beginTask(at url: URL?) {
-        guard let bot = app.room(roomID), !busy else { return }
+        guard let bot = reader, mayRead else { return }
         typing = false
         if navigator.trail == nil {
             guard browser.address != nil || url != nil else { return }
@@ -322,16 +348,26 @@ struct WebResearchView: View {
             return
         }
         do {
-            let next = try trail.draft(updating: original)
+            var next = try trail.draft(updating: original)
+            if intent.researcher != nil {
+                next.text = intent.addressQuestion(trail.question)
+            }
+            let turn = try preparedTask(next, in: bot)
             try app.change { state in state.edit(roomID) { $0.draft = next } }
-            if answer && !bot.isGroup && bot.modelID == nil {
-                let turn = try app.prepare(roomID)
-                guard turn.remote.isEmpty else { throw BotError("Review these sources before sending.") }
+            if answer && !needsDraft && turn.remote.isEmpty {
                 try app.send(turn)
                 ActivityHub.shared.followReply(app, room: roomID)
             }
             dismiss()
         } catch { problem = error.localizedDescription }
+    }
+
+    private func preparedTask(_ draft: Draft, in bot: Room) throws -> Turn {
+        let turn = try Turn(bot, in: app.state, draft: draft, interactive: true)
+        guard turn.team?.opening?.recipient == intent.researcher?.id else {
+            throw BotError("The intended researcher changed. Return to chat and check the recipient.")
+        }
+        return turn
     }
 
     private func clearData() async {
@@ -352,8 +388,12 @@ struct WebResearchView: View {
         }
         var draft = original
         try draft.addSource(source)
-        if WebIntent.suggest(original) != nil || draft.text.trimmed.isEmpty {
-            draft.text = intent.question.trimmed.isEmpty ? "Summarize the attached sources." : intent.question
+        if WebIntent.suggest(original) != nil || draft.text.trimmed.isEmpty || intent.researcher != nil {
+            draft.text = intent.addressQuestion(
+                intent.question.trimmed.isEmpty ? "Summarize the attached sources." : intent.question)
+        }
+        if intent.researcher != nil, let bot = app.room(roomID) {
+            _ = try preparedTask(draft, in: bot)
         }
         try app.change { state in state.edit(roomID) { $0.draft = draft } }
         attached = true

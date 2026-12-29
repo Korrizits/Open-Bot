@@ -60,6 +60,26 @@ final class DelegationUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", text)).firstMatch
     }
 
+    @MainActor func testAssignedResearchUsesRealBrowserThenRepliesInBothChats() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
+            "Opt in with TEST_RUNNER_OPENBOT_LIVE_WEB=1 for the live public site.")
+        let app = launch()
+        _ = enter("Ask Robin to read https://example.org", in: app)
+        let run = app.buttons["web.run"]
+        open(app.buttons["chat.send"], showing: run)
+        XCTAssertTrue(run.label.contains("Robin"))
+        XCTAssertFalse(app.buttons["bot.review"].exists)
+        capture("Research with Robin")
+        startBrowserTask(in: app)
+        waitFor(reply("Robin verified the domain is a documentation example [1].", in: app))
+        capture("Cited result in Scout")
+        openRobin(in: app)
+        waitFor(app.buttons["web.saved.0"].firstMatch)
+        waitFor(reply("The example domain is for documentation [1].", in: app))
+        capture("Source in Robin")
+    }
+
     @MainActor func testModelChoosesAnotherBotWithoutAnOwnerRelay() {
         let app = launch()
         _ = enter("Plan the hike.", in: app)
