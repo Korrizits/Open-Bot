@@ -1,0 +1,13 @@
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.mobileprovision
+*.xcarchive/
+*.ipa
+*.cer
+*.p12
+*.entitlements.local
+*.xcconfig.local
+!OpenBot/Assets.xcassets/AppIcon.appiconset/OpenBot.png
