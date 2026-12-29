@@ -258,6 +258,78 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
     }
 
+    @MainActor func testModelCheckIsExplicitAndDoesNotSendOrClearTheChatDraft() {
+        let app = launch(["--chat-preview", "--photo-review"])
+        let prompt = element("chat.prompt", in: app)
+        waitFor(prompt)
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
+        open(app.buttons["home.settings"], expecting: app.buttons["Models"])
+        let manage = app.buttons.matching(identifier: "models.manage").firstMatch
+        open(app.buttons["Models"], expecting: manage)
+        let check = app.buttons.matching(identifier: "connection.test").firstMatch
+        open(manage, expecting: check)
+        XCTAssertFalse(element("connection.success", in: app).exists)
+        open(check, expecting: app.alerts.firstMatch)
+        XCTAssertTrue(
+            app.alerts.firstMatch.staticTexts.matching(
+                NSPredicate(
+                    format: "label CONTAINS %@ AND label CONTAINS %@", "example.org", "Reply with OK.")
+            ).firstMatch.exists)
+        capture("Confirm connection check")
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(element("connection.success", in: app).exists)
+        open(check, expecting: app.alerts.buttons["Send test"])
+        open(app.alerts.buttons["Send test"], expecting: element("connection.success", in: app))
+        capture("Connection received reply")
+        let toggle = app.switches.matching(identifier: "connection.stream").firstMatch
+        waitFor(toggle)
+        toggle.tap()
+        let save = app.buttons.matching(identifier: "connection.save").firstMatch
+        waitFor(save)
+        XCTAssertFalse(check.isEnabled)
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(check.isEnabled)
+        XCTAssertFalse(element("connection.success", in: app).exists)
+        open(app.buttons["connection.close"], expecting: manage)
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["settings.connected"])
+        dismissSheet(app.buttons["Done"], returningTo: app.buttons["home.settings"])
+        open(
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Scout")).firstMatch,
+            expecting: prompt)
+        XCTAssertEqual(prompt.value as? String, "Which color is this?")
+        XCTAssertFalse(app.staticTexts["OK"].exists)
+    }
+
+    @MainActor func testTimeInAnotherCityUsesLocalAnswerAndClockSharingIsOffByDefault() {
+        let app = launch()
+        let prompt = element("chat.prompt", in: app)
+        open(app.buttons["welcome.start"], expecting: prompt)
+        send("What time is it in Tokyo?", in: app)
+        let clock = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Asia/Tokyo")).firstMatch
+        waitFor(clock)
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+        capture("Offline city time")
+        open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
+        let settings = element("settings.region", in: app)
+        open(app.buttons["home.settings"], expecting: settings)
+        let zone = element("region.zone", in: app)
+        open(settings, expecting: zone)
+        let include = app.switches.matching(identifier: "region.context").firstMatch
+        waitFor(include)
+        XCTAssertEqual(include.value as? String, "0")
+        capture("Bot language and time")
+        open(zone, expecting: app.searchFields.firstMatch)
+        type("Tokyo", into: app.searchFields.firstMatch, in: app)
+        let tokyo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Asia/Tokyo")).firstMatch
+        open(tokyo, expecting: zone)
+        XCTAssertTrue(app.searchFields.firstMatch.waitForNonExistence(timeout: 10))
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label == %@", "Asia/Tokyo")).firstMatch)
+        XCTAssertEqual(include.value as? String, "0")
+    }
+
     @MainActor func testPublicProviderCatalogOnPhoneWithoutSendingCredentials() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
