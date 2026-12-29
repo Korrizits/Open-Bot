@@ -1,0 +1,189 @@
+import XCTest
+
+final class OpenBotUITests: XCTestCase {
+    @MainActor private func launch(_ arguments: [String] = []) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test"] + arguments
+        app.launch()
+        return app
+    }
+
+    @MainActor private func capture(_ label: String) {
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = label
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
+    @MainActor private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    @MainActor private func waitFor(_ view: XCUIElement) {
+        XCTAssertTrue(view.waitForExistence(timeout: 30), "Missing \(view)")
+    }
+
+    // A simulator under memory pressure can lose a touch while the keyboard
+    // or a system animation is settling. Retry navigation only while the
+    // source control is still active and the destination is still absent.
+    @MainActor private func open(_ control: XCUIElement, expecting destination: XCUIElement) {
+        waitFor(control)
+        control.tap()
+        if destination.waitForExistence(timeout: 7) { return }
+        if control.exists && control.isHittable && control.isEnabled && !destination.exists {
+            control.press(forDuration: 0.17)
+        }
+        waitFor(destination)
+    }
+
+    @MainActor private func message(_ text: String, in app: XCUIApplication) {
+        let target = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", text))
+            .firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 30), "Missing chat result: \(text)")
+    }
+
+    @MainActor private func type(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
+        waitFor(field)
+        field.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) {
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5)).tap()
+        }
+        field.typeText(text)
+    }
+
+    @MainActor private func send(_ text: String, in app: XCUIApplication) {
+        let prompt = element("chat.prompt", in: app)
+        type(text, into: prompt, in: app)
+        let send = element("chat.send", in: app)
+        waitFor(send)
+        XCTAssertTrue(send.isEnabled)
+        send.press(forDuration: 0.18)
+        if !send.waitForNonExistence(timeout: 6), send.exists, send.isHittable,
+            prompt.value as? String == text
+        {
+            send.tap()
+        }
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10), "Sending must clear the draft")
+    }
+
+    @MainActor func testPrivateConversation() {
+        let app = launch()
+        let first = app.buttons["welcome.start"]
+        waitFor(first)
+        capture("Welcome")
+        open(first, expecting: app.buttons["chat.details"])
+        capture("Empty chat")
+        send("Remember that Friday is free.", in: app)
+        message("I’ll remember that in this chat.", in: app)
+        send("What do you remember?", in: app)
+        message("1. Friday is free.", in: app)
+        send("/stats one two three", in: app)
+        message("3 words · 13 characters", in: app)
+        send("Hold", in: app)
+        message("Preparing", in: app)
+        send("Stop now", in: app)
+        message("Stopped.", in: app)
+        send("Try this", in: app)
+        message("Ready on device", in: app)
+        capture("Conversation")
+        open(app.buttons["chat.details"], expecting: element("profile.name", in: app))
+        capture("Profile")
+        app.buttons["profile.save"].tap()
+        waitFor(element("chat.actions", in: app))
+    }
+
+    @MainActor func testBotCreationAndModelList() {
+        let app = launch()
+        let details = app.buttons["chat.details"]
+        open(app.buttons["welcome.start"], expecting: details)
+        open(app.navigationBars.buttons.firstMatch, expecting: app.buttons["home.add"])
+        open(app.buttons["home.add"], expecting: app.buttons["New Bot"])
+        let field = element("profile.name", in: app)
+        open(app.buttons["New Bot"], expecting: field)
+        type("Scout", into: field, in: app)
+        open(app.buttons["profile.save"], expecting: details)
+        open(app.navigationBars.buttons.firstMatch, expecting: app.buttons["home.settings"])
+        capture("Bot list")
+        open(app.buttons["home.settings"], expecting: app.buttons["Models"])
+        open(app.buttons["Models"], expecting: app.buttons["models.add"])
+        capture("On-device mode")
+        let name = element("model.name", in: app)
+        open(app.buttons["models.add"], expecting: name)
+        XCTAssertEqual(name.value as? String, "CLIProxyAPI")
+        XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
+        capture("Connection")
+    }
+
+    @MainActor func testPreviewConversation() {
+        let app = launch(["--chat-preview"])
+        waitFor(app.staticTexts["Keep the list handy, please."])
+        capture("Chat preview")
+        open(app.buttons["chat.plus"], expecting: app.buttons["Offline tools"])
+        capture("Composer tools")
+    }
+
+    @MainActor func testOfflineToolWithProductionDriver() {
+        let app = launch(["--offline-check"])
+        open(app.buttons["welcome.start"], expecting: app.buttons["chat.details"])
+        send("/stats one two three", in: app)
+        message("3 words · 13 characters", in: app)
+    }
+
+    @MainActor func testAppleIntelligenceWhenAvailable() throws {
+        let app = launch(["--offline-check"])
+        open(app.buttons["welcome.start"], expecting: app.buttons["chat.details"])
+        if app.staticTexts["Available offline"].waitForExistence(timeout: 2) {
+            throw XCTSkip("The system reports that its on-device model is unavailable.")
+        }
+        send("What is 7 plus 4? Reply in digits only.", in: app)
+        let answer = app.descendants(matching: .any)
+            .matching(
+                NSPredicate(
+                    format: "identifier == %@ AND label != %@ AND label != %@", "message.bot", "Thinking", "")
+            )
+            .firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 60), "Missing on-device result.")
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 30))
+        capture("Apple Intelligence")
+        if answer.label.hasPrefix("Apple Intelligence couldn’t load its on-device model.") {
+            XCTAssertTrue(app.buttons["Try again"].exists)
+            throw XCTSkip("Apple’s model catalog is missing from this runtime.")
+        }
+        XCTAssertTrue(answer.label.contains("11"), "Unexpected on-device response: \(answer.label)")
+    }
+
+    @MainActor func testTextExportAndLocalLinkReview() {
+        let app = launch(["--chat-preview", "--reply-cards"])
+        let link = app.buttons["message.link"]
+        waitFor(link)
+        waitFor(app.buttons["message.export"])
+        capture("Text and link cards")
+        open(link, expecting: app.buttons["Open in browser"])
+        app.buttons["Keep chatting"].tap()
+        XCTAssertTrue(app.buttons["Open in browser"].waitForNonExistence(timeout: 8))
+        waitFor(app.buttons["message.export"])
+    }
+
+    @MainActor func testDynamicIslandOnIPhone17Pro() async throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone18,1" else {
+            throw XCTSkip("This test uses the iPhone 17 Pro island position.")
+        }
+        let app = launch(["--test-island"])
+        waitFor(app.buttons["welcome.start"])
+        waitFor(app.staticTexts["Live Activity started"])
+        app.buttons["OK"].tap()
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(
+            app.wait(for: .runningBackground, timeout: 12) || app.state == .runningBackgroundSuspended)
+        try await Task.sleep(for: .seconds(2))
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        capture("Compact activity")
+        let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.295, dy: 0.038))
+        island.press(forDuration: 0.8)
+        try await Task.sleep(for: .milliseconds(800))
+        capture("Dynamic Island")
+        app.activate()
+        waitFor(app.buttons["welcome.start"])
+    }
+}

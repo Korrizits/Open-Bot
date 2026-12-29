@@ -1,14 +1,17 @@
 #if DEBUG && targetEnvironment(simulator)
     import ActivityKit
     import Foundation
-
     // Simulator-only launch fixtures use a disposable, isolated storage path.
     // No testing flags or synthetic generations are compiled into an IPA.
     @MainActor enum SimulatorChecks {
         static func workspace() throws -> Workshop? {
             guard CommandLine.arguments.contains("--ui-test") else { return nil }
             let root = URL.temporaryDirectory.appendingPathComponent("ui-" + UUID().uuidString)
-            let app = try Workshop(disk: WorkspaceDisk(directory: root), engine: TestModel())
+            let disk = WorkspaceDisk(directory: root)
+            if CommandLine.arguments.contains("--offline-check") {
+                return try Workshop(disk: disk)
+            }
+            let app = try Workshop(disk: disk, engine: TestModel())
             if CommandLine.arguments.contains("--chat-preview") {
                 try app.change { state in
                     state.welcomed = true
@@ -29,6 +32,24 @@
                                 text: "You can save it as a note or add it to Reminders from the + menu.",
                                 author: id, authorName: room.name),
                         ]
+                        if CommandLine.arguments.contains("--reply-cards") {
+                            room.posts = [
+                                Post(role: .user, text: "Could you make a packing list I can save?"),
+                                Post(
+                                    role: .bot,
+                                    text: """
+                                        **Day hike**
+
+                                        • Refillable water bottle
+                                        • Trail mix
+                                        • Spare socks
+                                        • Rain shell
+                                        • Charged phone
+
+                                        Review the [trail map](https://example.org/trail-map) before you go.
+                                        """, author: id, authorName: room.name),
+                            ]
+                        }
                     }
                 }
             }

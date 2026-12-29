@@ -21,6 +21,13 @@
             remoteGlobalIDString = A00000000000000000000003;
             remoteInfo = OpenBotActivity;
         };
+        100000000000000000000003 = {
+            isa = PBXContainerItemProxy;
+            containerPortal = A00000000000000000000001;
+            proxyType = 1;
+            remoteGlobalIDString = A00000000000000000000002;
+            remoteInfo = OpenBot;
+        };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -40,6 +47,7 @@
         C00000000000000000000005 /* OpenBot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenBot.app; sourceTree = BUILT_PRODUCTS_DIR; };
         C00000000000000000000006 /* App.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = App.plist; sourceTree = "<group>"; };
         C00000000000000000000007 /* Activity.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Activity.plist; sourceTree = "<group>"; };
+        100000000000000000000001 /* OpenBotUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OpenBotUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -47,11 +55,13 @@
         B00000000000000000000002 /* Core */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Core; sourceTree = "<group>"; };
         B00000000000000000000003 /* Live */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Live; sourceTree = "<group>"; };
         B00000000000000000000004 /* Activity */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Activity; sourceTree = "<group>"; };
+        100000000000000000000002 /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
         B00000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         B00000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        100000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -62,6 +72,7 @@
                 B00000000000000000000002 /* Core */,
                 B00000000000000000000003 /* Live */,
                 B00000000000000000000004 /* Activity */,
+                100000000000000000000002 /* UITests */,
                 C00000000000000000000006 /* App.plist */,
                 C00000000000000000000007 /* Activity.plist */,
                 B00000000000000000000008 /* Products */,
@@ -70,7 +81,7 @@
         };
         B00000000000000000000008 /* Products */ = {
             isa = PBXGroup;
-            children = (C00000000000000000000005, C00000000000000000000002, );
+            children = (C00000000000000000000005, C00000000000000000000002, 100000000000000000000001, );
             name = Products;
             sourceTree = "<group>";
         };
@@ -101,6 +112,18 @@
             productReference = C00000000000000000000002;
             productType = "com.apple.product-type.app-extension";
         };
+        100000000000000000000008 /* OpenBotUITests */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 100000000000000000000009;
+            buildPhases = (100000000000000000000007, 100000000000000000000005, 100000000000000000000006, );
+            buildRules = ();
+            dependencies = (100000000000000000000004, );
+            fileSystemSynchronizedGroups = (100000000000000000000002, );
+            name = OpenBotUITests;
+            productName = OpenBotUITests;
+            productReference = 100000000000000000000001;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -117,22 +140,25 @@
             productRefGroup = B00000000000000000000008;
             projectDirPath = "";
             projectRoot = "";
-            targets = (A00000000000000000000002, A00000000000000000000003, );
+            targets = (A00000000000000000000002, A00000000000000000000003, 100000000000000000000008, );
         };
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
         D00000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         D00000000000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        100000000000000000000006 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
         D00000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         D00000000000000000000002 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        100000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
         C00000000000000000000008 = {isa = PBXTargetDependency; target = A00000000000000000000003; targetProxy = C00000000000000000000003; };
+        100000000000000000000004 = {isa = PBXTargetDependency; target = A00000000000000000000002; targetProxy = 100000000000000000000003; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -224,12 +250,33 @@
             };
             name = Release;
         };
+        10000000000000000000000A = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                GENERATE_INFOPLIST_FILE = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = "$(OPENBOT_BUNDLE_ID).uitests";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                TEST_TARGET_NAME = OpenBot;
+            };
+            name = Debug;
+        };
+        10000000000000000000000B = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                GENERATE_INFOPLIST_FILE = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = "$(OPENBOT_BUNDLE_ID).uitests";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                TEST_TARGET_NAME = OpenBot;
+            };
+            name = Release;
+        };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
         E00000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (F00000000000000000000001, F00000000000000000000002, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
         E00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (F00000000000000000000003, F00000000000000000000004, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
         E00000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (F00000000000000000000005, F00000000000000000000006, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        100000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (10000000000000000000000A, 10000000000000000000000B, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
     };
     rootObject = A00000000000000000000001;

@@ -71,8 +71,7 @@ fixture.listen(0, "127.0.0.1", () => {
       "ios",
       "--scratch-path",
       "build/ios-work/SwiftPM",
-      "--filter",
-      "directLoopback",
+      ...(process.argv.includes("--all") ? [] : ["--filter", "directLoopback"]),
     ],
     {
       cwd: root,

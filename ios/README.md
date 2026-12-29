@@ -63,12 +63,13 @@ Run from the repository root on a Mac with Xcode selected.
 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --jobs 2
 OPENBOT_IOS_APPLE=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --jobs 2
 node ios/Scripts/test-proxy.cjs
+OPENBOT_IOS_APPLE=1 node ios/Scripts/test-proxy.cjs --all
 ios/Scripts/package.sh
 ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.3.0-iPhone-unsigned.ipa
 ```
 
-The second command opts into one real arithmetic request to the Mac’s on-device model through the same Swift driver. The optional Node test uses a temporary loopback endpoint with synthetic data to exercise all four wire formats and reject redirects. Node is only a test tool. Neither Node nor a companion app is part of the IPA.
+The second command opts into one real arithmetic request to the Mac’s on-device model through the same Swift driver. The optional Node test uses a temporary loopback endpoint with synthetic data to exercise all four wire formats and reject redirects. The fourth command runs both checks together with the full Swift suite. Node is only a test tool. Neither Node nor a companion app is part of the IPA.
 
-Run scheme tests on an iPhone 17 Pro simulator using ⌘U. UI tests use disposable storage. Offline tool coverage exercises the production driver and generated chat tests use deterministic replies. The activity test publishes real ActivityKit state and verifies both intent handlers with synthetic input. Tests never request the microphone or use provider accounts. Use a paired iPhone for audio routing, speech, Lock Screen authentication and actual model availability.
+Run scheme tests on an iPhone 17 Pro simulator using ⌘U. UI tests use disposable storage. The Apple Intelligence test sends a synthetic arithmetic question to the system model when available. The offline tool test also exercises the production driver. Other generated chat tests use deterministic replies. The activity test publishes real ActivityKit state and verifies both intent handlers with synthetic input. Tests never request the microphone or use provider accounts. Use a paired iPhone for audio routing, speech, Lock Screen authentication and device-specific model availability.
 
 The release packaging script checks both arm64 iPhone binaries and the extension metadata, rejects simulator fixtures and signing materials, and writes the unsigned IPA to `build/ios-work/release/`.
