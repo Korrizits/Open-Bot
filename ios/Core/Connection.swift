@@ -26,6 +26,7 @@ struct Connection: Identifiable, Equatable, Codable {
     var hasKey = false
 
     static let presets: [Connection] = [
+        Connection(name: "CLIProxyAPI", format: .chat, base: "http://127.0.0.1:8317/v1", model: ""),
         Connection(name: "xAI", format: .chat, base: "https://api.x.ai/v1", model: ""),
         Connection(name: "OpenAI", format: .responses, base: "https://api.openai.com/v1", model: ""),
         Connection(name: "Anthropic", format: .messages, base: "https://api.anthropic.com/v1", model: ""),
@@ -48,18 +49,32 @@ struct Connection: Identifiable, Equatable, Codable {
         guard !item.model.contains(where: \.isNewline), !item.name.contains(where: \.isNewline) else {
             throw BotError("Keep the name and model ID on one line.")
         }
-        let value = try base.checked("an HTTPS base URL", limit: 2048)
+        let value = try base.checked("a base URL", limit: 2048)
         guard !value.contains("\\"),
             let parts = URLComponents(string: value, encodingInvalidCharacters: false),
-            parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty,
+            let host = parts.host, !host.isEmpty,
+            parts.scheme?.lowercased() == "https"
+                || (parts.scheme?.lowercased() == "http"
+                    && ["127.0.0.1", "localhost"].contains(host.lowercased())),
             parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
             !parts.path.components(separatedBy: "/").contains(".."),
             (1...65535).contains(parts.port ?? 443),
             let url = parts.url
         else {
-            throw BotError("Enter an HTTPS base URL without credentials, a query, or a fragment.")
+            throw BotError(
+                "Use HTTPS for other devices or HTTP on iPhone loopback. Remove credentials, query, and fragment."
+            )
         }
-        item.base = url.absoluteString
+        if url.scheme?.lowercased() == "http" {
+            // Pin the explicit loopback exception to one address rather than
+            // trusting name resolution or permitting cleartext LAN requests.
+            var local = parts
+            local.host = "127.0.0.1"
+            guard let endpoint = local.url else { throw BotError("Invalid loopback URL.") }
+            item.base = endpoint.absoluteString
+        } else {
+            item.base = url.absoluteString
+        }
         while item.base.hasSuffix("/") { item.base.removeLast() }
         if item.base.hasSuffix("/" + format.suffix) { item.base.removeLast(format.suffix.count + 1) }
         if format == .ollama && item.base.hasSuffix("/api") { item.base.removeLast(4) }

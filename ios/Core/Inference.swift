@@ -64,7 +64,9 @@ private actor OnDeviceModel {
         try Task.checkCancellation()
         busy = true
         defer { busy = false }
-        if let unavailable = OnDeviceStatus.reason { throw BotError(unavailable) }
+        if let unavailable = OnDeviceStatus.reason {
+            throw BotError(unavailable + "\n\n" + OfflineTool.guide)
+        }
         let prompt = try generation.localPrompt()
         let session = LanguageModelSession(
             model: SystemLanguageModel.default, instructions: generation.instructions)

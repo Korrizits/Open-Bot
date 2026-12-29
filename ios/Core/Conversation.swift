@@ -2,6 +2,7 @@ import Foundation
 
 enum LocalCommand: Equatable {
     case stop
+    case local(OfflineTool, String)
     case remember(String)
     case recall
     case forget(String)
@@ -41,6 +42,7 @@ enum LocalCommand: Equatable {
 
     func perform(in room: inout Room, running: Bool) throws -> String {
         switch self {
+        case .local(let tool, let input): return tool.run(input, room: room)
         case .stop: return running ? "Stopped." : "Nothing is running."
         case .remember(let value):
             let item = try value.checked("a memory", limit: 600)
@@ -192,9 +194,13 @@ struct Turn: Equatable, Sendable {
         }
         roomID = room.id
         self.draft = draft
-        command =
-            draft.attachments.isEmpty && draft.quote == nil
-            ? LocalCommand.parse(draft.text, personal: !room.isGroup) : nil
+        if let (tool, input) = OfflineTool.parse(draft.text) {
+            command = .local(tool, input)
+        } else {
+            command =
+                draft.attachments.isEmpty && draft.quote == nil
+                ? LocalCommand.parse(draft.text, personal: !room.isGroup) : nil
+        }
         if command != nil {
             speakers = []
             return
