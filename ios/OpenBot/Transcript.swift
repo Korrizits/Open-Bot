@@ -128,7 +128,7 @@ struct ThreadView: View {
             haptics && wasRunning && !isRunning && room.posts.last?.role == .bot
                 && room.posts.last?.status == .done
         }
-        .sheet(item: $page) { PageViewer(chat: room.id, route: $0) }
+        .sheet(item: $page) { PageViewer(chat: room.id, route: $0, thread: thread) }
         .sheet(item: $scheduled) { RoutineSheet(route: $0, thread: thread) }
         .sheet(item: $selection) { message in
             TextSelectionSheet(value: message.text, insert: insert)

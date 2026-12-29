@@ -90,7 +90,7 @@ struct BotLibrary: View {
             let grouped = Dictionary(grouping: items) { Calendar.current.startOfDay(for: $0.date) }
             sections = grouped.keys.sorted(by: >).map { DaySection(id: $0, rows: grouped[$0] ?? []) }
         }
-        .sheet(item: $page) { PageViewer(chat: id, route: $0) }
+        .sheet(item: $page) { PageViewer(chat: id, route: $0, thread: thread) }
         .sheet(item: $file) { FilePreview(room: id, file: $0, thread: thread) }
         .sheet(item: $source) { SavedSource(item: $0, roomID: id, thread: thread) }
         .sheet(item: $site) { destination in LibraryLink(chat: id, item: destination, thread: thread) }

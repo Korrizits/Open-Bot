@@ -201,7 +201,7 @@ extension Workshop {
 
     // Attach a copy through the normal document path. A subsequent page edit
     // cannot silently replace text that was already reviewed in the composer.
-    func attachPage(_ page: BotPage, excerpt: String, to id: UUID) throws {
+    func attachPage(_ page: BotPage, excerpt: String, to id: UUID, thread: UUID? = nil) throws {
         guard room(id)?.savedPages.contains(page) == true else {
             throw BotError("Review the updated page first.")
         }
@@ -209,6 +209,6 @@ extension Workshop {
         let bytes = Data(text.utf8)
         let file = Document(
             name: page.current.fileName + ".txt", kind: .text, byteCount: bytes.count, text: text)
-        try attach(file, bytes: bytes, to: id)
+        try attach(file, bytes: bytes, to: id, thread: thread)
     }
 }
