@@ -7,6 +7,10 @@ struct MailDraft: Codable, Equatable, Sendable {
     var subject = ""
     var body = ""
     var edited = false
+    enum Handoff: String, Codable, Sendable { case saved, queued }
+    // The system editor can change the content after Open Bot hands it off.
+    // This is the state of that handoff, never a delivery receipt.
+    var handoff: Handoff?
 
     static let instruction = """
 
@@ -79,8 +83,31 @@ struct MailDraft: Codable, Equatable, Sendable {
 
 extension Workshop {
     func editMail(_ next: MailDraft, for post: UUID, replacing previous: MailDraft, in id: UUID) throws {
+        guard previous.handoff == nil, next.handoff == nil else {
+            throw BotError("Start a new draft to make changes after opening this one in Mail.")
+        }
         var value = try next.checked()
         value.edited = true
+        try updateMail(value, for: post, replacing: previous, in: id)
+    }
+
+    func handMailToSystem(
+        _ outcome: MailDraft.Handoff, for post: UUID, replacing previous: MailDraft, in id: UUID
+    ) throws {
+        guard previous.handoff == nil else { throw BotError("This draft was already handed to Mail.") }
+        var copy = previous
+        copy.handoff = outcome
+        try updateMail(copy, for: post, replacing: previous, in: id)
+    }
+
+    func discardMail(for post: UUID, replacing previous: MailDraft, in id: UUID) throws {
+        guard previous.handoff == nil else { throw BotError("Manage this message in Mail.") }
+        try updateMail(nil, for: post, replacing: previous, in: id)
+    }
+
+    private func updateMail(_ value: MailDraft?, for post: UUID, replacing previous: MailDraft, in id: UUID)
+        throws
+    {
         try change { state in
             guard let room = state.room(id), !room.isGroup, let current = room.post(post),
                 current.role == .bot, current.status == .done, current.mail == previous,

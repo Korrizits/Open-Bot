@@ -6,6 +6,7 @@ struct MailCard: View {
     let post: UUID
     let draft: MailDraft
     @State private var editing = false
+    @State private var discarding = false
     @State private var problem: String?
     @State private var preview: MailPreview?
     @Environment(Workshop.self) private var app
@@ -16,7 +17,13 @@ struct MailCard: View {
                 Image(systemName: "envelope.fill").foregroundStyle(.blue).font(.title3)
                 Text("Mail").font(.subheadline.weight(.semibold))
                 Spacer()
-                Text(draft.edited ? "Saved on iPhone" : "Draft").font(.caption).foregroundStyle(.secondary)
+                Group {
+                    switch draft.handoff {
+                    case .saved: Label("Saved in Mail", systemImage: "tray")
+                    case .queued: Label("Queued in Mail", systemImage: "paperplane")
+                    case nil: Text(draft.edited ? "Saved on iPhone" : "Draft")
+                    }
+                }.font(.caption).foregroundStyle(.secondary)
             }
             if !draft.subject.isEmpty {
                 Text(verbatim: draft.subject).font(.headline).lineLimit(3)
@@ -29,27 +36,45 @@ struct MailCard: View {
             Divider()
             Text(verbatim: draft.body).lineLimit(10).lineSpacing(3)
                 .font(.subheadline).textSelection(.enabled)
-            HStack(spacing: 12) {
-                Button("Edit") { editing = true }.accessibilityIdentifier("mail.edit")
-                ShareLink(item: draft.shareText) {
-                    Label("Share draft", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
+            if draft.handoff != nil {
+                Text("Original draft shown. Check Mail for the latest version and sending status.").font(
+                    .caption
+                ).foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 12) {
+                    Button("Edit") { editing = true }.accessibilityIdentifier("mail.edit")
+                    ShareLink(item: draft.shareText) {
+                        Label("Share draft", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
+                    }
+                    Button("Discard draft", systemImage: "trash", role: .destructive) { discarding = true }
+                        .labelStyle(.iconOnly).accessibilityIdentifier("mail.discard")
+                    Spacer(minLength: 2)
+                    Button {
+                        do {
+                            guard MFMailComposeViewController.canSendMail() else {
+                                throw BotError(
+                                    "Set up an account in Mail or use Share draft to choose another app.")
+                            }
+                            preview = MailPreview(draft: try draft.checked())
+                        } catch { problem = error.localizedDescription }
+                    } label: {
+                        Text("Review in Mail").font(.subheadline.weight(.semibold)).foregroundStyle(
+                            Color(uiColor: .systemBackground))
+                    }
+                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(.primary)
+                    .accessibilityIdentifier("mail.review")
                 }
-                Spacer()
-                Button {
-                    do {
-                        guard MFMailComposeViewController.canSendMail() else {
-                            throw BotError(
-                                "Set up an account in Mail or use Share draft to choose another app.")
-                        }
-                        preview = MailPreview(draft: try draft.checked())
-                    } catch { problem = error.localizedDescription }
-                } label: {
-                    Text("Review in Mail").font(.subheadline.weight(.medium))
-                }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                .accessibilityIdentifier("mail.review")
+                .font(.subheadline.weight(.medium)).tint(.primary)
             }
-            .font(.subheadline.weight(.medium))
+        }
+        .confirmationDialog("Discard this draft?", isPresented: $discarding, titleVisibility: .visible) {
+            Button("Discard draft", role: .destructive) {
+                do { try app.discardMail(for: post, replacing: draft, in: room) } catch {
+                    problem = error.localizedDescription
+                }
+            }.accessibilityIdentifier("mail.discard.confirm")
+        } message: {
+            Text("The original bot reply will stay in chat. Your edits will be removed.")
         }
         .padding(15).frame(maxWidth: 310, alignment: .leading)
         .background(.background, in: .rect(cornerRadius: 20))
@@ -62,7 +87,21 @@ struct MailCard: View {
         .sheet(item: $preview) { selection in
             MailEditor(
                 bodyText: selection.draft.body, subject: selection.draft.subject,
-                recipient: selection.draft.recipient)
+                recipient: selection.draft.recipient
+            ) { result in
+                do {
+                    switch result {
+                    case .saved, .sent:
+                        try app.handMailToSystem(
+                            result == .sent ? .queued : .saved, for: post, replacing: draft, in: room)
+                    case .cancelled: break
+                    case .failed: problem = "Mail couldn’t finish. Check your Outbox before trying again."
+                    @unknown default: problem = "Check the draft in Mail."
+                    }
+                } catch {
+                    problem = "Mail finished, but this card couldn’t update. Check Mail before trying again."
+                }
+            }
         }
         .problem($problem)
     }
