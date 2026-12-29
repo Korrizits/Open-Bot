@@ -10,13 +10,13 @@
 
 Work with a team of bots on Mac, Windows or iPhone. Give each bot a role and a model. Bots can ask one another for help and bring the answer back to your conversation.
 
-[**iPhone 0.7.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.7.0) · [iPhone hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.7.0/SHA256SUMS.txt) · [**Desktop 0.3.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) · [Desktop hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/SHA256SUMS.txt) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
+[**iPhone 0.8.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.8.0) · [iPhone hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.8.0/SHA256SUMS.txt) · [**Desktop 0.3.0**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) · [Desktop hashes](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/SHA256SUMS.txt) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
 | Platform | Package | First launch |
 | --- | --- | --- |
 | Mac · Apple Silicon · macOS 26+ | [Download DMG](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-macOS-arm64.dmg) | Drag Open Bot to Applications. Use Apple Intelligence or connect a model. |
 | Windows 10/11 · x64 | [Download Setup EXE](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-Windows-x64-Setup.exe) | Install for your account. Choose a local endpoint or hosted model. |
-| iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.7.0/Open-Bot-0.7.0-iPhone-unsigned.ipa) | [Sign the app and its components](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
+| iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.8.0/Open-Bot-0.8.0-iPhone-unsigned.ipa) | [Sign the app and its components](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
 
 **Desktop setup** asks you to choose a local copy of the [Grok Bot desktop interface](https://grok.com/bot/download) or approve a direct download of the reviewed 1.16.0 version from the vendor. The installer contains Open Bot and its runtime. The interface stays with you. Open Bot verifies the files before use. Only import software you are entitled to use.
 
@@ -28,7 +28,9 @@ Choose **Use on device** to chat with no server, computer, proxy or account. On 
 
 Create a second bot named Robin. Ask your first bot to **“Ask Robin to read https://example.org and explain the page.”** Open the browser, let Robin browse and follow the handoff in either chat. Both bots can use local models. The website still needs internet access.
 
-Hold a message to reply in a thread or turn a bot answer into a voice memo. Ask a bot to compare two links, read a PDF, or open the browser to keep a page for offline reading.
+To work on a document together, attach it and type **“@Robin find the due date.”** Open the excerpt in either chat to see what was shared. The original stays with the first bot.
+
+Hold a message to reply in a thread or turn a bot answer into a voice memo. Ask a bot to compare two links, read a PDF, or open the browser to keep a page for offline reading. Compare tabs without reloading, save addresses for later or draft text for a blank field on a website. You choose what goes into the field.
 
 Share a photo, PDF, link or selection from another iPhone app. Choose a local bot and it can answer when you reopen Open Bot. You can also let selected bots use the same signed-in browser for a task. Apple Home and direct sharing depend on your signing capabilities.
 
@@ -54,7 +56,7 @@ Use **+** to attach a photo, open a file or choose an iPhone tool. Dictate a mes
 
 ## Model choice
 
-On iPhone, **Settings → Models** offers ChatGPT sign-in, OpenRouter authorization and 31 provider presets. The app embeds CLIProxyAPI request translation and talks directly to the selected provider. Hosted inference needs internet access and appropriate credentials. Leave a bot on **On device** for local inference.
+On iPhone, **Settings → Models** offers ChatGPT sign-in, OpenRouter authorization and 40 provider presets. The app embeds CLIProxyAPI request translation and talks directly to the selected provider. Hosted inference needs internet access and appropriate credentials. Leave a bot on **On device** for local inference. To run your own compact model offline, [import a compatible GGUF file](ios/README.md#import-your-own-model) and choose the bot that should use it.
 
 Custom connections support Chat Completions, Responses, Anthropic Messages and Ollama, plus Gemini on iPhone. Use an exact model ID or request a list from the endpoint. An external CLIProxyAPI instance is optional. `127.0.0.1` always refers to the device running Open Bot. A proxy can forward requests off-device.
 

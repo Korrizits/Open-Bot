@@ -10,8 +10,18 @@ Open Bot is a native SwiftUI app for iOS 26 and newer. It has its own workspace,
 | **Apple Intelligence** | Uses only Apple’s [on-device Foundation Models framework](https://developer.apple.com/documentation/foundationmodels) on a [supported iPhone](https://support.apple.com/en-us/121115) with the system model enabled and downloaded. |
 | **Qwen 2.5** | Uses only the included [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) Q4_K_M weights and [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13791) in the app. The weights take about 491 MB. No additional model download is required. |
 | **Qwen 2.5 1.5B** | Download the [larger Q4_K_M model](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) once under **Settings → Models**. The 1.12 GB download defaults to Wi-Fi. Keep the app open for the transfer and check, then choose the model in a bot’s profile. It needs more memory. Removing it switches those bots to the included Qwen model. |
+| **Local model files** | Import a compatible GGUF instruct model from Files. The bot uses that exact local copy. A missing file or incompatible model stops the request. |
 
 Qwen works best with short requests. It can make mistakes. This build reserves 512 of its 4,096 context tokens for the answer, drops older history when needed and asks for a shorter message if the current input cannot fit. It does not load arbitrary models from attachments. You can use the local tools, notes, files, search and routines without invoking either language model. See [model and runtime licenses](OpenBot/ModelLicenses.txt).
+
+## Import your own model
+
+1. Get a single GGUF v3 file from a publisher you trust and check the license. For a small starting point, look for a quantized Q4_K_M instruct model. The app supports a subset of Qwen 2 and 3, Llama, Gemma 2 and 3, and Phi 3 models with compatible tokenizers and chat templates. A file must be at most 1.7 GB and 2.1 billion parameters and support at least 4,096 context tokens. Some variants exceed the phone’s memory or have unsupported tensors.
+2. Open **Settings → Models → Local model files → Choose a GGUF file**. Give it a name. If the publisher lists a SHA-256 checksum for that exact download, paste it before importing. Keep enough room on the phone for a private copy. The original stays in Files.
+3. Open the imported entry and choose **Test on this iPhone**. This sends a short example only to the local model. When you are happy with the result, tap a bot to assign the file. You can also choose the model in a bot’s profile. Different bots can run different models.
+4. To free space, choose **Remove local copy**. Review which bots will switch back to the included Qwen model. Chats and the original file stay intact.
+
+Open Bot checks the structure and digest of each file. These checks cannot establish who made the weights. Import only models you trust. Files chosen as chat attachments cannot load a model.
 
 ## Get it onto a phone
 
@@ -19,7 +29,7 @@ The GitHub release includes an **unsigned device IPA**. A stock iPhone requires 
 
 ### Install a release
 
-Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.7.0-iPhone-unsigned.ipa`.
+Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.8.0-iPhone-unsigned.ipa`.
 
 If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load the IPA and use Apple ID signing. Keep both extensions enabled to use Live Activities, Dynamic Island and the Share sheet. Leave file sharing off to keep the workspace private. A paired phone with Wi-Fi sync enabled can install over the local network. Unlock it if prompted. With a free Apple account the signature lasts seven days, so refresh the same app with the same account before it expires.
 
@@ -76,7 +86,7 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - Choose **+ → This iPhone → Apple Home** to connect and select an accessory. Check its current state, review a change and confirm. Sensitive changes such as unlocking a door also require device authentication. The phone checks the accessory again before applying the change. A private status in chat stays out of the model’s context.
 - Try “Book a 30-min intro with Jordan next week. Prefer mornings.” The app looks for openings locally and rechecks a chosen time before opening the system event editor. Save there to add it to the calendar. This does not invite Jordan.
 - Ask to start a timer or set an alarm. Confirm before scheduling with AlarmKit. You can pause or resume a countdown and cancel alarms created by Open Bot.
-- Try “Draft an email to paul@example.org about Friday.” The card lets you correct the subject and text before opening Mail. The address comes from your request. You can discard local edits and keep the original reply. Use Apple Mail to save, send or cancel. When Mail accepts a message, the card shows the handoff status. Check Mail for delivery and any edits you made there.
+- Try “Draft an email to paul@example.org about Friday.” The card lets you correct the subject and text before opening Mail. The address comes from your request. Choose **Edit → Add attachment** to include a file from this chat or a saved page as Markdown. Choose up to four items totaling 12 MB. The Mail editor receives the complete file copies. A changed file or page must be selected again. **Share draft text** leaves out attachments. You can discard local edits and keep the original reply. Use Apple Mail to save, send or cancel. When Mail accepts a message, the card shows the handoff status. Check Mail for delivery and any edits you made there.
 - Try “Every weekday at 8am, plan my morning”. Open **Set up a routine** to edit the time, time zone and prompt. Choose **Remind me** for a notification or **Run on iPhone** for a local bot. Automatic runs use the foreground app. If several times pass while it’s closed, only the most recent eligible run can catch up. Use **Run now** to test and open the history to see the reply. Your unsent draft is preserved.
 - Dictation requires a supported on-device speech language and microphone permission. Voice chat uses an individual bot with its on-device model. Dictation, voice and ongoing replies can show Live Activities on the Lock Screen and supported Dynamic Islands. They expose progress and elapsed time. Tap to open the current chat. Expand for Cancel, End, Stop or Send. Send requires authentication, local processing, a nonempty transcription and an empty draft.
 - Ask “Send me a voice memo about the route” or hold a bot reply and choose **Create voice memo**. Press play to hear it, drag along the waveform to seek, or tap the speed. Use the menu to prepare the audio silently or save a WAV file. Speech is created locally from the transcript. Each memo supports up to 3,000 characters and five minutes. Longer replies still support **Read aloud**.
@@ -97,7 +107,8 @@ Create at least two bots. Give a bot named Robin a role, such as research. In a 
 - If the requested bot is busy, its new assignment can wait. Cancel the waiting assignment from either side without stopping the earlier task. Circular waits are refused. The app does not replay the queue after restarting.
 - Follow the arrow between bot names to see the other side. Both chats keep the question and reply. Stop from either chat. An unsent draft in the other chat stays put.
 - Each helper has its own role, skills and model. The exchange shares the task and any explicitly attached research excerpts. It doesn't copy a bot's whole history or personal memory store into the other chat. Consider the wording of a question before involving a model outside the phone.
-- A task can include up to four requests and three bots along any one path. The same bot cannot reappear on that path. A web assignment goes only to the named bot. To keep a task with the current speaker, include “Don’t message other bots”.
+- Attach up to four files and name a bot in your request, for example “@Robin check the prices in this PDF”. Only the name and extracted text of each chosen file go to the named helper. Both chats keep readable copies of the excerpts. The original document, photo bytes, and other files stay with the first bot. Removing the document later leaves the shared excerpts in place. Selected iPhone details stay in their own chat.
+- A task can include up to four requests and three bots along any one path. The same bot cannot reappear on that path. A web or file assignment goes only to the named bot. To keep a task with the current speaker, include “Don’t message other bots”.
 - The default roster excludes other online connections. Naming an online recipient explicitly or enabling **Settings → Bot messages → Include other online models** can add destinations to the send confirmation. Check the listed providers before continuing.
 - To write the exact question yourself, use **+ → Message another bot** or long-press a completed message and choose **Ask another bot**. This separate mode lets you rewrite locally, inspect the destination and opt into the recipient’s saved memories for one reply.
 
@@ -117,6 +128,8 @@ Clearing one chat leaves the other copy in place. To remove both copies, clear b
 
 The down arrow above the page lets you check earlier messages while the bot browses. Tap the website to expand it, or **Take over** to stop the bot and navigate yourself. Closing the browser ends its tabs.
 
+**Write in a website field.** Open **Page controls** in an ordinary private chat and choose an available blank writing field such as Feedback. You can type a draft yourself or ask the bot to write it locally from your instructions. Check the text and destination and choose **Fill field**. The site can receive the text immediately, even if you never press Submit. Never include passwords, access codes or payment information. The app skips unsupported fields, protected pages and fields that change before filling. You complete any submission yourself.
+
 **Read tables.** Try “Read www.w3.org/WAI/tutorials/tables/one-header/” for an example. For a specific set of rows, open the site and choose **Use page → Tables on this page**. Filter the rows, select the ones you need, then choose **Use rows**. This replaces the suggested excerpt. Review it and tap **Attach** to return to your draft. **Save selected rows as CSV** opens the system file picker instead.
 
 **Calculate from a table.** Ask “What is the average Fee on example.org?” with an actual page address and an exact column name. For one complete table with an unambiguous format, Open Bot can total, average or compare values on the phone. A private on-device chat gets a calculated answer with a citation. If a page includes summary rows, multiple possible columns or unclear formatting, choose the column and rows yourself. The analysis view offers two decimal conventions, shows excluded values and can attach a summary without the full table.
@@ -127,13 +140,17 @@ The browser reads visible HTML table cells, including many merged headers. It ca
 
 **Tabs and offline reading.** Open **Tabs and offline pages** to switch between up to four tabs in this session. Closing the browser closes the tabs. Use **Browser settings → Save for offline** to keep up to 120,000 characters of readable page text in this chat. Reopen it from the tab list without loading the website. Sharing a passage adds a short excerpt to a draft. Removing website data leaves saved copies and chat excerpts in place.
 
+**Compare open tabs.** Load two different pages and choose **Tabs → Compare tabs**. Select the pages to compare and preview the suggested passages. Edit the text, then choose **Add to draft**. This uses loaded pages without following any links and leaves your original question unsent. Select separate paths for pages whose addresses differ only by query or fragment.
+
+**Resume a tab set.** With website data enabled, choose **Tabs → Save open tabs**. Review the addresses. Only public HTTPS reading addresses without query strings or fragments are saved. Some pages may reopen differently. Next time, open an empty browser using the same profile and tap **Review saved tab** or **Review saved tabs**, then **Reopen tabs**. Each tab loads when selected. Shared sets are visible to the bots you allow. Use **Forget saved tabs** to remove the set while keeping signed-in sessions.
+
 Private sessions are the default. Turn on **Keep website data for this chat** before opening a site to reuse its cookies and site storage on this phone. **Browser settings → Website data** lists saved sites and lets you remove one domain. **Clear website data** signs you out of the websites in that browser. Switching to private browsing leaves earlier saved data in place. Chat excerpts are separate.
 
 **Share sign-ins between bots.** Choose the bots in **Settings → Browser**, then enable **Use shared browser** for a task. The shared store starts empty and is separate from each chat’s saved sites. A delegated request requires access for both bots. Removing a bot’s access leaves website data in the shared store. You can clear one site or the whole store in Settings.
 
 **Website previews.** A cited page can show a small preview under an answer if a readable article image has loaded. Tap a source for details. Previews are stored separately on the phone. Turning off **Save website previews** under **Settings → Browser** removes the saved images. Previews are limited to bot-controlled private sessions. Taking over a tab disables image capture for the session.
 
-Website requests need a connection. Visiting a site discloses normal browser information and may use that site's saved session. A search engine receives your query. Check excerpts from signed-in pages carefully. Automated browsing follows links and supported GET searches. You handle passwords, challenges and other form submissions. Some websites block embedded browsers or require manual navigation.
+Website requests need a connection. Visiting a site discloses normal browser information and may use that site's saved session. A search engine receives your query. Check excerpts from signed-in pages carefully. Automated reading follows links and supported GET searches. Field drafting requires a separate decision. You handle passwords, challenges and form submissions. Some websites block embedded browsers or require manual navigation.
 
 ## Connect a model
 
@@ -150,9 +167,11 @@ Save the connection, then tap the bot name in chat to select it. The phone doesn
 
 ### Provider presets
 
-The preset list includes Grok, xAI, OpenAI, Anthropic, Gemini, Vertex AI Express, OpenRouter, Kimi, Kimi Code, Kimi Code (China), DeepSeek, DeepInfra, Meta AI, Mistral, Groq, Ollama Cloud, Perplexity, Perplexity Agent, Together AI, Fireworks AI, Cerebras, Cohere, Hugging Face, NVIDIA NIM, SambaNova, MiniMax, Z.AI, Alibaba Qwen, Amazon Bedrock, Azure OpenAI and Cloudflare Workers AI. See [PhoneProvider.swift](Core/PhoneProvider.swift) for endpoints and formats.
+The preset list includes Grok, xAI, OpenAI, Anthropic, Gemini, Vertex AI Express, OpenRouter, Vercel AI Gateway, Kimi, Kimi (China), Kimi Code, Kimi Code (China), DeepSeek, DeepInfra, Nebius Token Factory, SiliconFlow, Meta AI, Mistral, Groq, Ollama Cloud, Perplexity, Perplexity Agent, Together AI, Fireworks AI, Cerebras, Cohere, Hugging Face, NVIDIA NIM, SambaNova, MiniMax, MiniMax (China), Zhipu AI (China), Z.AI, Alibaba Qwen, Alibaba Qwen (Beijing), Alibaba Qwen (Virginia), Alibaba Qwen Workspace, Amazon Bedrock, Azure OpenAI and Cloudflare Workers AI. See [PhoneProvider.swift](Core/PhoneProvider.swift) for endpoints and formats.
 
-- Select a model ID from the provider when available, or type an exact ID. OpenRouter, Ollama Cloud, Hugging Face, NVIDIA NIM, SambaNova and DeepInfra offer public browsing without a key. Requesting a private catalog sends the entered credential to that provider. Some catalogs are incomplete or require a key.
+- Select a model ID from the provider when available, or type an exact ID. OpenRouter, Ollama Cloud, Hugging Face, NVIDIA NIM, SambaNova, Vercel AI Gateway and DeepInfra offer public browsing without a key. The app uses published capability data where available to omit non-chat entries. Requesting a private catalog sends the entered credential to that provider. Some catalogs are incomplete or require a key.
+- For [Alibaba Model Studio](https://www.alibabacloud.com/help/en/model-studio/base-url), match the key to your region. **Alibaba Qwen** uses Singapore. **Alibaba Qwen Workspace** takes the workspace ID and region and builds the dedicated address. Use the matching key and API endpoint for [Kimi in China](https://platform.kimi.com/docs/api/chat), [MiniMax in China](https://platform.minimax.cn/docs/api-reference/text-openai-api) or [Zhipu](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction).
+- [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/openai-compat), [Nebius Token Factory](https://docs.tokenfactory.nebius.com/quickstart) and [SiliconFlow](https://docs.siliconflow.com/en/api-reference/chat-completions/chat-completions) each take their own service credentials. A gateway can send the request to one or more downstream model providers.
 - Vertex AI Express, Meta AI, Cohere, Amazon Bedrock and Azure OpenAI use manual model IDs. Choose the appropriate region for Bedrock or enter the resource name and deployment for Azure.
 - [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) takes the 32-character account ID, a Workers AI token and the full model identifier. The app builds the account URL.
 - [Kimi Code](https://www.kimi.com/en/help/kimi-code/models) takes a Kimi Code Console key and an exact model ID. Pick the matching regional endpoint. Use a subscription for [personal, interactive requests](https://www.kimi.com/en/help/kimi-code/community-guidelines). The separate Kimi preset takes a Moonshot API key.
@@ -181,14 +200,17 @@ node ios/Scripts/test-proxy.cjs
 OPENBOT_IOS_APPLE=1 node ios/Scripts/test-proxy.cjs --all
 ios/Scripts/test-native-proxy.sh
 OPENBOT_IOS_PUBLIC_MODELS=1 ios/Scripts/test-native-proxy.sh
+ios/Scripts/test-browser.sh
 ios/Scripts/test-offline-model.sh
 ios/Scripts/test-optional-model.sh
 OPENBOT_IOS_SPEECH=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --filter memoRecording
 ios/Scripts/package.sh
-ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.7.0-iPhone-unsigned.ipa
+ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.8.0-iPhone-unsigned.ipa
 ```
 
 - The Node harness provides a temporary loopback fixture for the five protocols, including stream decoding, model lists and rejected redirects. `--all` includes the Swift suite. `OPENBOT_IOS_APPLE=1` opts into a real request to the Mac’s on-device model. Node is only a test tool.
+- The browser check runs production scripts on local WebKit pages. It checks visibility, movement, changed fields and lack of submission without contacting a website.
+- The offline model check imports a private copy of the bundled weights and exercises a file assignment between two local bots. To test another compatible model, run `ios/Scripts/test-offline-model.sh --check-import /path/to/model.gguf SHA256` with that file's verified digest. The check expects an English answer to a short factual question.
 - The native proxy check uses the Go library, Swift callers and synthetic sign-in callbacks. The public model option also contacts provider catalogs without keys. These checks do not validate paid inference or the entitlements of an actual account.
 - The optional-model check downloads 1.12 GB into a temporary directory. It checks cancellation, live progress, digest verification across launches, inference and deletion. The speech check renders a voice memo with an installed system voice and validates its audio without opening the microphone.
 - The offline check verifies real Qwen generation, streaming, cancellation, input limits, link selection and a two-bot task.
