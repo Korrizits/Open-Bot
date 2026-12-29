@@ -15,7 +15,21 @@ struct PageRevision: Identifiable, Codable, Equatable, Sendable {
         self.date = date
     }
 
-    var markdown: String { "# " + title + "\n\n" + text }
+    // The original text remains editable. A model will often repeat the
+    // title as its own Markdown heading above the actual document.
+    var readingText: String {
+        guard let end = text.firstIndex(where: \.isNewline) else { return text }
+        let first = String(text[..<end]).trimmed
+        let rest = String(text[end...]).trimmingCharacters(in: .newlines)
+        guard !rest.trimmed.isEmpty else { return text }
+        let formatted = ["# ", "## ", "### ", "**", "__"].contains(where: first.hasPrefix)
+        let plain = first.trimmingCharacters(in: CharacterSet(charactersIn: "#*_ \t"))
+        guard first == title || (formatted && plain == title)
+        else { return text }
+        return rest
+    }
+
+    var markdown: String { "# " + title + "\n\n" + readingText }
     var fileName: String {
         let parts = title.components(
             separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters))

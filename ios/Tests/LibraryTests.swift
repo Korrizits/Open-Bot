@@ -3,6 +3,40 @@ import Testing
 
 @testable import OpenBotCore
 
+@Test func savedPageFormatsListsAndPreservesCodeWithoutActiveNonWebLinks() throws {
+    let input = """
+        ## Check
+        - **Water**
+        - [Map](https://example.org/trail)
+        - [Unsafe](javascript:alert)
+
+        ```text
+        **literal**
+        ```
+        """
+    let parts = PageTypeset.layout(input)
+    #expect(parts.map(\.style) == [.heading, .body, .code])
+    let body = try #require(parts.first(where: { $0.style == .body }))
+    #expect(body.attributed.runs.compactMap(\.link).map(\.absoluteString) == ["https://example.org/trail"])
+    let printable = PageTypeset.printText(input)
+    #expect(printable.contains("• Water"))
+    #expect(printable.contains("https://example.org/trail"))
+    #expect(printable.contains("**literal**"))
+    #expect(!printable.contains("javascript:"))
+}
+
+@Test func readerRemovesOnlyAnExactRepeatedHeadingAndPreservesOriginal() throws {
+    let original = "**Day hike**\n\nWater and a [map](https://example.org)"
+    let page = try PageRevision(title: "Day hike", text: original)
+    #expect(page.readingText == "Water and a [map](https://example.org)")
+    #expect(page.text == original)
+    #expect(page.markdown == "# Day hike\n\nWater and a [map](https://example.org)")
+    #expect(try PageRevision(title: "Trip", text: original).readingText == original)
+    #expect(try PageRevision(title: "Trip", text: "Trip").readingText == "Trip")
+    #expect(try PageRevision(title: "Trip", text: "# Trip\n  Code").readingText == "  Code")
+    #expect(try PageRevision(title: "Trip", text: "> Trip\nMore").readingText == "> Trip\nMore")
+}
+
 @Test @MainActor func pagesAreScopedKeepFiveRevisionsAndRejectStaleSaves() throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }

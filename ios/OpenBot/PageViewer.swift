@@ -29,7 +29,7 @@ private struct PageFile: FileDocument, Identifiable {
             ])
         body.append(
             NSAttributedString(
-                string: revision.text,
+                string: PageTypeset.printText(revision.readingText),
                 attributes: [
                     .font: UIFont.systemFont(ofSize: 13), .foregroundColor: UIColor.black,
                 ]))
@@ -174,8 +174,7 @@ struct PageViewer: View {
                 ).font(.caption).foregroundStyle(.secondary)
                 Text(verbatim: item.current.title).font(.largeTitle.weight(.bold))
                     .accessibilityIdentifier("page.title")
-                Text(verbatim: item.current.text).font(.body).lineSpacing(5)
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                PageBody(text: item.current.readingText)
             }
             .padding(.horizontal, 23).padding(.vertical, 16)
         }
@@ -251,7 +250,7 @@ struct PageViewer: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(revision.date.formatted()).font(.subheadline).foregroundStyle(.secondary)
                     Text(verbatim: revision.title).font(.title.bold())
-                    Text(verbatim: revision.text).textSelection(.enabled)
+                    PageBody(text: revision.readingText)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding()
             }
             .navigationTitle("Earlier version").navigationBarTitleDisplayMode(.inline)
