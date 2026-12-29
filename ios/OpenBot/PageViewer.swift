@@ -270,7 +270,7 @@ struct PageViewer: View {
     }
 
     private func cancel() {
-        guard let page else {
+        guard editing, let page else {
             dismiss()
             return
         }
