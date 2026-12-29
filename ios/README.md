@@ -100,7 +100,11 @@ Clearing one chat leaves the other copy in place. To remove both copies, clear b
 4. For an eligible private session the local bot answers in chat automatically. Saved sessions, manual captures and online models give you a draft to review. Tap a source to read the saved excerpt later, even offline.
 5. **Read in Open Bot** lets you revisit a citation with this chat’s browser. Reopening the site may show different information. Your existing draft stays unsent. Use the compass button to open the site in the system browser instead.
 
-**Compare sources.** Try “Compare https://example.org and https://example.com”. The bot reads up to four distinct public HTTPS pages in the order you give them. It skips unrelated links. An explicit link to a PDF with a known size up to 12 MB and 200 pages opens as selectable text. Password-protected PDFs and image-only scans need another format.
+**Read tables.** Try “Read www.w3.org/WAI/tutorials/tables/one-header/” for an example. For a specific set of rows, open the site and choose **Use page → Tables on this page**. Filter the rows, select the ones you need, then choose **Use rows**. This replaces the suggested excerpt. Review it and tap **Attach** to return to your draft. **Save selected rows as CSV** opens the system file picker instead.
+
+The browser reads visible HTML table cells, including many merged headers. It can recognize up to six tables per page with up to 120 rows, 12 columns and 240 characters per cell, subject to a shared text limit. Very large tables, complex layouts, charts and data not loaded on the page may be incomplete. Automatic reading keeps column names alongside values. As with prose, the bot receives a bounded excerpt. Double-check important figures against the site.
+
+**Compare sources.** Try “Could you compare example.org and example.com?” or give the full links. The bot reads up to four distinct public HTTPS pages in the order you give them. It skips unrelated links. An explicit link to a PDF with a known size up to 12 MB and 200 pages opens as selectable text. Password-protected PDFs and image-only scans need another format.
 
 **Tabs and offline reading.** Open **Tabs and offline pages** to switch between up to four tabs in this session. Closing the browser closes the tabs. Use **Browser settings → Save for offline** to keep up to 120,000 characters of readable page text in this chat. Reopen it from the tab list without loading the website. Sharing a passage adds a short excerpt to a draft. Removing website data leaves saved copies and chat excerpts in place.
 

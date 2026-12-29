@@ -5,6 +5,7 @@
 - Reply in a thread and return to it through chat, search or a linked bot answer. Keep separate drafts in each conversation.
 - Let an assignment wait for a busy bot. Cancel it from either chat while the earlier task continues.
 - Browse in four WebKit tabs, compare chosen URLs, follow another result after reaching a dead end, read PDFs and keep articles offline.
+- Ask the browser about a site by domain name. Keep table headers with each row, filter the rows and save a selection as CSV.
 - Choose an optional 1.5B Qwen model for offline replies. Watch download progress, cancel or remove it from Models.
 - Choose recognized text alone or send resized photos to a connected vision model for a single turn.
 - Keep voice calls under the chat header. Play local voice memos, reveal the transcript, seek, change speed or export a WAV.
