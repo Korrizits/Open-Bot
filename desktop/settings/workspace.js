@@ -5,13 +5,16 @@ function showWorkspace(page) {
   if (typeof page === "object") page = page.view;
   if (page === "models") {
     edit(
-      (state.models.length === 1 && !state.windows) ||
+      (state.models.length === 1 &&
+        (!state.windows ||
+          (builtIn(state.modelId) && Object.keys(accounts).length))) ||
         !state.models.some((m) => m.id === state.modelId)
         ? null
         : state.modelId,
     );
     return;
   }
+  cancelLogin();
   $("modelPage").hidden = true;
   $("workspace").hidden = false;
   revision++;

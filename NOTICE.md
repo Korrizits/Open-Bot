@@ -2,7 +2,7 @@
 
 Open Bot is an independent community project. It is not affiliated with, endorsed by, or supported by xAI, OpenAI, Anthropic, Google, or Moonshot AI.
 
-## Desktop 0.3.0 and iPhone 0.5.0
+## Desktop and iPhone
 
 Open Bot's public desktop packages contain the independent shell and setup code. With the user's approval, setup reads a verified local copy of the Grok Bot 1.16.0 interface or retrieves the reviewed distribution directly from the vendor. Keep any extracted assets, cached interfaces and private builds on your computer. The source license grants no right to redistribute the vendor application or interface. Refer to the vendor's [terms](https://cursor.com/terms-of-service) and [privacy policy](https://cursor.com/privacy). The SwiftUI phone application uses its own layout, source and resources. Apple, iPhone, macOS, Apple Intelligence and Dynamic Island are marks of Apple Inc.
 
@@ -10,7 +10,7 @@ The iPhone package includes unmodified [Qwen2.5-0.5B-Instruct Q4_K_M](https://hu
 
 Open Bot for iPhone statically links the translation SDK from [CLIProxyAPI v8.1.40](https://github.com/router-for-me/CLIProxyAPI/tree/v8.1.40) and a native sign-in helper. The [Go module](ios/Proxy/go.mod) pins its dependencies. The [build script](ios/Scripts/prepare-proxy.sh) collects the Go license and the notices of the linked modules in `ProxyLicenses.txt`. Open the CLIProxyAPI and Go entry in Settings to read them on the phone.
 
-The desktop runtime ships with Electron and Chromium license notices. The Office adapters use yauzl, yazl and buffer-crc32, along with pend, saxes and xmlchars. Package licenses and attribution are included in the app archive and [saxes notice](desktop/office/LICENSE-saxes). The Windows PDF reader includes [PDF.js](https://github.com/mozilla/pdf.js) and its Apache 2.0 license, plus the CMap notices. The Windows installer uses [NSIS](https://nsis.sourceforge.io/License). The CLIProxyAPI preset connects to a user-configured service. The standalone desktop and phone apps contain no proxy service binary.
+The desktop runtime ships with Electron and Chromium license notices. The Office adapters use yauzl, yazl and buffer-crc32, along with pend, saxes and xmlchars. Package licenses and attribution are included in the app archive and [saxes notice](desktop/office/LICENSE-saxes). The Windows PDF reader includes [PDF.js](https://github.com/mozilla/pdf.js) and its Apache 2.0 license, plus the CMap notices. The Windows installer uses [NSIS](https://nsis.sourceforge.io/License). Desktop builds include [CLIProxyAPI v8.1.41](https://github.com/router-for-me/CLIProxyAPI/tree/v8.1.41) for local provider sign-in. Its MIT license is packaged with the executable in the cliproxy resources folder.
 
 ## Earlier Windows edition - 0.1.11
 

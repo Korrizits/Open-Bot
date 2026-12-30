@@ -106,6 +106,45 @@ input:focus-visible {
 #new span {
   font-size: 18px;
 }
+#providers {
+  display: grid;
+  gap: 8px;
+}
+#providers button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: 12px;
+}
+#providers button::after {
+  content: "↗";
+  margin-left: auto;
+  color: var(--muted);
+}
+#providers .badge {
+  background: var(--side);
+}
+#manual,
+#reconnect {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#manual:hover,
+#reconnect:hover {
+  color: var(--ink);
+}
+#loginCode {
+  font: 600 23px monospace;
+  letter-spacing: 2px;
+  user-select: all;
+}
+#loginError {
+  color: var(--red);
+}
 #list {
   overflow: auto;
   flex: 1;

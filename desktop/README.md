@@ -1,12 +1,12 @@
 # Open Bot Desktop
 
-[Download Open Bot 0.9.0](https://github.com/Korrizits/Open-Bot/releases/tag/v0.9.0) for Apple Silicon on macOS 26+ or Windows 10/11 x64. The [iPhone client](../ios/README.md) works independently.
+[Download Open Bot](https://github.com/Korrizits/Open-Bot/releases/latest) for Apple Silicon on macOS 26+ or Windows 10/11 x64. The [iPhone client](../ios/README.md) works independently.
 
 ## Install and launch
 
 1. Download the package and `SHA256SUMS.txt` from the same release. Compare the digest using `shasum -a 256 <file>` on Mac or `Get-FileHash -Algorithm SHA256 <file>` in PowerShell. Check the source and publisher before opening software. The Mac build uses ad hoc signing without notarization and Windows Setup has no Authenticode signature. Your system may block either package.
 2. **Mac** users can drag Open Bot from the disk image to Applications. **Windows** users can run Setup as their ordinary account. This installs `%LOCALAPPDATA%\Programs\Open Bot Desktop` and creates shortcuts. The old 0.1.11 Windows app and profile remain separate.
-3. On the first launch, choose **Download 1.16.1** to request the reviewed [desktop interface](https://grok.com/bot/download) from the vendor. Alternatively, use **Use local copy** with a matching Mac app or disk image, or the matching Windows installer or application archive. Use only a copy you are entitled to use.
+3. On the first launch, choose **Get started** to request the reviewed [desktop interface](https://grok.com/bot/download) from the vendor. Alternatively, use **Use an existing copy** with a matching Mac app or disk image, or the matching Windows installer or application archive. Use only a copy you are entitled to use.
 4. Open Bot checks the approved version, archive and interface digests in [compatibility.cjs](compatibility.cjs). It uses the Mac app signature or the pinned Windows installer payload to verify the source. It never launches the vendor installer. On later launches it verifies the cached interface before loading. If verification fails, select a verified source again. Reimporting keeps your conversations.
 
 Once configured, the shell and model connections work without the source checkout, an Open Bot account, a companion application or a hosted Open Bot service. Network models and websites require connectivity.
@@ -20,11 +20,11 @@ Once configured, the shell and model connections work without the source checkou
 ## First conversation
 
 1. Open **Open Bot** and type in the composer. Return sends and Shift–Return adds a line. On Mac, the default Apple Intelligence model runs locally when enabled and available. New Windows workspaces use bundled Qwen 2.5 0.5B for offline text. Upgrading preserves existing model choices. Select Qwen in Models to use it in an existing workspace. Press Alt to show the Windows menu bar.
-2. Select **Connect models** or use **Open Bot → Models**. Choose a provider or custom endpoint, enter credentials if needed and choose **Fetch models**. You can also enter an exact model ID when discovery is unavailable.
+2. For a hosted account, open **Models**, then **Connect model**. Choose ChatGPT, Claude, Google Antigravity, Kimi or Grok. Finish signing in through your browser, then choose a returned model and **Save model**. Open Bot starts the bundled CLIProxyAPI helper automatically. Access depends on your account and provider. For other services choose **Use an API key or local server**.
 3. **Test connection** sends a short request and may incur a provider charge. Choose the current bot, workspace default, or save without selecting. **Save model** keeps the connection for later.
 4. Use the model button at the top of the chat to switch providers. Choose **Use workspace default** to clear a bot-specific override. The stop button and ⌘. or Ctrl+. cancel a live turn.
 
-### Supported APIs
+### Manual connections
 
 | Adapter | Base URL examples | Behavior |
 | --- | --- | --- |

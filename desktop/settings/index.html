@@ -63,6 +63,31 @@
           </p>
         </div>
       </section>
+      <section id="connections" hidden>
+        <h1>Connect a model</h1>
+        <p>
+          Choose an account. Your browser will open so you can sign in directly
+          with the provider.
+        </p>
+        <div id="providers"></div>
+        <button id="manual">Use an API key or local server</button>
+      </section>
+      <section id="signingIn" hidden>
+        <h1 id="loginHeading"></h1>
+        <div class="info" role="status">
+          <p id="loginHelp"></p>
+          <strong id="loginCode" hidden></strong>
+        </div>
+        <button id="cancelLogin">Cancel sign-in</button>
+      </section>
+      <section id="account" hidden>
+        <h1 id="accountTitle"></h1>
+        <div class="row">
+          <label>Model<select id="accountModel"></select></label>
+          <button id="accountRefresh">Load models</button>
+        </div>
+        <button id="reconnect">Sign in again</button>
+      </section>
       <form id="editor" autocomplete="off" hidden>
         <h1 id="heading">Connect a model</h1>
         <div class="pair">
@@ -161,6 +186,7 @@
           ><button id="save" class="primary">Save model</button>
         </footer>
       </section>
+      <div id="loginError" role="alert" hidden></div>
     </main>
     <main id="workspace" hidden></main>
   </body>

@@ -45,8 +45,24 @@ async function run() {
   const state = { models: [], windows: true };
   const store = new Store(":memory:", null, { onDevice: false, offline: true });
   let picked;
+  let accounts = {},
+    canceled = false,
+    accountSave;
   ipcMain.handle("models:request", (_, action, input) => {
-    if (action === "load") return { state, presets };
+    if (action === "load") return { state, presets, accounts };
+    if (action === "login") {
+      assert.equal(input.account, "codex");
+      return { pending: true, code: "TEST-1234" };
+    }
+    if (action === "loginCancel") {
+      canceled = true;
+      return {};
+    }
+    if (action === "loginStatus") return { ids: ["model-a", "model-b"] };
+    if (action === "list") {
+      assert.equal(input.provider, "account");
+      return { ids: ["model-a", "model-b", "model-c"] };
+    }
     if (action === "pick") {
       picked = input;
       store.choose(input.botId, input.id);
@@ -54,6 +70,7 @@ async function run() {
       return { state };
     }
     assert.equal(action, "save");
+    if (input.provider === "account") accountSave = input;
     const saved = { ...validate(input), id: "test" };
     state.models = [saved];
     return { state, id: saved.id };
@@ -151,6 +168,43 @@ async function run() {
     );
     console.log(
       "Verified offline model selection with no API form or credentials.",
+    );
+    accounts = { codex: "ChatGPT", claude: "Claude" };
+    await win.loadFile(path.resolve(__dirname, "../settings/index.html"));
+    await until('!$("connections").hidden');
+    assert.equal(
+      await evaluate('$("editor").hidden && !$("connections").hidden'),
+      true,
+    );
+    const login = 'document.querySelector("#providers button").click()';
+    await evaluate(login);
+    await until('$("loginCode").textContent === "TEST-1234"');
+    await evaluate('$("cancelLogin").click()');
+    await until('!$("connections").hidden');
+    assert.ok(canceled);
+    assert.equal(await evaluate('$("loginCode").textContent'), "");
+    await evaluate(login);
+    await until('!$("account").hidden');
+    assert.equal(await evaluate('$("accountModel").value'), "model-a");
+    await evaluate('$("accountModel").value = "model-b"; $("save").click()');
+    await until('!$("remove").hidden');
+    assert.equal(accountSave.model, "model-b");
+    assert.equal(accountSave.base, "https://codex.openbot.invalid/v1");
+    assert.equal("key" in accountSave, false);
+    await evaluate('$("accountRefresh").click()');
+    await until('$("accountModel").options.length === 3');
+    assert.equal(await evaluate('$("accountModel").value'), "model-b");
+    assert.equal(
+      await evaluate('$("editor").hidden && !$("reconnect").hidden'),
+      true,
+    );
+    await evaluate('$("new").click(); $("manual").click()');
+    assert.equal(
+      await evaluate('!$("editor").hidden && $("key").value === ""'),
+      true,
+    );
+    console.log(
+      "Verified sign-in, cancellation, model selection, account editing and manual setup.",
     );
   } finally {
     store.close();

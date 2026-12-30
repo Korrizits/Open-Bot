@@ -52,6 +52,16 @@ async function launch({
     return;
   }
   await app.whenReady();
+  const accounts = new (require("./accounts.cjs").Accounts)(
+    profile,
+    path.join(
+      assets,
+      "cliproxy",
+      windows ? "cli-proxy-api.exe" : "cli-proxy-api",
+    ),
+  );
+  require("./models.cjs").setAccounts(accounts);
+  app.once("will-quit", () => accounts.close());
   const packagedSetup =
     app.isPackaged && require("./package.json").setup === true;
   const setup = packagedSetup
@@ -285,6 +295,7 @@ async function launch({
     protect(panel);
     isolate(panel.webContents.session, root);
     panel.on("closed", () => {
+      accounts.cancel();
       panel = null;
     });
     panel.once("ready-to-show", () => {
@@ -391,7 +402,18 @@ async function launch({
     if (!from(panel, e)) return { error: "Unexpected window." };
     try {
       if (action === "load")
-        return { state: state(), presets, page: currentPage };
+        return {
+          state: state(),
+          presets,
+          accounts: accounts.labels,
+          page: currentPage,
+        };
+      if (action === "login") return await accounts.login(input.account);
+      if (action === "loginStatus") return accounts.status(input.account);
+      if (action === "loginCancel") {
+        accounts.cancel();
+        return {};
+      }
       if (action === "reveal") {
         shell.showItemInFolder(path.join(profile, "workspace.sqlite"));
         return { state: state() };
@@ -483,6 +505,8 @@ async function launch({
             store.choose(string(input.botId, 200), saved);
           else if (input.scope === "default") store.choose(null, saved);
           else if (input.scope !== "none") throw Error("Choose a model scope.");
+          if (input.provider === "account")
+            accounts.commit(input.base, input.model);
           return saved;
         });
         if (input.id)
@@ -491,7 +515,15 @@ async function launch({
         return { state: state(), id };
       }
       if (action === "delete") {
+        const previous = store.models().find((m) => m.id === input.id);
         store.removeModel(input.id);
+        if (
+          previous?.provider === "account" &&
+          !store
+            .models()
+            .some((m) => m.provider === "account" && m.base === previous.base)
+        )
+          accounts.forget(previous.base);
         c.reconcileConnection(input.id);
         refresh();
         return { state: state() };
@@ -503,6 +535,16 @@ async function launch({
       if (action === "list" || action === "test") {
         const config = validate(input, action === "list");
         config.key = store.secret(input, config);
+        if (
+          config.provider === "account" &&
+          accounts.pending?.ids &&
+          accounts.pending.id ===
+            require("./accounts.cjs").accountFor(config.base)
+        ) {
+          Object.assign(config, await accounts.start(accounts.pending), {
+            provider: "custom",
+          });
+        }
         if (action === "list") return { ids: await listModels(config) };
         await generate(config, {
           helper,
