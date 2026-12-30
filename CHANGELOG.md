@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.10.1 - Windows, macOS and iPhone
+
+- Find text on a page in the iPhone browser. Ask a bot to follow links and expand a section on the destination page in one request.
+- Name links in the order you want the bot to follow them. The phone matches visible links locally and pauses if it can’t find a unique match.
+- Open saved links, browse the model list after ChatGPT sign-in and test a model without a second prompt. Testing a connection keeps the chat draft intact.
+- Windows and Mac users who enabled automatic updates in 0.10.0 can install this release on quit. The iPhone download still requires signing.
+
 ## 0.10.0 - Windows, macOS and iPhone
 
 - Enable automatic desktop updates to download a verified installer and apply it after quitting. You can also choose **Install on quit** for a single upgrade.
