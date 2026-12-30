@@ -344,8 +344,15 @@ final class Workshop {
             room, in: state, draft: room[draftFor: thread], interactive: interactive, thread: thread)
     }
 
-    // A recipient, file, skill, model, or draft may have changed while a
-    // confirmation was on screen. Validate *before* replacing an active turn.
+    // The user's Send action authorizes this interactive draft only. Routines,
+    // retries and background shares retain their own approval requirements.
+    func sendDirectly(_ turn: Turn, includePhotos: Bool = true) throws {
+        guard turn.canSendDirectly else { throw BotError("Send this message from the chat.") }
+        try send(turn, approved: true, includingPhotos: includePhotos && turn.canIncludePhotos)
+    }
+
+    // A recipient, file, skill, model, or draft may have changed since the
+    // turn was prepared. Validate before replacing an active turn.
     func send(_ turn: Turn, approved: Bool = false, includingPhotos: Bool = false) throws {
         let id = turn.roomID
         guard try prepare(id, interactive: turn.interactive, thread: turn.threadID) == turn else {

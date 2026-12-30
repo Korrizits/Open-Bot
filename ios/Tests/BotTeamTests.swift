@@ -150,7 +150,44 @@ private let requestRobin = #"{"message_bot":"Robin","text":"How long is the trai
     #expect(f.app.room(id)?.posts.last?.status == .failed)
 }
 
-@Test @MainActor func aRemoteFileTaskNeedsApprovalAndTheSameExcerptsAtSendTime() async throws {
+@Test @MainActor func directChatSendRequiresCurrentDraftRecipientsAndFileExcerpts() async throws {
+    let f = try TeamFixture(["Read it"])
+    defer { f.close() }
+    let id = f.lead.id
+    let gpt = Connection.embedded(.chatGPT, model: "test", name: "Plan", account: UUID())
+    let file = Document(name: "note.txt", kind: .text, byteCount: 5, text: "First")
+    try f.app.change { state in
+        state.models.append(gpt)
+        state.edit(id) {
+            $0.selection = .connection(gpt.id)
+            $0.documents = [file]
+            $0.draft = Draft(text: "Read this", attachments: [file.id])
+        }
+    }
+    let staleDraft = try f.app.prepare(id, interactive: true)
+    f.app.editDraft(id) { $0.text = "Review the note" }
+    #expect(throws: BotError.self) { try f.app.sendDirectly(staleDraft) }
+    let staleRecipient = try f.app.prepare(id, interactive: true)
+    try f.app.selectModel(f.model.id, for: id)
+    #expect(throws: BotError.self) { try f.app.sendDirectly(staleRecipient) }
+    try f.app.selectModel(gpt.id, for: id)
+    let staleFile = try f.app.prepare(id, interactive: true)
+    try f.app.change { $0.edit(id) { $0.documents[0].text = "Later" } }
+    #expect(throws: BotError.self) { try f.app.sendDirectly(staleFile) }
+    #expect(throws: BotError.self) { try f.app.sendDirectly(f.app.prepare(id)) }
+    #expect(await f.engine.calls.isEmpty)
+    let turn = try f.app.prepare(id, interactive: true)
+    #expect(turn.canSendDirectly)
+    #expect(throws: BotError.self) { try f.app.send(turn) }
+    try f.app.sendDirectly(turn)
+    await f.app.operation(id)?.value
+    let calls = await f.engine.calls
+    #expect(calls.count == 1)
+    #expect(calls.first?.connection == gpt)
+    #expect(calls.first?.generation.messages.last?.text.contains("Later") == true)
+}
+
+@Test @MainActor func aRemoteFileTaskRequiresAnExplicitSendAndTheSameExcerptsAtSendTime() async throws {
     let f = try TeamFixture(["Cedar", "Cedar"])
     defer { f.close() }
     let id = f.lead.id
@@ -168,9 +205,10 @@ private let requestRobin = #"{"message_bot":"Robin","text":"How long is the trai
     #expect(throws: BotError.self) { try f.app.send(turn, approved: true, includingPhotos: true) }
     try f.app.change { $0.edit(id) { $0.documents[0].text = "Changed" } }
     #expect(throws: BotError.self) { try f.app.send(turn, approved: true) }
+    #expect(throws: BotError.self) { try f.app.sendDirectly(turn) }
     #expect(await f.engine.calls.isEmpty)
     #expect(f.app.room(id)?.draft == turn.draft)
-    try f.app.send(f.app.prepare(id, interactive: true), approved: true)
+    try f.app.sendDirectly(f.app.prepare(id, interactive: true))
     await f.app.operation(id)?.value
     let calls = await f.engine.calls
     #expect(calls.count == 2)
@@ -379,6 +417,29 @@ private let requestRobin = #"{"message_bot":"Robin","text":"How long is the trai
     #expect(calls[1].generation.messages.last?.text.contains("Bridge is closed.") == true)
     #expect(f.app.room(f.lead.id)?.posts.last?.text == "Use the ridge.")
     #expect(f.app.room(f.analyst.id)?.posts.map(\.byline) == ["Scout → Robin", "Robin → Scout"])
+}
+
+@Test @MainActor func directGroupWebSendUsesOnlyTheSelectedMembersAndSources() async throws {
+    let f = try TeamFixture(["A short guide", "More details"])
+    defer { f.close() }
+    try f.app.selectModel(f.model.id, for: f.lead.id)
+    let group = Room(name: "Planning", isGroup: true, members: [f.lead.id, f.analyst.id])
+    try f.app.saveProfile(group, creating: true)
+    let source = try WebSource(
+        title: "Map", url: URL(string: "https://example.org/map")!, excerpt: "Three miles.")
+    f.app.editDraft(group.id) { $0 = Draft(text: "Compare notes", webSources: [source]) }
+    let turn = try f.app.prepare(group.id, interactive: true)
+    #expect(turn.remote == [f.model])
+    #expect(!turn.canIncludePhotos)
+    try f.app.sendDirectly(turn)
+    await f.app.operation(group.id)?.value
+    let calls = await f.engine.calls
+    try #require(calls.count == 2)
+    #expect(calls[0].connection == f.model)
+    #expect(calls[1].connection == nil)
+    #expect(calls.allSatisfy { $0.generation.photos.isEmpty })
+    #expect(calls.allSatisfy { $0.generation.messages.first?.text.contains("Three miles.") == true })
+    #expect(calls.allSatisfy { !$0.generation.instructions.contains("Lead secret") })
 }
 
 @Test @MainActor func teamGroupKeepsPrivateMessagesInPersonalChats() async throws {

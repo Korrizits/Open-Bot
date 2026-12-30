@@ -1,10 +1,30 @@
 import SwiftUI
 import WebKit
 
+// Only a chat Send gesture captures this snapshot. Opening the browser menu,
+// revisiting a citation and handing control back never authorize a new send.
+struct WebSubmission: Equatable {
+    let id: UUID
+    let thread: UUID?
+    let draft: Draft
+    let destinations: [BotTeam.Member]
+    let profile: UUID?
+
+    init(_ intent: WebIntent, room: Room, thread: UUID?, in workspace: Workspace) {
+        id = intent.id
+        self.thread = thread
+        draft = room.draft
+        let ids = [room.id] + room.members + [intent.researcher?.id].compactMap { $0 }
+        destinations = ids.compactMap { workspace.room($0) }.map { BotTeam.Member($0, in: workspace) }
+        profile = workspace.personalWebsiteProfile(for: room.id, researcher: intent.researcher?.id)
+    }
+}
+
 struct WebResearchView: View {
     let roomID: UUID
     let intent: WebIntent
     var thread: UUID?
+    var submission: WebSubmission?
     var updateChat: ((BrowserSessionSummary?) -> Void)?
     private var canMinimize: Bool { updateChat != nil }
     private var summary: BrowserSessionSummary? {
@@ -45,6 +65,14 @@ struct WebResearchView: View {
     @FocusState private var typing: Bool
 
     private var target: URL? { try? WebDestination.destination(input, engine: engine) }
+    private var taskTarget: URL? {
+        guard let target, mayRead,
+            intent.siteSearch == nil || target == intent.siteSearch?.site,
+            intent.readingOrder == nil || target == intent.readingOrder?.pages.first,
+            intent.calculation == nil || target == URL(string: intent.address)
+        else { return nil }
+        return target
+    }
     private var requestedMoves: [PageInstruction] {
         guard target == (try? WebDestination.destination(intent.address, engine: engine)) else { return [] }
         return intent.pageCommands
@@ -242,6 +270,13 @@ struct WebResearchView: View {
                     original = app.conversation(roomID, at: thread)?.draft
                     if let personalProfile { tabs.reset(profile: personalProfile) }
                     typing = input.isEmpty
+                    if let submission, submission.id == intent.id, !intent.reviewFirst,
+                        intent.invalidLinks == nil, scene == .active, let target = taskTarget,
+                        let room = app.conversation(roomID, at: thread),
+                        submission == WebSubmission(intent, room: room, thread: thread, in: app.state)
+                    {
+                        beginTask(at: target, submitted: true)
+                    }
                 }
             }
             .onDisappear {
@@ -466,17 +501,12 @@ struct WebResearchView: View {
                         }
                     }
                     Button {
-                        beginTask(at: target)
+                        if let taskTarget { beginTask(at: taskTarget) }
                     } label: {
                         Label("Let \(bot.name) browse", systemImage: "globe")
                             .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .disabled(
-                        target == nil || !mayRead
-                            || (intent.siteSearch != nil && target != intent.siteSearch?.site)
-                            || (intent.readingOrder != nil && target != intent.readingOrder?.pages.first)
-                            || (intent.calculation != nil && target != URL(string: intent.address))
-                    )
+                    .disabled(taskTarget == nil)
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .accessibilityIdentifier("web.run")
                     Text(
@@ -712,7 +742,7 @@ struct WebResearchView: View {
         }
     }
 
-    private func beginTask(at url: URL?, request: PageControlsView.Request? = nil) {
+    private func beginTask(at url: URL?, request: PageControlsView.Request? = nil, submitted: Bool = false) {
         guard let bot = reader, mayRead else { return }
         typing = false
         if navigator.trail == nil {
@@ -738,11 +768,11 @@ struct WebResearchView: View {
             metric: request?.question.flatMap(WebTableQuestion.parse) ?? (url == nil ? nil : intent.calculation)
         ) {
             trail in
-            finishTask(trail, answer: url != nil && browser.profile == nil)
+            finishTask(trail, answer: url != nil && browser.profile == nil, submitted: submitted)
         }
     }
 
-    private func finishTask(_ trail: BrowserTrail, answer: Bool) {
+    private func finishTask(_ trail: BrowserTrail, answer: Bool, submitted: Bool = false) {
         guard storageAllowed, let original, let bot = app.conversation(roomID, at: thread),
             bot.draft == original,
             !app.running(roomID)
@@ -751,6 +781,12 @@ struct WebResearchView: View {
             return
         }
         do {
+            if submitted {
+                guard scene == .active, let submission,
+                    submission == WebSubmission(intent, room: bot, thread: thread, in: app.state),
+                    submission.profile == browser.profile
+                else { throw BotError("The chat or its models changed. Review the pages before sending.") }
+            }
             var next = try trail.draft(updating: original, preserveText: intent.reviewFirst || preserveOriginal)
             if intent.researcher != nil {
                 next.text = intent.addressQuestion(trail.question)
@@ -766,8 +802,12 @@ struct WebResearchView: View {
             }
             try app.change { state in state.edit(roomID) { $0[draftFor: thread] = next } }
             app.thumbnails.save(navigator.thumbnails, in: app.state)
-            if answer && !needsDraft && turn.remote.isEmpty {
-                try app.send(turn)
+            if answer && (submitted || (!needsDraft && turn.remote.isEmpty)) {
+                if submitted {
+                    try app.sendDirectly(turn, includePhotos: false)
+                } else {
+                    try app.send(turn)
+                }
                 ActivityHub.shared.followReply(app, room: roomID)
             }
             dismiss()

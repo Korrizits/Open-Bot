@@ -100,17 +100,24 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(send.waitForNonExistence(timeout: 10), "Sending must clear the draft")
     }
 
-    @MainActor func testPhotoReviewSupportsTextOnlyAndExplicitImageWithoutNetwork() {
+    @MainActor func testDirectHostedSendAndOptionalTextOnlyWithoutNetwork() {
         for photos in [false, true] {
             let app = launch(["--chat-preview", "--photo-review"])
-            let choice = element(photos ? "chat.sendPhotos" : "chat.sendText", in: app)
-            open(app.buttons["chat.send"], expecting: choice)
-            waitFor(element(photos ? "chat.sendText" : "chat.sendPhotos", in: app))
-            XCTAssertEqual(choice.label, photos ? "Send with 1 photo" : "Send text only")
-            if photos { capture("Review one photo") }
-            choice.press(forDuration: 0.18)
+            let send = app.buttons["chat.send"]
+            waitFor(send)
+            if photos {
+                send.tap()
+            } else {
+                send.press(forDuration: 1)
+                let text = app.buttons["Send text only"].firstMatch
+                waitFor(text)
+                text.tap()
+            }
+            XCTAssertFalse(app.staticTexts["Send to another model?"].exists)
             message(photos ? "One resized photo." : "Recognized text only.", in: app)
             XCTAssertFalse(app.staticTexts[photos ? "Recognized text only." : "One resized photo."].exists)
+            self.send("Follow up", in: app)
+            message("Direct reply without previous photos.", in: app)
         }
     }
 
@@ -534,10 +541,8 @@ final class OpenBotUITests: XCTestCase {
                 ProcessInfo.processInfo.environment["OPENBOT_CALENDAR"] == "1",
                 "Requires an isolated simulator with Calendar test access.")
             let app = launch(["--chat-preview", "--meeting-check"])
-            let review = app.buttons["Find openings"]
-            open(app.buttons["chat.send"], expecting: review)
             let first = app.buttons["meeting.option.0"]
-            dismissSheet(review, returningTo: first)
+            open(app.buttons["chat.send"], expecting: first)
             waitFor(app.buttons["meeting.option.2"])
             XCTAssertFalse(app.staticTexts["Ready on device"].exists)
             capture("Calendar openings")
@@ -577,12 +582,17 @@ final class OpenBotUITests: XCTestCase {
         }
     #endif
 
+    @MainActor private func previewBrowser(in app: XCUIApplication) {
+        open(app.buttons["chat.plus"], expecting: app.buttons["chat.web"])
+        open(app.buttons["chat.web"], expecting: app.buttons["web.open"])
+    }
+
     @MainActor func testWebRequestCanBeCancelledWithoutAnAutomaticSend() {
         let app = launch()
         let prompt = element("chat.prompt", in: app)
         open(app.buttons["welcome.start"], expecting: prompt)
         type("Look up Jupiter", into: prompt, in: app)
-        open(app.buttons["chat.send"], expecting: app.buttons["web.open"])
+        previewBrowser(in: app)
         XCTAssertEqual(element("web.address", in: app).value as? String, "Jupiter")
         XCTAssertFalse(app.buttons["web.capture"].exists)
         capture("Web search approval")
@@ -596,8 +606,7 @@ final class OpenBotUITests: XCTestCase {
         let prompt = element("chat.prompt", in: app)
         open(app.buttons["welcome.start"], expecting: prompt)
         type("Where am I?", into: prompt, in: app)
-        open(app.buttons["chat.send"], expecting: app.buttons["Review my location"])
-        open(app.buttons["Review my location"], expecting: app.buttons["location.read"])
+        open(app.buttons["chat.send"], expecting: app.buttons["location.read"])
         XCTAssertFalse(app.buttons["location.add"].exists)
         XCTAssertFalse(app.alerts.firstMatch.exists)
         capture("Location review")
@@ -612,8 +621,7 @@ final class OpenBotUITests: XCTestCase {
         let prompt = element("chat.prompt", in: app)
         open(app.buttons["welcome.start"], expecting: prompt)
         type("Set a timer for 90 seconds", into: prompt, in: app)
-        open(app.buttons["chat.send"], expecting: app.buttons["Review timer"])
-        open(app.buttons["Review timer"], expecting: app.buttons["clock.review"])
+        open(app.buttons["chat.send"], expecting: app.buttons["clock.review"])
         open(app.buttons["clock.review"], expecting: app.buttons["clock.start"].firstMatch)
         XCTAssertEqual(app.buttons["clock.start"].firstMatch.label, "Start a timer for 1:30")
         capture("Confirm timer")
@@ -631,8 +639,7 @@ final class OpenBotUITests: XCTestCase {
             let prompt = element("chat.prompt", in: app)
             open(app.buttons["welcome.start"], expecting: prompt)
             type(text, into: prompt, in: app)
-            open(app.buttons["chat.send"], expecting: app.buttons["Open Apple Home controls"])
-            open(app.buttons["Open Apple Home controls"], expecting: app.buttons["homeKit.connect"])
+            open(app.buttons["chat.send"], expecting: app.buttons["homeKit.connect"])
             capture("Connect Apple Home")
             XCTAssertFalse(element("homeKit.receipt", in: app).exists)
             return app
@@ -702,8 +709,7 @@ final class OpenBotUITests: XCTestCase {
             let prompt = element("chat.prompt", in: app)
             open(app.buttons["welcome.start"], expecting: prompt)
             type("/timer 45m", into: prompt, in: app)
-            open(app.buttons["chat.send"], expecting: app.buttons["Review timer"])
-            open(app.buttons["Review timer"], expecting: app.buttons["clock.review"])
+            open(app.buttons["chat.send"], expecting: app.buttons["clock.review"])
             let start = app.buttons["clock.start"].firstMatch
             open(app.buttons["clock.review"], expecting: start)
             XCTAssertEqual(start.label, "Start a timer for 45:00")
@@ -741,7 +747,7 @@ final class OpenBotUITests: XCTestCase {
     #endif
 
     @MainActor func testChooseOneLiveTableRowAndAttachOnlyThatRow() throws {
-        let app = try browserTask("Read www.w3.org/WAI/tutorials/tables/one-header/")
+        let app = try browserTask("Read www.w3.org/WAI/tutorials/tables/one-header/", preview: true)
         let capturePage = app.buttons["web.capture"]
         open(app.buttons["web.open"], expecting: capturePage)
         XCTAssertTrue(capturePage.wait(for: \.isEnabled, toEqual: true, timeout: 60))
@@ -773,7 +779,7 @@ final class OpenBotUITests: XCTestCase {
     }
 
     @MainActor func testBrowserTabsAndOfflinePageReturnToDraftWithoutSending() throws {
-        let app = try browserTask("Summarize https://example.org")
+        let app = try browserTask("Summarize https://example.org", preview: true)
         let use = app.buttons["web.capture"]
         open(app.buttons["web.open"], expecting: use)
         let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: use)
@@ -813,7 +819,7 @@ final class OpenBotUITests: XCTestCase {
         let prompt = element("chat.prompt", in: app)
         open(app.buttons["welcome.start"], expecting: prompt)
         type("Summarize https://example.org", into: prompt, in: app)
-        open(app.buttons["chat.send"], expecting: app.buttons["web.open"])
+        previewBrowser(in: app)
         open(app.buttons["web.open"], expecting: app.buttons["web.capture"])
         let use = app.buttons["web.capture"]
         let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: use)
@@ -834,7 +840,8 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(excerpt.label.localizedCaseInsensitiveContains("documentation"))
     }
 
-    @MainActor private func browserTask(_ question: String, arguments: [String] = []) throws -> XCUIApplication
+    @MainActor private func browserTask(_ question: String, arguments: [String] = [], preview: Bool = false)
+        throws -> XCUIApplication
     {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
@@ -843,7 +850,7 @@ final class OpenBotUITests: XCTestCase {
         let field = element("chat.prompt", in: app)
         open(app.buttons["welcome.start"], expecting: field)
         type(question, into: field, in: app)
-        open(app.buttons["chat.send"], expecting: app.buttons["web.run"])
+        if preview { previewBrowser(in: app) } else { startBrowserTask(in: app) }
         return app
     }
 
@@ -853,12 +860,12 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Page actions verified"].exists, app.alerts.firstMatch.debugDescription)
     }
 
-    @MainActor private func openTrailRequest(_ question: String) -> XCUIApplication {
+    @MainActor private func openTrailRequest(_ question: String, submit: Bool = false) -> XCUIApplication {
         let app = launch(["--test-page-sample"])
         let field = element("chat.prompt", in: app)
         open(app.buttons["welcome.start"], expecting: field)
         type(question, into: field, in: app)
-        open(app.buttons["chat.send"], expecting: app.buttons["web.run"])
+        if submit { startBrowserTask(in: app) } else { previewBrowser(in: app) }
         return app
     }
 
@@ -928,6 +935,18 @@ final class OpenBotUITests: XCTestCase {
         capture("Two tabs back in chat")
     }
 
+    @MainActor func testSubmittedResearchWithSavedWebsiteDataKeepsExcerptsInDraft() {
+        let app = openTrailRequest("Summarize example.org/cedar-trail")
+        let persist = app.switches["web.persist"].firstMatch
+        waitFor(persist)
+        setSwitch(persist, to: "1")
+        dismissSheet(app.navigationBars.buttons["Cancel"].firstMatch, returningTo: app.buttons["chat.send"])
+        startBrowserTask(in: app)
+        waitFor(app.buttons["web.draft.0"])
+        XCTAssertFalse(app.buttons["web.saved.0"].exists)
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+    }
+
     @MainActor func testSavedTabsReopenOnDemandAndKeepTheUnsentDraft() {
         let question = "Read example.org/cedar-trail"
         let app = openTrailRequest(question)
@@ -949,7 +968,8 @@ final class OpenBotUITests: XCTestCase {
         dismissSheet(app.navigationBars.buttons["Cancel"].firstMatch, returningTo: send)
         XCTAssertEqual(element("chat.prompt", in: app).value as? String, question)
         let saved = app.buttons["web.savedTabs"]
-        open(send, expecting: saved)
+        previewBrowser(in: app)
+        waitFor(saved)
         XCTAssertFalse(controls.exists)
         let restore = app.buttons["web.tabs.restore"]
         open(saved, expecting: restore)
@@ -987,10 +1007,7 @@ final class OpenBotUITests: XCTestCase {
     }
 
     @MainActor func testBrowserReturnsAnExactTotalWithoutInvokingTheChatModel() {
-        let app = openTrailRequest("What is the total Fee on example.org/cedar-trail?")
-        waitFor(element("web.calculate", in: app))
-        capture("Review local table calculation")
-        startBrowserTask(in: app)
+        let app = openTrailRequest("What is the total Fee on example.org/cedar-trail?", submit: true)
         XCTAssertTrue(app.buttons["web.saved.0"].waitForExistence(timeout: 90))
         let answer = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "message.bot", "$10")
@@ -1032,11 +1049,7 @@ final class OpenBotUITests: XCTestCase {
     }
 
     @MainActor func testBotOpensOnlyTheRequestedSectionAndQuotesItsAnswer() {
-        let app = openTrailRequest("Open example.org/cedar-trail and expand Visitor hours")
-        waitFor(element("web.steps", in: app))
-        XCTAssertFalse(app.segmentedControls["web.pageLimit"].exists)
-        capture("Review page actions")
-        startBrowserTask(in: app)
+        let app = openTrailRequest("Open example.org/cedar-trail and expand Visitor hours", submit: true)
         let source = app.buttons["web.saved.0"]
         XCTAssertTrue(source.waitForExistence(timeout: 90))
         open(source, expecting: app.navigationBars["Saved source"])
@@ -1079,8 +1092,6 @@ final class OpenBotUITests: XCTestCase {
 
     @MainActor func testBotUsesActualWebsiteSearchForm() throws {
         let app = try browserTask("Search www.python.org for asyncio")
-        waitFor(element("web.siteQuery", in: app))
-        startBrowserTask(in: app)
         let card = app.buttons["web.saved.0"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 120))
         message("Ready on device", in: app)
@@ -1125,7 +1136,8 @@ final class OpenBotUITests: XCTestCase {
         let manage = app.buttons["web.siteData"]
         let personal = app.buttons["Remove example.net"]
         let shared = app.buttons["Remove example.org"]
-        open(app.buttons["chat.send"], expecting: selected)
+        previewBrowser(in: app)
+        waitFor(selected)
         XCTAssertEqual(selected.value as? String, "0")
         open(prefs, expecting: manage)
         open(manage, expecting: personal)
@@ -1150,7 +1162,8 @@ final class OpenBotUITests: XCTestCase {
         let app = launch(["--chat-preview", "--test-web-stores"])
         let send = app.buttons["chat.send"]
         XCTAssertTrue(send.waitForExistence(timeout: 90))
-        open(send, expecting: app.buttons["web.settings"])
+        previewBrowser(in: app)
+        waitFor(app.buttons["web.settings"])
         let manage = app.buttons["web.siteData"]
         open(app.buttons["web.settings"], expecting: manage)
         let first = app.buttons["Remove example.org"]
@@ -1173,7 +1186,7 @@ final class OpenBotUITests: XCTestCase {
 
     @MainActor func testReadExplicitSmallPDFInWebKitAndAttachTextWithCitation() throws {
         let app = try browserTask(
-            "Summarize https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf")
+            "Summarize https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf", preview: true)
         let first = element("web.pdf.0", in: app)
         open(app.buttons["web.open"], expecting: first)
         XCTAssertTrue(first.label.localizedCaseInsensitiveContains("Dummy PDF"))
@@ -1189,11 +1202,6 @@ final class OpenBotUITests: XCTestCase {
 
     @MainActor func testCompareTwoReviewedWebsitesWithoutFollowingUnrelatedLinks() throws {
         let app = try browserTask("Compare https://example.org and https://example.net")
-        waitFor(element("web.requested.0", in: app))
-        waitFor(element("web.requested.1", in: app))
-        XCTAssertFalse(element("web.pageLimit", in: app).exists)
-        capture("Compare websites")
-        startBrowserTask(in: app)
         let second = app.buttons["web.saved.1"]
         XCTAssertTrue(second.waitForExistence(timeout: 100))
         waitFor(app.buttons["web.saved.0"])
@@ -1206,7 +1214,6 @@ final class OpenBotUITests: XCTestCase {
 
     @MainActor func testBotReadsRealLinksAndCitesBothPages() throws {
         let app = try browserTask("Read https://example.org and follow the first link")
-        startBrowserTask(in: app)
         XCTAssertTrue(app.buttons["web.saved.1"].waitForExistence(timeout: 100))
         waitFor(app.buttons["web.saved.0"])
         message("Ready on device", in: app)
@@ -1222,8 +1229,7 @@ final class OpenBotUITests: XCTestCase {
 
     @MainActor func testHandBackBrowserAfterReadingRealPage() throws {
         let app = try browserTask("Read https://example.org and pause here")
-        let run = app.buttons["web.run"]
-        open(run, expecting: app.buttons["web.takeover"])
+        waitFor(app.buttons["web.takeover"])
         waitFor(app.staticTexts["Checking links on this iPhone"])
         capture("Bot checking links")
         open(app.buttons["web.takeover"], expecting: app.buttons["web.resume"])
@@ -1242,9 +1248,6 @@ final class OpenBotUITests: XCTestCase {
             ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
             "Opt in with TEST_RUNNER_OPENBOT_LIVE_WEB=1 to access a real page.")
         let app = launch(["--chat-preview", "--offline-check", "--offline-research"])
-        let run = app.buttons["web.run"]
-        open(app.buttons["chat.send"], expecting: run)
-        XCTAssertTrue(run.label.contains("Robin"))
         startBrowserTask(in: app)
         let answer = app.buttons["bot.open.reply"]
         XCTAssertTrue(answer.waitForExistence(timeout: 200))
@@ -1270,7 +1273,6 @@ final class OpenBotUITests: XCTestCase {
     @MainActor func testRealOnDeviceModelReadsLiveWebsite() throws {
         let app = try browserTask(
             "Summarize https://example.org in one sentence", arguments: ["--offline-check"])
-        startBrowserTask(in: app)
         XCTAssertTrue(app.buttons["web.saved.0"].waitForExistence(timeout: 160))
         let response = app.descendants(matching: .any).matching(
             NSPredicate(
@@ -1469,7 +1471,7 @@ final class OpenBotUITests: XCTestCase {
         open(app.buttons["shares.item"].firstMatch, expecting: attach)
         open(attach, expecting: app.buttons["chat.send"])
         XCTAssertFalse(element("message.user", in: app).exists)
-        open(app.buttons["chat.send"], expecting: app.buttons["web.run"])
+        previewBrowser(in: app)
         capture("Website approval from share")
     }
 

@@ -286,6 +286,10 @@
                 return "Take the morning trail."
             }
             if let model, CommandLine.arguments.contains("--photo-review") {
+                if generation.messages.last?.text == "Follow up" {
+                    guard generation.photos.isEmpty else { throw BotError("Unexpected previous image.") }
+                    return "Direct reply without previous photos."
+                }
                 if generation == ConnectionCheck.request {
                     guard model.host == "example.org", generation.photos.isEmpty,
                         generation.messages.count == 1

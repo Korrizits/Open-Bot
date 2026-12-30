@@ -16,13 +16,12 @@ struct ChatScreen: View {
     @State private var showFiles = false
     @State private var showLibrary = false
     @State private var showTools = false
-    @State private var suggestion: PhoneRequest?
     @State private var phoneAction: PhoneRequest?
     @State private var routineDraft: Routine?
     @State private var showRoutines = false
-    @State private var reviewing: Turn?
     @State private var botRequest: DelegationDraft?
     @State private var web: WebIntent?
+    @State private var submittedWeb: WebSubmission?
     @State private var browserSummary: BrowserSessionSummary?
     @State private var savedSource: WebSource?
     @State private var preview: Document?
@@ -77,26 +76,12 @@ struct ChatScreen: View {
                 .sheet(item: $routineDraft) { item in
                     RoutineEditor(room: id, routine: item, source: room.draft.text, thread: thread)
                 }
-                .confirmationDialog(
-                    "Use this iPhone?", isPresented: .hasValue($suggestion),
-                    titleVisibility: .visible, presenting: suggestion
-                ) { request in
-                    Button(request.title) {
-                        if case .routine(let item) = request {
-                            routineDraft = item
-                        } else {
-                            phoneAction = request
-                            showTools = true
-                        }
-                    }
-                    Button("Ask the model") { submitMessage() }
-                    Button("Cancel", role: .cancel) {}
-                } message: { request in
-                    Text(request.explanation)
-                }
                 .sheet(item: $preview) { FilePreview(room: id, file: $0, thread: thread) }
-                .sheet(item: $web, onDismiss: { browserSummary = nil }) { intent in
-                    WebResearchView(roomID: id, intent: intent, thread: thread) { summary in
+                .sheet(item: $web, onDismiss: {
+                    browserSummary = nil
+                    submittedWeb = nil
+                }) { intent in
+                    WebResearchView(roomID: id, intent: intent, thread: thread, submission: submittedWeb) { summary in
                         if web?.id == intent.id { browserSummary = summary }
                     }
                 }
@@ -127,45 +112,6 @@ struct ChatScreen: View {
                         if let bytes { collect { try await LocalFile.photo(bytes) } }
                     }.ignoresSafeArea()
                 }
-                .confirmationDialog(
-                    "Send to another model?", isPresented: .hasValue($reviewing),
-                    titleVisibility: .visible, presenting: reviewing
-                ) { turn in
-                    if turn.canIncludePhotos {
-                        Button("Send text only") { accept(turn, approved: true) }
-                            .accessibilityIdentifier("chat.sendText")
-                        Button(
-                            turn.photos.count == 1
-                                ? "Send with 1 photo" : "Send with \(turn.photos.count) photos"
-                        ) {
-                            accept(turn, approved: true, includingPhotos: true)
-                        }.accessibilityIdentifier("chat.sendPhotos")
-                    } else {
-                        Button(turn.team == nil ? "Send once" : "Send this task") {
-                            accept(turn, approved: true)
-                        }
-                    }
-                    Button("Keep editing", role: .cancel) {}
-                } message: { turn in
-                    let names = turn.remote.map { "\($0.name) · \($0.base)" }.joined(separator: "\n")
-                    let collaboration =
-                        turn.team == nil
-                        ? ""
-                        : "\n\nThis task may also share bot names, roles, questions and answers with these connections. Bots can make up to \(BotTeam.limit) exchanges without asking again. Each reply may count toward usage."
-                    Text(
-                        names
-                            + (turn.team?.files.isEmpty == false
-                                ? "\n\nThe named bot and the original chat will get the file names and extracted text. Original files and image bytes stay on your phone."
-                                : "")
-                            + (turn.canIncludePhotos
-                                ? "\n\nText includes recognized words and labels. Choose photos to include resized copies for this message only. The model must support images."
-                                : "")
-                            + (turn.draft.phoneData == nil
-                                ? "" : "\n\nYour selected iPhone details will be included.")
-                            + "\n\nThese connections may receive the message, recent conversation, instructions, relevant memories, file excerpts and attached web sources. A proxy may forward them. Providers may charge for use."
-                            + collaboration
-                    )
-                }
                 .problem($problem)
         } else {
             ContentUnavailableView(
@@ -191,17 +137,17 @@ struct ChatScreen: View {
                 showProfile = true
             } label: {
                 HStack(spacing: 8) {
-                    Portrait(room: room, size: 28)
+                    Portrait(room: room, size: 26)
                     VStack(alignment: .leading, spacing: 0) {
                         if thread != nil { Text("Thread").font(.subheadline.weight(.semibold)) }
                         Text(room.name).font(thread == nil ? .subheadline.weight(.semibold) : .caption)
                             .foregroundStyle(thread == nil ? Color.primary : Color.secondary).lineLimit(1)
                     }
-                    .frame(minWidth: 52, maxWidth: 142, alignment: .leading)
+                    .frame(maxWidth: 156, alignment: .leading)
                     .layoutPriority(1)
                 }
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(minHeight: 42).padding(.leading, 7).padding(.trailing, 14)
+                .frame(minHeight: 44).padding(.leading, 10).padding(.trailing, 16)
                 .background(Color(uiColor: .systemBackground), in: .capsule)
                 .shadow(color: .black.opacity(0.065), radius: 12, y: 3)
                 .contentShape(.capsule)
@@ -394,7 +340,7 @@ struct ChatScreen: View {
                     keyboard = true
                 }
             }
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 10) {
                 attachMenu(room)
                 HStack(alignment: .bottom, spacing: 3) {
                     TextField(
@@ -419,6 +365,15 @@ struct ChatScreen: View {
                         }
                         .buttonStyle(.plain).disabled(loading)
                         .accessibilityLabel("Send").accessibilityIdentifier("chat.send")
+                        .contextMenu {
+                            if room.draft.attachments.compactMap(room.document).contains(where: { $0.kind == .image }) {
+                                Button("Send text only") { submitMessage(includePhotos: false) }
+                                    .accessibilityIdentifier("chat.sendText")
+                            }
+                            if PhoneRequest.suggest(room) != nil {
+                                Button("Ask the model") { submitMessage() }
+                            }
+                        }
                         .zIndex(2)
                     } else if app.running(id) {
                         roundButton("stop.fill", title: "Stop reply") { app.stop(id) }
@@ -438,7 +393,9 @@ struct ChatScreen: View {
                 }
                 .padding(.trailing, 4)
                 .background {
-                    Color.clear
+                    Color(uiColor: .systemBackground)
+                        .clipShape(.rect(cornerRadius: 24))
+                        .shadow(color: .black.opacity(0.09), radius: 12, y: 3)
                         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                         .allowsHitTesting(false)
                 }
@@ -632,13 +589,18 @@ struct ChatScreen: View {
     private func submit() {
         if let room = conversation, let request = PhoneRequest.suggest(room) {
             keyboard = false
-            suggestion = request
+            if case .routine(let item) = request {
+                routineDraft = item
+            } else {
+                phoneAction = request
+                showTools = true
+            }
         } else {
             submitMessage()
         }
     }
 
-    private func submitMessage() {
+    private func submitMessage(includePhotos: Bool = true) {
         // Named tasks can carry selected file excerpts directly to a teammate. Explicit selection,
         // quoted material and intentionally empty @mentions still open the
         // optional editor to choose the exact excerpt or write a question.
@@ -655,6 +617,7 @@ struct ChatScreen: View {
                             return
                         }
                         keyboard = false
+                        submittedWeb = WebSubmission(assigned, room: room, thread: thread, in: app.state)
                         web = assigned
                         return
                     }
@@ -670,12 +633,15 @@ struct ChatScreen: View {
                 return
             }
             keyboard = false
+            submittedWeb = WebSubmission(intent, room: room, thread: thread, in: app.state)
             web = intent
             return
         }
         do {
             let turn = try app.prepare(id, interactive: true, thread: thread)
-            if !turn.remote.isEmpty { reviewing = turn } else { accept(turn, approved: false) }
+            try app.sendDirectly(turn, includePhotos: includePhotos)
+            if turn.team != nil { keyboard = false }
+            ActivityHub.shared.followReply(app, room: id)
         } catch { problem = error.localizedDescription }
     }
 
@@ -690,13 +656,6 @@ struct ChatScreen: View {
         return true
     }
 
-    private func accept(_ turn: Turn, approved: Bool, includingPhotos: Bool = false) {
-        do {
-            try app.send(turn, approved: approved, includingPhotos: includingPhotos)
-            if turn.team != nil { keyboard = false }
-            ActivityHub.shared.followReply(app, room: id)
-        } catch { problem = error.localizedDescription }
-    }
 }
 
 private struct EmptyChat: View {
