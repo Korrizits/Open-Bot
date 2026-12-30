@@ -107,9 +107,19 @@ func rejectNonWebDestinations(_ raw: String) {
     let next = try Turn(room, in: state, draft: Draft(text: "Hello"))
     let history = next.generation(in: room, for: next.speakers[0], request: followUp.id)
     #expect(!history.messages.contains { $0.text.contains("@Scout") })
-    room.draft.text = "@Scout hello"
+    // A mention inside a quoted page cannot address a bot. Only the
+    // composer's own text may select who receives the chosen source.
     state.rooms[0] = room
-    #expect(throws: BotError.self) { try state.delegation(.mention, in: room.id) }
+    #expect(try state.delegation(.mention, in: room.id) == nil)
+    let reviewer = Room(name: "Reviewer")
+    try state.saveProfile(reviewer, creating: true)
+    room.draft.text = "@Reviewer hello"
+    state.rooms[0] = room
+    let assignment = try #require(try state.delegation(.mention, in: room.id))
+    #expect(assignment.recipient == reviewer.id)
+    #expect(assignment.text == "hello")
+    #expect(assignment.material.sources == [page])
+    #expect(!assignment.includeMemories)
 }
 
 @Test @MainActor func reviewRequiredAndInvalidatedIfSourceChanges() throws {
