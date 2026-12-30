@@ -122,8 +122,16 @@ const windows = String.raw`
 $ErrorActionPreference='Stop'
 Wait-Process -Id ([int]$env:OB_PID) -Timeout 120 -ErrorAction SilentlyContinue
 if(Get-Process -Id ([int]$env:OB_PID) -ErrorAction SilentlyContinue){exit 1}
-if((Get-FileHash -LiteralPath $env:OB_FILE -Algorithm SHA256).Hash -ne $env:OB_HASH){exit 1}
-$p=Start-Process -FilePath $env:OB_FILE -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
+$file=[IO.File]::OpenRead($env:OB_FILE)
+$sha=[Security.Cryptography.SHA256]::Create()
+try {
+  $hash=[BitConverter]::ToString($sha.ComputeHash($file)).Replace('-','')
+  if($hash -ne $env:OB_HASH){exit 1}
+  $p=Start-Process -FilePath $env:OB_FILE -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
+} finally {
+  $file.Dispose()
+  $sha.Dispose()
+}
 if($p.ExitCode -ne 0){exit 1}
 Remove-Item -LiteralPath $env:OB_FILE
 `;
@@ -158,7 +166,10 @@ function installCommand(update, platform, bundle) {
     OB_VERSION: update.version,
     OB_APP: bundle,
   };
-  if (platform === "win32")
+  if (platform === "win32") {
+    // A parent PowerShell Core session can export an incompatible module path.
+    for (const key of Object.keys(env))
+      if (key.toLowerCase() === "psmodulepath") delete env[key];
     return [
       path.join(
         process.env.SystemRoot || "C:\\Windows",
@@ -170,6 +181,7 @@ function installCommand(update, platform, bundle) {
       ["-NoProfile", "-NonInteractive", "-Command", windows],
       env,
     ];
+  }
   if (platform !== "darwin" || !bundle.endsWith("/Open Bot.app"))
     throw Error("Install Open Bot in Applications first");
   return ["/bin/bash", ["-c", mac], env];

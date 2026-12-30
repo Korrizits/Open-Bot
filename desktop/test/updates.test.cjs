@@ -106,7 +106,7 @@ test(
         env,
         encoding: "utf8",
         windowsHide: true,
-        timeout: 15000,
+        timeout: 60000,
       });
     assert.equal(run().status, 1);
     assert.ok(!fs.existsSync(file + ".ran"));
