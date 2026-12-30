@@ -51,3 +51,11 @@ test("installer inventories compare nested payloads byte for byte", (t) => {
   fs.unlinkSync(file);
   assert.throws(() => verifyTree(inventory(dir), expected), /Missing/);
 });
+
+test("desktop-only verification selects the host package and rejects other targets", () => {
+  const { desktopTarget } = require("../verify-release.cjs");
+  assert.equal(desktopTarget("win32", "x64"), "windows");
+  assert.equal(desktopTarget("darwin", "arm64"), "mac");
+  assert.throws(() => desktopTarget("darwin", "x64"), /unsupported/i);
+  assert.throws(() => desktopTarget("linux", "x64"), /unsupported/i);
+});

@@ -10,7 +10,35 @@ function status(text = "", bad = false) {
   $("status").classList.toggle("bad", bad);
 }
 function provider(m) {
-  return Object.keys(presets).find((k) => presets[k][1] === m.base) || "custom";
+  if (m.provider && Object.hasOwn(presets, m.provider)) return m.provider;
+  return (
+    Object.keys(presets).find(
+      (k) => presets[k][1] === m.base && presets[k][2] === m.protocol,
+    ) || "custom"
+  );
+}
+function updateLocation() {
+  const [, template, , options] = presets[$("provider").value];
+  const location = $("location").value.trim().toLowerCase();
+  const valid = new RegExp("^(?:" + options.pattern + ")$").test(location);
+  $("location").setCustomValidity(
+    valid ? "" : "Enter " + options.label + ". Example: " + options.example,
+  );
+  $("base").value = valid ? template.replace("{location}", location) : "";
+}
+function configureProvider(k, location) {
+  const [, , , options = {}] = presets[k];
+  $("locationLine").hidden = !options.pattern;
+  $("locationLabel").textContent = options.label || "";
+  $("location").disabled = !options.pattern;
+  $("location").value = location ?? options.initial ?? "";
+  $("location").placeholder = options.example || "";
+  $("base").readOnly = !!options.pattern;
+  $("discover").hidden = !!options.manual;
+  $("model").placeholder = options.manual
+    ? "Enter an exact model ID"
+    : "Type an ID or fetch models";
+  if (options.pattern) updateLocation();
 }
 function list() {
   const rows = state.models.map((m) => {
@@ -59,7 +87,12 @@ function imageOptions() {
     $("protocol").value,
   );
 }
-$("protocol").onchange = imageOptions;
+$("protocol").onchange = () => {
+  $("provider").value = "custom";
+  configureProvider("custom");
+  clearEndpoint();
+  imageOptions();
+};
 function edit(id) {
   for (const item of document.querySelectorAll("[data-page]"))
     item.removeAttribute("aria-current");
@@ -96,6 +129,7 @@ function edit(id) {
     $("provider").value = k;
     $("protocol").value = m?.protocol ?? presets[k][2];
     $("base").value = m?.base ?? presets[k][1];
+    configureProvider(k, m?.location);
     $("model").value = m?.model ?? "";
     $("name").value = m?.name ?? "";
     $("imageModel").value = m?.imageModel || "";
@@ -118,6 +152,8 @@ function busy(value) {
 function input() {
   const r = {
     id: current,
+    provider: $("provider").value,
+    location: $("location").value.trim().toLowerCase(),
     botId: $("scope").value === "bot" ? state.selected : null,
     scope: $("scope").value,
   };
@@ -218,12 +254,10 @@ $("provider").onchange = () => {
   const [, base, format] = presets[$("provider").value];
   $("base").value = base;
   $("protocol").value = format;
-  $("imageModel").value = "";
+  configureProvider($("provider").value);
   imageOptions();
-  $("key").value = "";
+  clearEndpoint();
   $("model").value = "";
-  $("catalog").replaceChildren();
-  $("choose").hidden = true;
 };
 $("clearKey").onchange = () => {
   if ($("clearKey").checked) $("key").value = "";
@@ -231,11 +265,20 @@ $("clearKey").onchange = () => {
 $("key").oninput = () => {
   $("clearKey").checked = false;
 };
-$("base").oninput = () => {
+function clearEndpoint() {
   $("key").value = "";
   $("imageModel").value = "";
   $("catalog").replaceChildren();
   $("choose").hidden = true;
+}
+$("location").oninput = () => {
+  updateLocation();
+  clearEndpoint();
+};
+$("base").oninput = () => {
+  $("provider").value = "custom";
+  configureProvider("custom");
+  clearEndpoint();
 };
 document.onkeydown = (e) => {
   if (e.key === "Escape") window.close();
@@ -243,7 +286,9 @@ document.onkeydown = (e) => {
 window.models.request("load").then((data) => {
   state = data.state;
   presets = data.presets;
-  for (const [k, [name]] of Object.entries(presets))
+  for (const [k, [name]] of Object.entries(presets).sort((a, b) =>
+    a[1][0].localeCompare(b[1][0]),
+  ))
     $("provider").append(new Option(name, k));
   showWorkspace(data.page || "models");
   window.models.subscribe((next) => {

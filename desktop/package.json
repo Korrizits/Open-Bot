@@ -1,7 +1,7 @@
 {
   "name": "open-bot-desktop",
   "productName": "Open Bot",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
   "main": "main.cjs",

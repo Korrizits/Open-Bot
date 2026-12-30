@@ -34,6 +34,15 @@ function update(next) {
       ? "Keep excerpt and continue"
       : "Send to chat";
   const locked = reviewing || pending;
+  $("session").disabled = reviewing || !!task;
+  $("session").textContent = next.saved ? "Saved" : "Temporary";
+  $("session").title = next.saved
+    ? "Clear website data and switch to temporary browsing"
+    : "Keep website data for this chat";
+  $("saved-warning").hidden = !next.saved;
+  $("privacy").textContent = next.saved
+    ? "This chat keeps cookies and site storage on this device. Choose Saved to clear them and switch to temporary browsing."
+    : "Closing this browser clears its session. Choose Temporary to start saving website data for this chat.";
   if (changed || document.activeElement !== $("address"))
     $("address").value = next.url;
   $("hint").textContent =
@@ -69,6 +78,7 @@ $("navigation").onsubmit = (e) => {
 };
 $("address").oninput = () => $("address").setCustomValidity("");
 $("back").onclick = () => request("back");
+$("session").onclick = () => request("session");
 $("forward").onclick = () => request("forward");
 $("reload").onclick = () => request(state.loading ? "stop" : "reload");
 $("ask").onclick = async () => {

@@ -4,6 +4,7 @@ const { randomUUID } = require("node:crypto");
 const {
   app,
   BrowserWindow,
+  dialog,
   WebContentsView,
   ipcMain,
   session,
@@ -15,7 +16,7 @@ const { createPublicWebProxy, isPublicAddress } = require(
     : "../../src/browser-seats/public-web-proxy.cjs",
 );
 const { Research } = require("./tasks.cjs");
-const { publicUrl, makeQuestion } = require("./policy.cjs");
+const { publicUrl, makeQuestion, BrowserProfiles } = require("./policy.cjs");
 const { isolate, protect, from } = require("../shell.cjs");
 const address = (value) => publicUrl(value, isPublicAddress);
 
@@ -50,15 +51,31 @@ function excerpt() {
   }
   return parts.join(" ");
 }
-async function sandbox(proxy) {
-  const transport = await proxy.listen();
-  const profile = session.fromPartition("openbot-browser-" + randomUUID(), {
+const configured = new WeakSet();
+function blockTraffic(profile) {
+  profile.webRequest.onBeforeRequest((_, resume) => resume({ cancel: true }));
+}
+function partition(name) {
+  const profile = session.fromPartition(name, {
     cache: false,
   });
+  blockTraffic(profile);
+  if (configured.has(profile)) return profile;
+  configured.add(profile);
   profile.setPermissionCheckHandler(() => false);
   profile.setPermissionRequestHandler((_, name, cb) => cb(false));
   profile.setDevicePermissionHandler(() => false);
   profile.on("will-download", (e) => e.preventDefault());
+  return profile;
+}
+async function sandbox(proxy, saved) {
+  const transport = await proxy.listen();
+  const profile = partition(saved || "openbot-browser-" + randomUUID());
+  await profile.setProxy({
+    mode: "fixed_servers",
+    proxyRules: transport.server,
+    proxyBypassRules: "<-loopback>",
+  });
   profile.webRequest.onBeforeRequest(({ url, resourceType }, resume) => {
     if (resourceType !== "mainFrame" && /^(data:|blob:)/.test(url))
       return resume({ cancel: false });
@@ -69,42 +86,85 @@ async function sandbox(proxy) {
       resume({ cancel: true });
     }
   });
-  await profile.setProxy({
-    mode: "fixed_servers",
-    proxyRules: transport.server,
-    proxyBypassRules: "<-loopback>",
-  });
   return { profile, transport };
 }
 
 function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
   const windows = new Map();
   const pending = new Set();
+  const profiles = new BrowserProfiles(store);
+  const releasing = new Map();
+  const clearing = new Set();
   let closed = false;
-  async function open(id = store.get("selected"), initial) {
+  async function clearRetired(name) {
+    if (clearing.has(name)) return;
+    clearing.add(name);
+    try {
+      await releasing.get(name);
+      const profile = partition(name);
+      await profile.closeAllConnections();
+      await profile.clearAuthCache();
+      await profile.clearData();
+      if (!closed) profiles.cleared(name);
+      clearing.delete(name);
+    } catch {
+      if (!closed)
+        toast(
+          "Couldn’t clear saved website data. Open Bot will retry at startup.",
+        );
+    }
+  }
+  // Bind a link decision to the chat and profile shown in the native prompt.
+  // Recheck after browser startup as well, before issuing any page request.
+  function linkTarget() {
+    const id = store.get("selected");
+    if (!id) return null;
+    const name = store.bot(id).name;
+    const saved = profiles.saved(id);
+    const previous = windows.get(id);
+    const changed = () =>
+      closed ||
+      store.get("selected") !== id ||
+      profiles.saved(id) !== saved ||
+      store.bot(id).name !== name;
+    return {
+      name,
+      saved: !!saved,
+      async visit(url) {
+        const message =
+          "The chat or browser session changed. Open the link again.";
+        if (changed() || windows.get(id) !== previous) throw Error(message);
+        const href = address(url).href;
+        const b = await open(id);
+        if (changed() || !b || windows.get(id) !== b || b.saved !== saved)
+          throw Error(message);
+        if (b.task || b.preview || b.switching)
+          throw Error("Finish your browser task or review first.");
+        b.navigate(href);
+      },
+    };
+  }
+  async function open(id = store.get("selected")) {
+    if (closed) return;
     if (!id) return toast("Choose a bot first.");
     if (pending.has(id)) return;
     const old = windows.get(id);
-    if (initial) {
-      try {
-        address(initial);
-      } catch (error) {
-        toast(error.message);
-        return;
-      }
-    }
     if (old) {
       old.panel.show();
-      if (initial && !old.preview && !old.task) old.navigate(initial);
       return old;
     }
     const bot = store.bot(id);
     pending.add(id);
     const proxy = createPublicWebProxy();
-    let panel, content;
+    const saved = profiles.saved(id);
+    let panel, content, active;
     try {
-      const { profile, transport } = await sandbox(proxy);
+      if (saved) await releasing.get(saved);
+      if (closed || !store.bots().some((b) => b.id === id)) return;
+      const { profile, transport } = await sandbox(proxy, saved);
+      active = profile;
       if (closed || !store.bots().some((b) => b.id === id)) {
+        blockTraffic(profile);
         await proxy.close();
         return;
       }
@@ -192,6 +252,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       view.setVisible(false);
       const b = {
         id,
+        saved,
         panel,
         content,
         view,
@@ -210,6 +271,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
         view.setVisible(visible);
         const state = {
           name: bot.name,
+          saved: !!saved,
           task: b.task?.state || null,
           auto: !!b.auto,
           url: b.url,
@@ -291,13 +353,30 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
       panel.on("closed", () => {
         windows.delete(id);
         b.task?.cancel();
+        blockTraffic(profile);
         if (!content.isDestroyed())
           content.close({ waitForBeforeUnload: false });
         proxy.close().catch(() => {});
-        profile
-          .closeAllConnections()
-          .then(() => profile.clearStorageData())
-          .catch(() => {});
+        if (saved) {
+          profile.flushStorageData();
+          releasing.set(
+            saved,
+            Promise.all([
+              profile.closeAllConnections(),
+              profile.cookies.flushStore(),
+            ])
+              .catch(() => {
+                if (!closed)
+                  toast("Couldn’t finish saving the browser session.");
+              })
+              .finally(() => releasing.delete(saved)),
+          );
+        } else {
+          profile
+            .closeAllConnections()
+            .then(() => profile.clearData())
+            .catch(() => {});
+        }
       });
       panel.webContents.on("did-start-loading", () => {
         b.preview = null;
@@ -309,9 +388,9 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
         panel.webContents.focus();
       });
       await panel.loadFile(path.join(__dirname, "index.html"));
-      if (initial && !panel.isDestroyed()) b.navigate(initial);
       if (!panel.isDestroyed()) return b;
     } catch (e) {
+      if (active) blockTraffic(active);
       if (panel && !panel.isDestroyed()) panel.destroy();
       if (content && !content.isDestroyed())
         content.close({ waitForBeforeUnload: false });
@@ -325,7 +404,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
     if (signal.aborted) return null;
     const b = await open(id);
     if (signal.aborted || closed) return null;
-    if (!b || b.task || b.preview)
+    if (!b || b.task || b.preview || b.switching)
       throw Error("Finish the current page review, then try again.");
     const task = new Research(plan, isPublicAddress, route, signal, () => {
       if (b.task !== task) return;
@@ -347,6 +426,38 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
     const { content, id, panel } = b;
     try {
       if (action === "load") return { state: b.refresh() };
+      if (b.switching) throw Error("Finish choosing a browser session first.");
+      if (action === "session") {
+        if (b.task || b.preview)
+          throw Error("Finish your browser task or review first.");
+        b.switching = true;
+        try {
+          const { response } = await dialog.showMessageBox(panel, {
+            type: "question",
+            buttons: [
+              "Cancel",
+              b.saved ? "Clear and switch" : "Save future sessions",
+            ],
+            defaultId: 0,
+            cancelId: 0,
+            message: b.saved
+              ? "Clear this chat’s saved website data?"
+              : "Keep website data for this chat?",
+            detail: b.saved
+              ? "This closes the page, removes saved cookies and site storage, and opens a temporary browser. Messages stay in the chat."
+              : "A new, blank browser will save cookies and site storage on this device. Approved visits in this chat may use your signed-in accounts. The current temporary session will be discarded.",
+          });
+          if (response !== 1 || closed || panel.isDestroyed()) return {};
+          if (b.saved) profiles.forget(id);
+          else profiles.enable(id);
+          panel.destroy();
+          if (b.saved) void clearRetired(b.saved);
+          void open(id);
+          return {};
+        } finally {
+          b.switching = false;
+        }
+      }
       if (action === "approve") {
         if (
           !b.task ||
@@ -408,6 +519,7 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
         ]);
         if (
           panel.isDestroyed() ||
+          b.switching ||
           b.task !== task ||
           b.preview ||
           content.getURL() !== before.href ||
@@ -461,14 +573,21 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
     if (from(win, e)) open();
   });
   const prune = () => {
-    if (!windows.size || closed) return;
+    if (
+      closed ||
+      (!windows.size && !profiles.active.size && !profiles.retired.length)
+    )
+      return;
     const ids = new Set(store.bots().map((b) => b.id));
     for (const [id, b] of windows) if (!ids.has(id)) b.panel.destroy();
+    profiles.prune(ids);
+    for (const name of profiles.retired) void clearRetired(name);
   };
+  prune();
   const close = () => {
     closed = true;
     for (const b of windows.values()) b.panel.destroy();
   };
-  return { open, research, prune, close };
+  return { open, linkTarget, research, prune, close };
 }
 module.exports = { bindBrowser };

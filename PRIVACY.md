@@ -28,7 +28,7 @@
 
 **Voice and Live Activities.** Voice memo playback uses a system voice to render the stored reply text in memory. Only **Save Audio** exports a WAV to the location you choose. Dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time may appear on the Lock Screen and Dynamic Island. Others can hear spoken replies. Shortcuts, Siri and system apps follow your Apple settings. [Read the phone guide](ios/README.md).
 
-## Mac and Windows desktop · 0.3.0
+## Mac and Windows desktop · 0.4.0
 
 First launch offers a direct download from the vendor or a verified local copy. With a local copy, interface setup works offline. The manual update check contacts GitHub and the vendor’s update service after approval. It sends no chat, account or provider details.
 
@@ -36,7 +36,7 @@ Chat history, drafts, bot instructions, memories, skills, routine prompts and at
 
 Mac users can run the built-in Apple Intelligence model. Windows users choose their own endpoint. Each external model receives the applicable instructions, recent messages, submitted images and document excerpts. Local text extraction can include text hidden in a document. Group members use their selected providers in turn. A handoff shares the approved task and quote, plus the receiving bot’s instructions. The result is visible in both conversations. A model change can send prior messages to the new provider. Deleting a message or memory cannot recall information already sent.
 
-The private browser uses a temporary session and a local proxy. Websites see normal browser traffic after navigation. You decide which page excerpts to send. Speech recognition and read-aloud use local system engines. Optional completion notifications omit bot names and chat contents. Scheduled prompts may send while Open Bot is open and hidden. Check the recipients under **Routines** and **Privacy & data**.
+The private browser uses a local proxy. Temporary sessions clear on close. If you opt into Saved mode, that chat keeps cookies and site storage on this device across restarts. Websites can identify you on subsequent visits, including research in that chat. Choose **Saved then Clear and switch** or delete the chat to clear its site data. This does not revoke remote sessions or delete earlier excerpts from your messages. Websites see normal browser traffic after navigation. You decide which page excerpts to send. Speech recognition and read-aloud use local system engines. Optional completion notifications omit bot names and chat contents. Scheduled prompts may send while Open Bot is open and hidden. Check the recipients under **Routines** and **Privacy & data**.
 
 Files you save stay at your chosen destination after the conversation is deleted. The [desktop guide](desktop/README.md#your-data) lists data locations and the contents of each kind of export.
 

@@ -1,5 +1,12 @@
 # Release notes
 
+## Desktop 0.4.0
+
+- Keep cookies and site storage for selected chats. Temporary browsing remains the default. Link prompts identify the chat and disclose saved sessions.
+- Queue approved assignments while a bot is working. Cancel from the sending chat without interrupting the earlier task.
+- Choose from the iPhone provider presets, use native Gemini and enter region or account details for supported services. API access depends on your provider.
+- Verify the 1.16.1 interface on first launch. Updates list packages for the current desktop platform.
+
 ## 0.6.0 · iPhone
 
 - Send selections, photos and files to an on-device bot from the iOS Share sheet. Open shared links in the browser after checking the destination.

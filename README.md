@@ -18,7 +18,7 @@ Work with a team of bots on Mac, Windows or iPhone. Give each bot a role and a m
 | Windows 10/11 · x64 | [Download Setup EXE](https://github.com/Korrizits/Open-Bot/releases/download/v0.3.0/Open-Bot-0.3.0-Windows-x64-Setup.exe) | Install for your account. Choose a local endpoint or hosted model. |
 | iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.6.0/Open-Bot-0.6.0-iPhone-unsigned.ipa) | [Sign the app and its components](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
 
-**Desktop setup** asks you to choose a local copy of the [Grok Bot desktop interface](https://grok.com/bot/download) or approve a direct download of the reviewed 1.16.0 version from the vendor. The installer contains Open Bot and its runtime. The interface stays with you. Open Bot verifies the files before use. Only import software you are entitled to use.
+**Desktop setup** asks you to choose a local copy of the [Grok Bot desktop interface](https://grok.com/bot/download) or approve a direct download of the reviewed 1.16.1 version from the vendor. The installer contains Open Bot and its runtime. The interface stays with you. Open Bot verifies the files before use. Only import software you are entitled to use.
 
 **Signing** matters for these community builds. The Mac app has an ad hoc signature and is unnotarized. The Windows installer is unsigned. The operating system may warn about or block these downloads. Check the hashes before use or [build from source](desktop/README.md#building-from-source). The iPhone IPA requires Apple signing and provisioning before installation.
 

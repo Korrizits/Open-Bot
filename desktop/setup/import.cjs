@@ -128,6 +128,23 @@ async function windowsArchive(installer, destination, target, signal, tarPath) {
     signal,
   );
 }
+function extractWindows(archive, stage, target, signal) {
+  return new Promise((resolve, reject) => {
+    const child = require("electron").utilityProcess.fork(
+      path.join(__dirname, "extract.cjs"),
+      [archive, stage, target.renderer],
+      { serviceName: "Open Bot interface import" },
+    );
+    const stop = () => child.kill();
+    signal.addEventListener("abort", stop, { once: true });
+    child.once("exit", (code) => {
+      signal.removeEventListener("abort", stop);
+      if (signal.aborted) reject(signal.reason);
+      else if (code === 0) resolve();
+      else reject(Error("The desktop interface failed its integrity check."));
+    });
+  });
+}
 async function prepareCache({
   target,
   cache,
@@ -206,12 +223,17 @@ async function prepareCache({
     }
     signal.throwIfAborted();
     step("Preparing your workspace");
-    const files = rendererFiles(archive, asar);
-    if (digest(files) !== target.renderer)
-      throw Error("The desktop interface failed its integrity check.");
     const stage = path.join(work, "interface");
-    writeFiles(stage, files, { cache: true });
-    verifiedCache(stage, target);
+    if (process.platform === "win32" && process.versions.electron)
+      await extractWindows(archive, stage, target, signal);
+    else {
+      const files = rendererFiles(archive, asar);
+      if (digest(files) !== target.renderer)
+        throw Error("The desktop interface failed its integrity check.");
+      writeFiles(stage, files, { cache: true });
+    }
+    signal.throwIfAborted();
+    const preload = verifiedCache(stage, target);
     const previous = path.join(work, "previous");
     if (fs.existsSync(cache)) fs.renameSync(cache, previous);
     try {
@@ -220,7 +242,7 @@ async function prepareCache({
       if (fs.existsSync(previous)) fs.renameSync(previous, cache);
       throw error;
     }
-    return files.get("source.cjs");
+    return preload;
   } finally {
     if (
       !mounted &&

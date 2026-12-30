@@ -5,8 +5,8 @@ const { verifyArchive, reviewed } = require("../prepare.cjs");
 const { verifyImage, source } = require("../vendor.cjs");
 
 test("the renderer allowlist requires the reviewed digest for that exact version", () => {
-  const latest = reviewed["1.16.0"];
-  const previous = reviewed["1.15.1"];
+  const latest = reviewed["1.16.1"];
+  const previous = reviewed["1.16.0"];
   for (const [version, hash] of Object.entries(reviewed)) {
     assert.match(hash, /^[a-f0-9]{64}$/);
     assert.doesNotThrow(() => verifyArchive(version, hash));
@@ -15,8 +15,8 @@ test("the renderer allowlist requires the reviewed digest for that exact version
       /Unrecognized/,
     );
   }
-  assert.throws(() => verifyArchive("1.16.0", previous), /Unrecognized/);
-  assert.throws(() => verifyArchive("1.15.1", latest), /Unrecognized/);
+  assert.throws(() => verifyArchive("1.16.1", previous), /Unrecognized/);
+  assert.throws(() => verifyArchive("1.16.0", latest), /Unrecognized/);
   assert.throws(() => verifyArchive("next", latest), /Unrecognized/);
   assert.throws(() => verifyArchive("constructor", Object), /Unrecognized/);
 });
@@ -26,7 +26,7 @@ test("the explicit vendor build pins the Apple Silicon image and rejects unexpec
   assert.equal(url.origin, "https://downloads.cursor.com");
   assert.match(
     url.pathname,
-    /stable\/darwin-arm64\/1\.16\.0\/Grok_Bot_1\.16\.0\.dmg$/,
+    /stable\/darwin-arm64\/1\.16\.1\/Grok_Bot_1\.16\.1\.dmg$/,
   );
   assert.match(source.digest, /^[a-f0-9]{64}$/);
   await assert.rejects(verifyImage(__filename), /unexpected size/);
@@ -45,9 +45,10 @@ const fs = require("node:fs"),
   os = require("node:os");
 test("version checks read official redirect metadata without following it or trusting other hosts", async () => {
   for (const target of [mac, windows]) {
+    assert.equal(target.version, "1.16.1");
     assert.equal(targetFor(...target.platform.split("-")), target);
     assert.equal(versionFromLocation(target, target.url), target.version);
-    const url = target.url.replaceAll("1.16.0", "2.0.1");
+    const url = target.url.replaceAll("1.16.1", "2.0.1");
     assert.equal(
       await checkRelease(target, async (channel, options) => {
         assert.equal(channel, target.channel);
@@ -64,7 +65,7 @@ test("version checks read official redirect metadata without following it or tru
       url + "#fragment",
       url.replace("downloads.", "user@downloads."),
       url.replace("cursor.com", "cursor.com.example"),
-      url.replace("2.0.1", "1.16.0"),
+      url.replace("2.0.1", "1.16.1"),
       url.replace("2.0.1", "next"),
     ])
       assert.throws(() => versionFromLocation(target, bad));
@@ -255,3 +256,23 @@ test(
     );
   },
 );
+
+test("desktop updates ignore phone releases and require a matching platform installer", () => {
+  const { desktopRelease } = require("../compatibility.cjs");
+  const build = (tag_name, name, extra = {}) => ({
+    tag_name,
+    assets: [{ name }],
+    ...extra,
+  });
+  const win = "Open-Bot-0.4.0-Windows-x64-Setup.exe";
+  const releases = [
+    build("v0.8.0", "OpenBot-0.8.0-iPhone-unsigned.ipa"),
+    build("desktop-v0.5.0", win),
+    build("v0.4.0", win, { prerelease: true }),
+    build("desktop-v0.4.0", win),
+    build("v0.3.0", "Open-Bot-0.3.0-macOS-arm64.dmg"),
+  ];
+  assert.equal(desktopRelease(releases, windows), "0.4.0");
+  assert.equal(desktopRelease(releases, mac), "0.3.0");
+  assert.throws(() => desktopRelease(releases.slice(0, 3), windows));
+});

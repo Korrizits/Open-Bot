@@ -124,3 +124,73 @@ test("the public address policy applies before any action and cancellation resol
   assert.equal(await task.promise, null);
   assert.throws(() => task.approve());
 });
+const { Store } = require("../store.cjs");
+const { BrowserProfiles } = require("../browser/policy.cjs");
+
+test("only opted-in chats keep a profile across launches, independently of names", (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const first = store.get("selected");
+  const second = store.create({ name: "Open Bot" }).id;
+  const profiles = new BrowserProfiles(store);
+  assert.equal(profiles.saved(first), undefined);
+  profiles.enable(first);
+  const profile = profiles.saved(first);
+  assert.match(profile, /^persist:openbot-browser-[a-f0-9-]+$/);
+  assert.equal(new BrowserProfiles(store).saved(first), profile);
+  assert.equal(profiles.saved(second), undefined);
+  profiles.enable(second);
+  assert.notEqual(profiles.saved(second), profile);
+  assert.throws(() => profiles.enable("unknown"));
+});
+
+test("discard and chat deletion retire saved profiles until cleanup succeeds", (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const first = store.get("selected");
+  const second = store.create().id;
+  const profiles = new BrowserProfiles(store);
+  profiles.enable(first);
+  profiles.enable(second);
+  const old = profiles.saved(first);
+  const deleted = profiles.saved(second);
+  profiles.forget(first);
+  assert.equal(profiles.saved(first), undefined);
+  profiles.enable(first);
+  assert.notEqual(profiles.saved(first), old);
+  store.deleteBots([second]);
+  profiles.prune(new Set([first]));
+  const recovered = new BrowserProfiles(store);
+  assert.deepEqual(recovered.retired, [old, deleted]);
+  assert.equal(recovered.saved(second), undefined);
+  recovered.cleared(old);
+  assert.deepEqual(new BrowserProfiles(store).retired, [deleted]);
+  assert.equal(recovered.saved(first), profiles.saved(first));
+});
+
+test("a failed settings write cannot enable persistent browsing", (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const id = store.get("selected");
+  const profiles = new BrowserProfiles(store);
+  store.db.exec("PRAGMA query_only=ON");
+  assert.throws(() => profiles.enable(id));
+  assert.equal(profiles.saved(id), undefined);
+  assert.equal(new BrowserProfiles(store).saved(id), undefined);
+});
+
+test("invalid or shared browser partition identifiers are rejected", (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const name = "persist:openbot-browser-" + "a".repeat(36);
+  for (const active of [
+    [["a", "persist:default"]],
+    [
+      ["a", name],
+      ["b", name],
+    ],
+  ]) {
+    store.set("browserProfiles", JSON.stringify({ active }));
+    assert.throws(() => new BrowserProfiles(store), /Invalid browser profiles/);
+  }
+});

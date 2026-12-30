@@ -355,15 +355,30 @@ function bindShell({
           url.password
         )
           throw Error("Only web links can be opened.");
+        const target = browser.linkTarget();
+        const buttons = ["Cancel"];
+        let detail = url.href;
+        if (target) {
+          buttons.push(target.saved ? "Saved browser" : "Temporary browser");
+          detail =
+            (target.saved
+              ? "This chat’s saved browser may use signed-in accounts."
+              : "The temporary browser keeps website data until you close it.") +
+            "\nChat: " +
+            target.name +
+            "\n\n" +
+            url.href;
+        }
+        buttons.push("Default browser");
         const { response } = await dialog.showMessageBox(win, {
           message: "Where should this link open?",
-          detail: url.href,
-          buttons: ["Cancel", "Private browser", "Default browser"],
+          detail,
+          buttons,
           cancelId: 0,
           defaultId: 0,
         });
-        if (response === 1) await browser.open(s.get("selected"), url.href);
-        if (response === 2) await shell.openExternal(url.href);
+        if (response === 1 && target) await target.visit(url.href);
+        if (response === buttons.length - 1) await shell.openExternal(url.href);
         return;
       }
       case "signOut":

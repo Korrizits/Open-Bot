@@ -2,7 +2,13 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { createServer } = require("node:http");
-const { validate, generate, listModels, events } = require("../models.cjs");
+const {
+  validate,
+  generate,
+  listModels,
+  events,
+  presets,
+} = require("../models.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -26,6 +32,231 @@ const args = {
   signal: new AbortController().signal,
   onText() {},
 };
+test("fixed hosted presets preserve each native API format and bind the selected destination", () => {
+  const groups = {
+    chat: "xai openrouter vercel kimi kimiChina deepseek deepInfra nebius siliconFlow mistral groq perplexity together fireworks cerebras cohere huggingFace nvidia sambaNova miniMax miniMaxChina zhipu zAI qwen qwenChina qwenUS",
+    responses: "grok openai meta kimiCode kimiCodeChina perplexityAgent",
+    messages: "anthropic",
+    gemini: "gemini vertex",
+    ollama: "ollamaCloud",
+  };
+  for (const [protocol, keys] of Object.entries(groups))
+    for (const provider of keys.split(" ")) {
+      assert.ok(presets[provider], provider);
+      const [, base, format] = presets[provider];
+      assert.equal(format, protocol, provider);
+      assert.match(base, /^https:\/\//);
+      const input = { provider, base, protocol, model: "test" };
+      assert.equal(validate(input).base, base);
+      assert.throws(
+        () => validate({ ...input, base: "https://wrong.invalid" }),
+        /provider/i,
+      );
+    }
+});
+test("regional presets bind resource identifiers to approved hosts and paths", () => {
+  for (const [provider, location, base] of [
+    [
+      "aws",
+      "us-east-1",
+      "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
+    ],
+    ["azure", "demo", "https://demo.openai.azure.com/openai/v1"],
+    [
+      "cloudflare",
+      "a".repeat(32),
+      "https://api.cloudflare.com/client/v4/accounts/" +
+        "a".repeat(32) +
+        "/ai/v1",
+    ],
+    [
+      "qwenWorkspace",
+      "demo.cn-beijing",
+      "https://demo.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    ],
+  ]) {
+    const input = { provider, location, base, protocol: "chat", model: "test" };
+    assert.equal(validate(input).location, location);
+    for (const bad of [
+      "",
+      "other.invalid/",
+      "a@b",
+      "demo.fake-region",
+      "test?",
+      "a\nb",
+    ])
+      assert.throws(() =>
+        validate({
+          ...input,
+          location: bad,
+          base: base.replace(location, bad),
+        }),
+      );
+    assert.throws(() =>
+      validate({ ...input, base: "https://wrong.invalid" }, true),
+    );
+  }
+});
+test("Gemini discovery and streaming use header authentication, safe IDs and visible text only", async (t) => {
+  const base = await fixture(t, (req, res, body) => {
+    assert.equal(req.headers["x-goog-api-key"], "secret");
+    assert.equal(req.headers.authorization, undefined);
+    if (req.url === "/v1/models")
+      return res.end(
+        JSON.stringify({
+          models: [
+            {
+              name: "models/gemini-test",
+              supportedGenerationMethods: ["generateContent"],
+            },
+            {
+              name: "models/embed",
+              supportedGenerationMethods: ["embedContent"],
+            },
+            { name: "models/../outside" },
+            { name: "models/bad?key=x" },
+          ],
+        }),
+      );
+    assert.equal(
+      req.url,
+      "/v1/models/gemini-test:streamGenerateContent?alt=sse",
+    );
+    assert.deepEqual(body, {
+      systemInstruction: { parts: [{ text: "Be helpful" }] },
+      contents: [
+        { role: "model", parts: [{ text: "Hi" }] },
+        { role: "user", parts: [{ text: "Hello" }] },
+      ],
+    });
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const text of ["hello", " there"])
+      res.write(
+        "data: " +
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [{ text: "hidden", thought: true }, { text }],
+                },
+              },
+            ],
+          }) +
+          "\n\n",
+      );
+    res.end();
+  });
+  const config = {
+    ...validate({
+      base: base + "/models",
+      protocol: "gemini",
+      model: "models/gemini-test",
+    }),
+    key: "secret",
+  };
+  assert.deepEqual(await listModels(config), ["gemini-test"]);
+  assert.equal(
+    await generate(config, {
+      ...args,
+      messages: [{ role: "assistant", content: "Hi" }, ...args.messages],
+    }),
+    "hello there",
+  );
+  for (const model of [
+    "../test",
+    "models/../go",
+    "a/b",
+    "a?key=b",
+    "%2f",
+    "a:bad",
+  ])
+    assert.throws(() => validate({ ...config, model }), /model ID/);
+});
+test("Gemini rejects truncated or blocked replies", async (t) => {
+  let n = 0;
+  const base = await fixture(t, (_, res) =>
+    res.end(
+      JSON.stringify(
+        n++
+          ? { promptFeedback: { blockReason: "SAFETY" } }
+          : {
+              candidates: [
+                {
+                  finishReason: "MAX_TOKENS",
+                  content: { parts: [{ text: "partial" }] },
+                },
+              ],
+            },
+      ),
+    ),
+  );
+  const config = validate({
+    base,
+    protocol: "gemini",
+    model: "gemini-test",
+    stream: false,
+  });
+  await assert.rejects(generate(config, args), /shorter reply/);
+  await assert.rejects(generate(config, args), /declined/);
+});
+test("public catalogs omit the saved credential and exclude non-chat models", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, { headers }) => {
+    calls.push({ url, headers });
+    return Response.json({
+      data: [
+        { id: "text", type: "language" },
+        { id: "image", type: "image" },
+        { id: "no-text", type: "language", modalities: { output: ["audio"] } },
+        { id: "bidi\u202e", type: "language" },
+      ],
+    });
+  });
+  const c = validate(
+    {
+      provider: "vercel",
+      base: "https://ai-gateway.vercel.sh/v1",
+      protocol: "chat",
+    },
+    true,
+  );
+  assert.deepEqual(await listModels({ ...c, key: "sensitive" }), ["text"]);
+  assert.deepEqual(calls, [
+    {
+      url: "https://ai-gateway.vercel.sh/v1/models",
+      headers: { "Content-Type": "application/json" },
+    },
+  ]);
+});
+test("Azure uses only its resource and api-key header and rejects unsupported discovery", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, { headers }) => {
+    calls.push({ url, headers });
+    return Response.json({ choices: [{ message: { content: "Hi" } }] });
+  });
+  const c = {
+    ...validate({
+      provider: "azure",
+      location: "example",
+      base: "https://example.openai.azure.com/openai/v1",
+      protocol: "chat",
+      model: "test",
+    }),
+    key: "fixture",
+  };
+  await assert.rejects(listModels(c), /model ID/);
+  await assert.rejects(
+    generate({ ...c, base: "https://wrong.invalid" }, args),
+    /provider/,
+  );
+  assert.equal(await generate(c, args), "Hi");
+  assert.deepEqual(calls, [
+    {
+      url: "https://example.openai.azure.com/openai/v1/chat/completions",
+      headers: { "Content-Type": "application/json", "api-key": "fixture" },
+    },
+  ]);
+});
 test("custom hosts are HTTPS or loopback, strip route suffixes, preserve deployment prefixes", () => {
   for (const base of [
     "http://example.com",
@@ -257,7 +488,7 @@ test("native Ollama lists local tags and streams chat text without internal reas
   assert.deepEqual(updated, ["A", "A🌎", "A🌎!"]);
 });
 
-for (const protocol of ["chat", "messages", "responses", "ollama"]) {
+for (const protocol of ["chat", "messages", "responses", "ollama", "gemini"]) {
   test(
     protocol +
       " sends only opted-in images in the correct format and decodes a full reply",
@@ -288,18 +519,30 @@ for (const protocol of ["chat", "messages", "responses", "ollama"]) {
           ],
         },
         messages: { content: [{ type: "text", text: "Ready" }] },
+        gemini: {
+          candidates: [
+            { content: { parts: [{ text: "Ready" }] }, finishReason: "STOP" },
+          ],
+        },
         ollama: {
           message: { role: "assistant", content: "Ready" },
           done: true,
         },
       };
       let calls = 0;
-      const base = await fixture(t, (_, res, body) => {
+      const base = await fixture(t, (req, res, body) => {
         calls++;
-        assert.equal(body.stream, false);
-        const sent = (body.messages ?? body.input).at(-1);
+        if (protocol === "gemini")
+          assert.equal(req.url, "/v1/models/vision:generateContent");
+        else assert.equal(body.stream, false);
+        const sent = (body.messages ?? body.input ?? body.contents).at(-1);
         assert.equal(sent.role, "user");
-        if (protocol === "ollama") {
+        if (protocol === "gemini") {
+          assert.deepEqual(sent.parts, [
+            { text: "Describe" },
+            { inlineData: { mimeType: "image/png", data } },
+          ]);
+        } else if (protocol === "ollama") {
           assert.deepEqual(sent.images, [data]);
           assert.equal(sent.content, "Describe");
         } else {
