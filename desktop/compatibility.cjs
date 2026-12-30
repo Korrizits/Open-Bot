@@ -64,6 +64,22 @@ async function checkRelease(target, request = fetch) {
     throw Error("The vendor did not return a release version.");
   return versionFromLocation(target, res.headers.get("location"));
 }
+function desktopRelease(releases, target) {
+  const suffix =
+    target === windows ? "Windows-x64-Setup.exe" : "macOS-arm64.dmg";
+  for (const release of releases) {
+    if (release.draft || release.prerelease) continue;
+    const match = /^(?:desktop-)?v(\d+\.\d+\.\d+)$/.exec(release.tag_name);
+    if (
+      match &&
+      release.assets?.some(
+        (asset) => asset.name === "Open-Bot-" + match[1] + "-" + suffix,
+      )
+    )
+      return match[1];
+  }
+  throw Error("No release found for this desktop.");
+}
 if (require.main === module) {
   (async () => {
     for (const t of [mac, windows]) {
@@ -76,4 +92,11 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { mac, windows, targetFor, versionFromLocation, checkRelease };
+module.exports = {
+  mac,
+  windows,
+  targetFor,
+  versionFromLocation,
+  checkRelease,
+  desktopRelease,
+};

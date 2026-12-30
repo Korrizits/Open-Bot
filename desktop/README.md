@@ -142,6 +142,10 @@ After a public Mac build, `npm run desktop:smoke:setup` verifies first launch an
 
 ## Release verification
 
-Prepare the public Mac and Windows packages from the same checkout. Build the unsigned phone package using `ios/Scripts/package.sh`, then copy it into `build/release/` as `Open-Bot-0.3.0-iPhone-unsigned.ipa`. Keep that directory dedicated to public packages.
+For a standalone desktop release, build on the target platform and run `node desktop/verify-release.cjs --desktop`. On Windows install 7-Zip and put `7z.exe` on PATH or set `SEVENZIP`. The check compares every packaged file with the build inventory, verifies the platform and writes a matching `.sha256` file beside the installer. Publish only that installer and its checksum. Use a `desktop-vX.Y.Z` tag when the iPhone release has a separate version.
+
+### Combined releases with matching versions
+
+Prepare the public Mac and Windows packages from the same checkout. Build the unsigned phone package using `ios/Scripts/package.sh`, then copy it into `build/release/` as `Open-Bot-<version>-iPhone-unsigned.ipa`. Keep that directory dedicated to public packages.
 
 On the packaging Mac, run `npm run release:verify` with 7-Zip’s `7zz` on the path or set the `SEVENZIP` environment variable to its absolute path. This verifies the Mac disk image and signature, compares the Windows installer contents with its build inventory, checks the iPhone app and widget, and writes `SHA256SUMS.txt`. It refuses unexpected files. Re-run the check after rebuilding any target.

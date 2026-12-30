@@ -256,3 +256,23 @@ test(
     );
   },
 );
+
+test("desktop updates ignore phone releases and require a matching platform installer", () => {
+  const { desktopRelease } = require("../compatibility.cjs");
+  const build = (tag_name, name, extra = {}) => ({
+    tag_name,
+    assets: [{ name }],
+    ...extra,
+  });
+  const win = "Open-Bot-0.4.0-Windows-x64-Setup.exe";
+  const releases = [
+    build("v0.8.0", "OpenBot-0.8.0-iPhone-unsigned.ipa"),
+    build("desktop-v0.5.0", win),
+    build("v0.4.0", win, { prerelease: true }),
+    build("desktop-v0.4.0", win),
+    build("v0.3.0", "Open-Bot-0.3.0-macOS-arm64.dmg"),
+  ];
+  assert.equal(desktopRelease(releases, windows), "0.4.0");
+  assert.equal(desktopRelease(releases, mac), "0.3.0");
+  assert.throws(() => desktopRelease(releases.slice(0, 3), windows));
+});
