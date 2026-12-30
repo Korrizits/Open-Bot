@@ -16,7 +16,7 @@
 
 **Saved tabs and comparisons.** Saving a tab set stores the reviewed site addresses and paths. Query strings and fragments are omitted. A path can still identify private content. Shared browser members can see shared tab sets. Each site receives a request when you reopen its tab. Clearing site data also forgets the matching saved addresses. Comparing loaded tabs extracts the selected text locally. Adding it to a draft lets you review it before a model receives it.
 
-**Writing on a website.** The app can offer an empty, labeled writing field in the main page. Draft generation uses your instructions on the phone. Choosing **Fill field** enters the reviewed text and signals a change. The site can receive, save or act on that text immediately. Open Bot never clicks Submit for you. Avoid private details.
+**Writing on a website.** The app can offer an empty, labeled writing field in the main page. Draft generation uses your instructions on the phone. Tapping **Fill field** in the editor immediately inserts the displayed draft and signals a change. The site can receive, save or act on that text immediately. Open Bot never clicks Submit for you. Avoid private details.
 
 **Previews.** During a bot-controlled private session, the phone can save a reduced copy of an image already loaded in the article. This operation does not request the image again or upload it to a model. Taking over disables preview capture for that session. **Settings → Browser → Save website previews** turns this off and removes saved previews.
 

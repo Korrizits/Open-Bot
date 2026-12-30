@@ -10,7 +10,6 @@ struct WebsiteDraftEditor: View {
     @State private var instruction = ""
     @State private var text = ""
     @State private var problem: String?
-    @State private var review: String?
     @State private var task: Task<Void, Never>?
     @State private var filling = false
     @FocusState private var editing: Bool
@@ -30,7 +29,7 @@ struct WebsiteDraftEditor: View {
                 LabeledContent("Field", value: field.label)
             } footer: {
                 Text(
-                    "Only the text you approve goes into this blank field. Websites can see or save text as soon as it appears."
+                    "Tap Fill field to insert your draft. The site can read or save it immediately."
                 )
             }
             Section {
@@ -84,26 +83,18 @@ struct WebsiteDraftEditor: View {
         .safeAreaInset(edge: .bottom) {
             Button {
                 editing = false
-                review = checked
+                fill()
             } label: {
-                if filling { ProgressView() } else { Text("Review for \(host)").lineLimit(2) }
+                if filling { ProgressView() } else { Text("Fill field on \(host)").lineLimit(2) }
             }
             .disabled(checked == nil || !available || task != nil)
             .buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
-            .accessibilityIdentifier("web.writer.review")
+            .accessibilityIdentifier("web.writer.fill")
             .padding(12).frame(maxWidth: .infinity).background(.bar)
-        }
-        .alert("Fill “\(field.label)” on \(host)?", isPresented: .hasValue($review), presenting: review) {
-            approved in
-            Button("Keep editing", role: .cancel) {}
-            Button("Fill field") { fill(approved) }
-        } message: { approved in
-            Text(verbatim: "The site can receive this text immediately.\n\n" + approved)
         }
         .onChange(of: scene) { _, phase in
             if phase != .active {
                 task?.cancel()
-                review = nil
             }
         }
         .onDisappear { task?.cancel() }
@@ -127,8 +118,8 @@ struct WebsiteDraftEditor: View {
         }
     }
 
-    private func fill(_ approved: String) {
-        guard task == nil, available, checked == approved else { return }
+    private func fill() {
+        guard task == nil, available, let approved = checked else { return }
         filling = true
         task = Task {
             defer {
