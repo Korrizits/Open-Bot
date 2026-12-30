@@ -170,6 +170,29 @@ import Testing
     #expect(trail.sources.allSatisfy { $0.excerpt.count <= 1200 })
 }
 
+@Test func savedWebsiteResearchCanFinishOnlyInTheSameOnDeviceChat() throws {
+    var room = Room(name: "Scout")
+    var workspace = Workspace()
+    workspace.rooms = [room]
+    workspace.primaryID = room.id
+    var trail = BrowserTrail(question: "Summarize this page")
+    let url = try #require(URL(string: "https://example.org"))
+    _ = try trail.add(page: url, title: "Site", text: "Saved session text", anchors: [])
+    let draft = try trail.draft(updating: Draft())
+    let local = try Turn(room, in: workspace, draft: draft, interactive: true)
+    #expect(local.canAnswerPersonalResearch(profile: room.id))
+    #expect(!local.canAnswerPersonalResearch(profile: UUID()))
+    #expect(!local.canAnswerPersonalResearch(profile: nil))
+    let automatic = try Turn(room, in: workspace, draft: draft)
+    #expect(!automatic.canAnswerPersonalResearch(profile: room.id))
+    let model = Connection(name: "Cloud", format: .responses, base: "https://example.org/v1", model: "reader")
+    workspace.models = [model]
+    room.modelID = model.id
+    workspace.rooms = [room]
+    let hosted = try Turn(room, in: workspace, draft: draft, interactive: true)
+    #expect(!hosted.canAnswerPersonalResearch(profile: room.id))
+}
+
 @Test func browserTaskLeavesOtherChatDataInPlace() throws {
     let room = Room(name: "Scout", memories: ["A private note"], draft: Draft(text: "Keep this draft."))
     var workspace = Workspace()
