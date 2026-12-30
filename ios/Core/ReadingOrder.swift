@@ -41,7 +41,18 @@ struct ReadingOrder: Sendable, Equatable {
             guard let edit = Range(match.range, in: question) else { throw WebDestination.invalid }
             question.replaceSubrange(edit, with: "source [\(index + 1)]")
         }
-        if question.key.hasPrefix("source [1]") { question = "Compare and summarize these sources." }
+        if question.key.hasPrefix("source [1]") {
+            var remainder = singleLine
+            for match in matches.reversed() {
+                guard let range = Range(match.range, in: remainder) else { throw WebDestination.invalid }
+                remainder.removeSubrange(range)
+            }
+            if remainder.key.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+                .allSatisfy({ ["and", "vs", "versus"].contains($0) })
+            {
+                question = "Compare and summarize these sources."
+            }
+        }
         return Self(pages: pages, question: question)
     }
 
