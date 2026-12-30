@@ -167,7 +167,7 @@ struct WebIntent: Equatable, Sendable, Identifiable {
             "visit ", "fetch ", "what does ", "what do ", "what’s on ", "what is on ", "go to ",
             "browse ", "compare ", "research ", "review ", "look at ", "show me ", "look up ",
             "extract ", "find on ", "find “", "find \"", "find ‘", "find '", "expand ", "scroll ", "jump to ",
-            "follow ",
+            "follow ", "click ", "tap ",
             "pull the data ", "/read ", "/browse ", "/web ", "/search ",
         ]
         let links = WebPhrasing.addresses(in: input)

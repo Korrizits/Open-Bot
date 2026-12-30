@@ -53,7 +53,7 @@ enum PageInstruction: Equatable, Sendable {
 
     /// Explicit on-page work only. Never interpret page text embedded in a
     /// search query, quotation, multi-line paste, negation or conditional.
-    static func plan(_ question: String) -> [Self] {
+    static func clauses(in question: String) -> [String] {
         guard question.utf8.count <= 4_096, !question.contains(where: \.isNewline) else { return [] }
         let input = WebPhrasing.request(question).replacingOccurrences(of: "’", with: "'")
         guard !input.isEmpty, !input.lowercased().hasPrefix("search "),
@@ -88,7 +88,7 @@ enum PageInstruction: Equatable, Sendable {
         }
         guard quote == nil else { return [] }
         clauses.append(value.trimmed)
-        var result = [Self]()
+        var result = [String]()
         for clause in clauses where !clause.isEmpty {
             var instruction = clause
             for lead in ["and ", "then ", "please "] where instruction.key.hasPrefix(lead) {
@@ -101,12 +101,14 @@ enum PageInstruction: Equatable, Sendable {
             }) {
                 return []
             }
-            if let step = parse(instruction) {
-                result.append(step)
-                if result.count > 3 { return [] }
-            }
+            result.append(instruction)
         }
         return result
+    }
+
+    static func plan(_ question: String) -> [Self] {
+        let moves = clauses(in: question).compactMap(parse)
+        return moves.count <= 3 ? moves : []
     }
 
     private static func parse(_ clause: String) -> Self? {

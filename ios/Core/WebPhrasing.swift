@@ -49,10 +49,10 @@ enum WebPhrasing {
         .contains(where: text.contains) {
             return true
         }
-        let stop = ["don't ", "do not ", "never ", "without ", "dont "]
+        let stop = ["don't ", "do not ", "never ", "without ", "dont ", "avoid "]
         return stop.contains { start in
             [
-                "follow", "click", "open link", "open any link", "opening link", "opening any link",
+                "follow", "click", "tap", "open link", "open any link", "opening link", "opening any link",
                 "visit other", "leave this page",
             ]
             .contains { text.contains(start + $0) }

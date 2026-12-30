@@ -186,7 +186,10 @@ import Testing
         #expect(BrowserObservation.namedLinks(in: intent.question) == labels, "\(prompt)")
         #expect(intent.pageLimit == labels.count + 1)
     }
-    for prompt in ["Open example.org but don't tap Pricing", "Visit example.org without tapping Help"] {
+    for prompt in [
+        "Open example.org but don't tap Pricing", "Visit example.org without tapping Help",
+        "Open example.org and avoid clicking Pricing",
+    ] {
         let intent = try #require(WebIntent.suggest(Draft(text: prompt)))
         #expect(intent.pageLimit == 1)
         #expect(BrowserObservation.namedLinks(in: intent.question).isEmpty)
@@ -194,6 +197,15 @@ import Testing
     #expect(BrowserObservation.namedLinks(in: "Explain how to click Pricing").isEmpty)
     #expect(BrowserObservation.namedLinks(in: "Search for how to tap Help").isEmpty)
     #expect(BrowserObservation.namedLinks(in: "Click Pricing if available").isEmpty)
+    let task = try #require(WebIntent.suggest(Draft(text: "Open example.org and tap Checkout")))
+    let site = try #require(URL(string: task.address))
+    var trail = BrowserTrail(question: task.question)
+    let observation = try trail.add(
+        page: site, title: "Store", text: "Tap this", anchors: [
+            PageAnchor(url: site.appending(path: "checkout"), name: "Checkout"),
+            PageAnchor(url: site.appending(path: "about"), name: "About"),
+        ])
+    #expect(observation.options.isEmpty)
 }
 
 @Test func namedRouteUsesOnlyCurrentPageLinksAndStopsAfterLastHop() throws {
