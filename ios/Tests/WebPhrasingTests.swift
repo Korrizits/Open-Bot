@@ -66,7 +66,8 @@ import Testing
         #expect(WebPhrasing.stayOnPage(task.question))
     }
     let follow = try #require(WebIntent.suggest(Draft(text: "Follow the hiking map link on example.org")))
-    #expect(follow.pageLimit == WebSource.maximum)
+    #expect(follow.pageLimit == 2)
+    #expect(BrowserObservation.namedLinks(in: follow.question) == ["hiking map"])
     #expect(follow.address == "https://example.org")
     #expect(!WebPhrasing.stayOnPage(follow.question))
     #expect(!WebPhrasing.stayOnPage("Check the following sites without a summary."))
