@@ -54,7 +54,7 @@ struct MailAttachment: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    fileprivate static func details(_ file: Document) -> (name: String, mediaType: String) {
+    static func details(_ file: Document) -> (name: String, mediaType: String) {
         let label = file.name as NSString
         let ext: String
         let type: String

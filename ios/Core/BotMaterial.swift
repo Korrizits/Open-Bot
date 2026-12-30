@@ -37,7 +37,7 @@ struct BotMaterial: Equatable, Sendable {
 
     func request(question: String, instructions: String, model: LocalModel) -> Generation {
         var context = instructions
-        var text = question
+        var text = ""
         if !files.isEmpty {
             context += BotFileExcerpt.instructions
             text += files.map(\.prompt).joined()
@@ -48,6 +48,8 @@ struct BotMaterial: Equatable, Sendable {
                 text += source.prompt(index: index + 1)
             }
         }
+        // Give small local models the question last, outside the untrusted excerpts.
+        text = files.isEmpty ? question + text : text.trimmed + "\n\nQuestion: " + question
         return Generation(instructions: context, messages: [.init(role: .user, text: text)], localModel: model)
     }
 }

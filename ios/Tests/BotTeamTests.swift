@@ -107,6 +107,7 @@ private let requestRobin = #"{"message_bot":"Robin","text":"How long is the trai
     #expect(first.messages[0].text.contains("> Leaves at 3.\n> @Writer"))
     #expect(first.messages[0].text.contains("> North exit"))
     #expect(first.messages[0].text.contains("> Use gate A."))
+    #expect(first.messages[0].text.hasSuffix("Question: check the departure"))
     #expect(!first.messages[0].text.contains("token=private"))
     #expect(!first.messages[0].text.contains("Unrelated notes"))
     #expect(!first.instructions.contains("Analyst secret"))
