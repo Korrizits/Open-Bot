@@ -173,6 +173,30 @@ import Testing
     #expect(room.draft.webSources == nil)
 }
 
+@Test func namedRouteUsesOnlyCurrentPageLinksAndStopsAfterLastHop() throws {
+    let request = Draft(text: "Open example.org and follow the Guides link, then open the Pricing link.")
+    let intent = try #require(WebIntent.suggest(request))
+    #expect(intent.pageLimit == 3)
+    let site = try #require(URL(string: intent.address))
+    let guide = PageAnchor(url: site.appending(path: "guide"), name: "Guides")
+    let stale = PageAnchor(url: site.appending(path: "old"), name: "Pricing")
+    let price = PageAnchor(url: site.appending(path: "new"), name: "Pricing")
+    var trail = BrowserTrail(question: intent.question)
+    let first = try trail.add(page: site, title: "Home", text: "Follow the Pricing link", anchors: [stale, guide])
+    #expect(first.options == [guide])
+    #expect(trail.follow("1", from: first) == guide)
+    var missing = trail
+    let absent = try missing.add(page: guide.url, title: "Guide", text: "No prices", anchors: [])
+    #expect(absent.options.isEmpty)
+    var duplicate = trail
+    let ambiguous = try duplicate.add(page: guide.url, title: "Guide", text: "Offers", anchors: [price, stale])
+    #expect(ambiguous.options.isEmpty)
+    let second = try trail.add(page: guide.url, title: "Guide", text: "See prices", anchors: [price])
+    #expect(trail.follow("1", from: second) == price)
+    _ = try trail.add(page: price.url, title: "Pricing", text: "Free", anchors: [stale])
+    #expect(trail.full)
+}
+
 @Test func namedNavigationRequiresTheOwnersRequestAndOneEligibleLink() throws {
     let site = try #require(URL(string: "https://example.org"))
     let guide = PageAnchor(url: site.appending(path: "trail"), name: "Trail guide")

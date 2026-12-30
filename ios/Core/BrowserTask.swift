@@ -78,7 +78,10 @@ struct PageAnchor: Equatable, Sendable {
         return clean
     }
 
-    static func options(_ anchors: [PageAnchor], from page: URL, question: String, excluding visited: [URL])
+    static func options(
+        _ anchors: [PageAnchor], from page: URL, question: String, excluding visited: [URL],
+        named target: String? = nil
+    )
         -> [PageAnchor]
     {
         var seen = Set((visited + [page]).compactMap { try? WebDestination.citation($0) })
@@ -89,6 +92,10 @@ struct PageAnchor: Equatable, Sendable {
             let dest = resultURL(anchor.url)
             let title = String(anchor.name.prefix(130)).split(whereSeparator: \.isWhitespace).joined(
                 separator: " ")
+            if let target {
+                let label = title.key.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+                guard label == target || label == target + " link" else { continue }
+            }
             guard !title.isEmpty, !title.unicodeScalars.contains(where: { $0.properties.isBidiControl }),
                 !title.key.contains("sign out"), !title.key.contains("log out"),
                 words(title).isDisjoint(with: sensitive), safeLink(dest),
@@ -99,6 +106,7 @@ struct PageAnchor: Equatable, Sendable {
                 + (page.host == dest.host ? 1 : 0)
             ranked.append((PageAnchor(url: dest, name: title), score, index))
         }
+        if target != nil && ranked.count != 1 { return [] }
         return ranked.sorted { a, b in a.1 == b.1 ? a.2 < b.2 : a.1 > b.1 }.prefix(10).map(\.0)
     }
 }
@@ -110,25 +118,39 @@ struct BrowserObservation: Equatable, Sendable {
     /// Like a URL explicitly supplied by the owner, an unambiguous named
     /// link doesn't require the small model to guess the destination.
     /// Match only an actual link label from the already-filtered menu.
-    func requestedLink(in goal: String) -> String? {
+    static func namedLinks(in goal: String) -> [String] {
         let words = goal.key.split { !$0.isLetter && !$0.isNumber }
         guard words.count <= 180, words.contains("link"),
-            !words.contains(where: { ["avoid", "don", "dont", "no", "never", "not", "without"].contains($0) })
-        else { return nil }
-        var phrases = [[Substring]]()
+            !words.contains(where: {
+                ["avoid", "don", "dont", "no", "never", "not", "without", "if", "unless", "or"].contains($0)
+            })
+        else { return [] }
+        var phrases = [String]()
+        var start = words.startIndex
         for index in words.indices where words[index] == "link" {
-            let lead = words[..<index]
+            let lead = words[start..<index]
+            start = index + 1
             guard let verb = lead.lastIndex(where: { ["open", "follow", "following", "visit"].contains($0) }),
                 verb == words.startIndex || ["by", "then", "and", "please"].contains(words[verb - 1])
             else { continue }
             var name = lead[(verb + 1)...]
             if name.first == "the" { name = name.dropFirst() }
-            if !name.isEmpty { phrases.append(Array(name)) }
+            if name.count == 1, let word = name.first,
+                ["first", "second", "third", "last", "next", "best", "relevant"].contains(word)
+            {
+                return []
+            }
+            if !name.isEmpty { phrases.append(name.joined(separator: " ")) }
         }
+        return phrases
+    }
+
+    func requestedLink(in goal: String) -> String? {
+        let phrases = Self.namedLinks(in: goal)
         guard phrases.count == 1, let name = phrases.first else { return nil }
         let matches = options.indices.filter { i in
-            let tokens = options[i].name.key.split { !$0.isLetter && !$0.isNumber }
-            return tokens == name || tokens == name + ["link"]
+            let label = options[i].name.key.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+            return label == name || label == name + " link"
         }
         guard matches.count == 1, let match = matches.first else { return nil }
         return String(match + 1)
@@ -193,6 +215,7 @@ struct BrowserObservation: Equatable, Sendable {
 struct BrowserTrail: Equatable, Sendable {
     let question: String
     let limit: Int
+    let route: [String]
     private(set) var observations: [BrowserObservation] = []
     private(set) var calculation: WebCalculation?
     private var alternatives: [PageAnchor] = []
@@ -200,9 +223,11 @@ struct BrowserTrail: Equatable, Sendable {
     var full: Bool { observations.count >= limit }
     var sources: [WebSource] { observations.map(\.source) }
 
-    init(question: String, limit: Int = WebSource.maximum) {
+    init(question: String, limit: Int = WebSource.maximum, useNamedLinks: Bool = true) {
         self.question = question
-        self.limit = min(max(1, limit), WebSource.maximum)
+        route = useNamedLinks ? BrowserObservation.namedLinks(in: question) : []
+        let maximum = route.isEmpty ? WebSource.maximum : min(WebSource.maximum, route.count + 1)
+        self.limit = min(max(1, limit), maximum)
     }
 
     mutating func add(
@@ -226,11 +251,13 @@ struct BrowserTrail: Equatable, Sendable {
         // Keep a small shortlist of earlier results. A leaf article rarely
         // links to other results of the same search. Discard the shortlist
         // on manual takeover, since the owner may have changed accounts.
-        if resuming { alternatives = [] }
+        if resuming || !route.isEmpty { alternatives = [] }
         let visited = sources.map(\.url) + attempted
+        let position = existing ?? observations.count
+        let target = route.indices.contains(position) ? route[position] : nil
         let options = PageAnchor.options(
             Array(anchors.prefix(100 - alternatives.count)) + alternatives, from: page,
-            question: question, excluding: visited)
+            question: question, excluding: visited, named: target)
         alternatives = options
         calculation = result
         let observation = BrowserObservation(source: source, options: options)

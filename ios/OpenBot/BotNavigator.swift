@@ -52,7 +52,9 @@ import WebKit
                 pageMoves = PageMoveProgress(instructions, document: document)
                 moveHost = initial?.host?.lowercased()
             }
-            trail = BrowserTrail(question: question, limit: instructions.isEmpty && metric == nil ? limit : 1)
+            trail = BrowserTrail(
+                question: question, limit: instructions.isEmpty && metric == nil ? limit : 1,
+                useNamedLinks: order == nil && search == nil && initial != nil)
         } else if let pageMoves, initial != nil || !pageMoves.canResume(on: browser.currentDocument) {
             status = "Cancel and start again to review the page controls."
             return
@@ -132,12 +134,18 @@ import WebKit
                         browser.visit(next)
                         continue
                     }
-                    if progress.full || observation.options.isEmpty || WebPhrasing.stayOnPage(question) {
+                    if progress.full || WebPhrasing.stayOnPage(question) {
                         break
                     }
                     let choice: String
-                    if self.step == 1, let explicit = observation.requestedLink(in: question) {
-                        choice = explicit
+                    if !progress.route.isEmpty {
+                        guard observation.options.count == 1 else {
+                            throw BotError(
+                                "No unique matching link on this page. Take over or use the pages read so far.")
+                        }
+                        choice = "1"
+                    } else if observation.options.isEmpty {
+                        break
                     } else {
                         self.status = "Checking links on this iPhone"
                         let prompt = try observation.navigationPrompt(goal: question, localModel: localModel)
@@ -231,10 +239,12 @@ struct BrowserProgress: View {
                     if navigator.running {
                         Text(navigator.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     } else if navigator.paused {
-                        Text(navigator.canResume(in: browser)
-                            ? "The bot can continue on this page when you give control back."
-                            : "Cancel and start again to review the page controls.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(
+                            navigator.canResume(in: browser)
+                                ? "The bot can continue on this page when you give control back."
+                                : "Cancel and start again to review the page controls."
+                        )
+                        .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 0)
