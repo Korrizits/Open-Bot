@@ -29,6 +29,10 @@ import WebKit
             <form><h2>Secret name</h2><input value="should stay hidden"></form>
             <div style="height:1590px">Our paths</div>
             <h2>East path</h2><section>Check the trail guide</section>
+            <p>Take <strong>route <em>7</em></strong> north to the foot<span>bridge</span>.</p>
+            <p>South <button>ignored</button>gate</p>
+            <p>North <span hidden>secret</span>station</p>
+            <p>West </p><p>entrance</p>
             <details><summary>Hours and rates</summary><p>Open 7am until sunset</p></details>
             <details hidden><summary>Hidden</summary>Skip this</details>
             <button>Private option</button>
@@ -88,6 +92,8 @@ import WebKit
         else { throw BotError("Unexpected outline.") }
         for (action, phrase, expected) in [
             ("find", "Secret name", "missing"), ("find", "Private option", "missing"),
+            ("find", "South gate", "missing"), ("find", "West entrance", "missing"),
+            ("find", "North station", "missing"), ("find", "ignored", "missing"),
             ("section", "private", "missing"), ("section", "Help", "ambiguous"),
             ("expand", "Hidden", "missing"), ("submit", "", "unsupported"),
         ] {
@@ -100,6 +106,7 @@ import WebKit
         else { throw BotError("Wrong page accepted.") }
         for (action, phrase) in [
             ("down", ""), ("section", "east path"), ("expand", "Hours and rates"),
+            ("find", "take route 7 north"), ("find", "footbridge"), ("find", "7"),
             ("expand", "Hours and rates"), ("find", "until sunset"), ("bottom", ""), ("up", ""), ("top", ""),
         ] {
             guard try await move(action, phrase)["error"] == nil else { throw BotError("Failed to \(action).") }

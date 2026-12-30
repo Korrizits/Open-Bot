@@ -84,16 +84,33 @@ enum WebPageMoves {
                 toShow = node;
                 focusText = name;
             } else if (action === "find" && phrase) {
-                const walker = document.createTreeWalker(container,NodeFilter.SHOW_TEXT);
-                let count=0;
-                while (walker.nextNode() && ++count <= 8000) {
+                // Keep a bounded suffix across inline formatting. Never stitch
+                // together separate paragraphs or skip over a protected control.
+                const walker = document.createTreeWalker(container,NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+                const needle = normalized(phrase);
+                let count = 0, tail = "", block = null;
+                while (walker.nextNode() && ++count <= 16000) {
                     const item = walker.currentNode;
-                    const text = visibleText(item);
-                    if (text && normalized(text).includes(normalized(phrase))) {
-                        toShow = item.parentElement;
+                    if (item.nodeType === Node.ELEMENT_NODE) {
+                        if (item.matches("br,wbr,img,iframe," + excluded) || !safe(item) ||
+                            getComputedStyle(item).display !== "inline") tail = "";
+                        continue;
+                    }
+                    const parent = item.parentElement;
+                    if (!safe(parent)) { tail = ""; continue; }
+                    let root = parent;
+                    while (root !== container && getComputedStyle(root).display === "inline") {
+                        root = root.parentElement;
+                    }
+                    if (block !== root) tail = "";
+                    block = root;
+                    const text = tail + item.nodeValue.slice(0,4096);
+                    if (normalized(text).includes(needle)) {
+                        toShow = parent;
                         focusText = phrase;
                         break;
                     }
+                    tail = item.nodeValue.length > 4096 ? "" : text.replace(/\s+/gu," ").slice(-480);
                 }
                 if (!toShow) return fail("missing");
             } else {
