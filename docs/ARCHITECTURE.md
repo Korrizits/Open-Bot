@@ -1,8 +1,8 @@
 # Architecture
 
-## Desktop 0.3.0 and iPhone 0.5.0
+## Desktop 0.4.0 and iPhone 0.6.0
 
-The [desktop shell](../desktop/main.cjs) loads a locally verified interface, routes its events to a local coordinator and stores state in SQLite. The app enforces per-turn destinations, stages attachments and keeps API keys behind a separate settings window. Optional browser sessions use an isolated Chromium context. Only reviewed page excerpts are added to the prompt. The desktop scheduler runs in that app process.
+The [desktop shell](../desktop/main.cjs) loads a locally verified interface, routes its events to a local coordinator and stores state in SQLite. The app enforces per-turn destinations, stages attachments and keeps API keys behind a separate settings window. Each chat uses an isolated Chromium context. Temporary sessions clear on close. Saved sessions retain site data in a dedicated partition until the user clears it or deletes the chat. Only reviewed page excerpts are added to the prompt. The desktop scheduler runs in that app process. A reviewed handoff waits if the receiving bot is busy. The coordinator rejects circular waits and rechecks the destination before sharing the task.
 
 The [iPhone project](../ios) combines a Swift core, SwiftUI, Apple system frameworks and an ActivityKit extension. The extension controls the current session. The phone has its own workspace, independent of desktop and usable in airplane mode.
 
