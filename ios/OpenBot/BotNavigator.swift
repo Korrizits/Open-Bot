@@ -241,7 +241,7 @@ struct BrowserProgress: View {
                     } else if navigator.paused {
                         Text(
                             navigator.canResume(in: browser)
-                                ? navigator.status
+                                ? "The bot can continue on this page when you give control back."
                                 : "Cancel and start again to review the page controls."
                         )
                         .font(.caption).foregroundStyle(.secondary)
