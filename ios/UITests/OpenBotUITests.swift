@@ -1046,6 +1046,20 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["web.saved.0"].exists)
     }
 
+    @MainActor func testTapLinkThenExpandOnDestinationWithoutAnotherPrompt() {
+        let app = openTrailRequest(
+            "Open example.net/birch-hill and tap Cedar trail, then expand Visitor hours.", submit: true)
+        let destination = app.buttons["web.saved.1"].firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 90))
+        open(destination, expecting: app.navigationBars["Saved source"])
+        let quote = element("web.saved.excerpt", in: app)
+        waitFor(quote)
+        XCTAssertEqual(element("web.saved.url", in: app).label, "https://example.org/cedar-trail")
+        XCTAssertTrue(quote.label.contains("7:30 am"))
+        XCTAssertFalse(quote.label.contains("southern steps"))
+        XCTAssertFalse(quote.label.contains("exclude private input"))
+    }
+
     @MainActor func testBotOpensOnlyTheRequestedSectionAndQuotesItsAnswer() {
         let app = openTrailRequest("Open example.org/cedar-trail and expand Visitor hours", submit: true)
         let source = app.buttons["web.saved.0"]

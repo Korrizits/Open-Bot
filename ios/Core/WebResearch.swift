@@ -103,9 +103,10 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         if let readingOrder { return readingOrder.pages.count }
         if siteSearch != nil { return 2 }
         let prompt = question.key
-        if WebPhrasing.stayOnPage(prompt) || !pageCommands.isEmpty || calculation != nil { return 1 }
+        if WebPhrasing.stayOnPage(prompt) || calculation != nil { return 1 }
         let route = BrowserObservation.namedLinks(in: question)
         if !route.isEmpty { return min(route.count + 1, WebSource.maximum) }
+        if !pageCommands.isEmpty { return 1 }
         guard let url = URL(string: address), WebDestination.allows(url),
             ["summarize ", "summarise ", "what is on ", "what’s on "].contains(where: prompt.hasPrefix)
         else { return WebSource.maximum }

@@ -8,6 +8,7 @@
             <!DOCTYPE html>
             <html><head><title>Birch Hill nature walk</title></head>
             <body><main><h1>Birch Hill</h1><p>This easy loop takes one hour.</p>
+            <a href="https://example.org/cedar-trail">Cedar trail</a>
             <form><input value="exclude private input"></form>
             <p>The old gate closes at sunset. Dogs are allowed on a leash.</p></main></body></html>
             """

@@ -111,6 +111,27 @@ enum PageInstruction: Equatable, Sendable {
         return moves.count <= 3 ? moves : []
     }
 
+    /// Bind each move to the number of explicit links already traversed.
+    /// Never run the remaining moves on an earlier page if parsing disagrees.
+    static func stages(in question: String, route: [String]) -> [[Self]]? {
+        guard !route.isEmpty, route.count < WebSource.maximum else { return nil }
+        var pages = [[Self]](repeating: [], count: route.count + 1)
+        var position = 0
+        for clause in clauses(in: question) {
+            let links = BrowserObservation.namedLinks(in: clause)
+            if let move = parse(clause) {
+                guard links.isEmpty else { return nil }
+                pages[position].append(move)
+            }
+            for link in links {
+                guard route.indices.contains(position), route[position] == link else { return nil }
+                position += 1
+            }
+        }
+        guard position == route.count, pages.flatMap({ $0 }).count <= 3 else { return nil }
+        return pages
+    }
+
     private static func parse(_ clause: String) -> Self? {
         var text = clause.trimmingCharacters(in: CharacterSet(charactersIn: ".!? "))
         for tail in [" on the attached page", " on this page", " in the attached page", " on the page"] {
