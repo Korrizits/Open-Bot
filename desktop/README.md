@@ -140,6 +140,10 @@ Run `OPENBOT_TEST_WEB=1 npm run desktop:behavior` for the packaged group, public
 
 After a public Mac build, `npm run desktop:smoke:setup` verifies first launch and invalid file handling. Set `OPENBOT_TEST_SOURCE` to a local approved disk image for import, cache validation, tamper detection and recovery. Setting `OPENBOT_TEST_DOWNLOAD=1` explicitly tests a live download from the vendor.
 
+### Packaged Windows behavior checks
+
+Set `OPENBOT_TEST_EXECUTABLE` to the absolute path of the packaged `Open Bot.exe` and `OPENBOT_TEST_SOURCE` to a matching, authorized Windows vendor installer or application archive. Run `npm run desktop:smoke:setup` to exercise import, restart, cache rejection and recovery. Run `npm run desktop:behavior` to test the workspace against a loopback model fixture. Both commands use disposable profiles. Set `OPENBOT_TEST_WEB=1` for the optional live public-site comparison. If the host exports `ELECTRON_RUN_AS_NODE`, remove it from the test shell before launching Electron.
+
 ## Release verification
 
 For a standalone desktop release, build on the target platform and run `node desktop/verify-release.cjs --desktop`. On Windows install 7-Zip and put `7z.exe` on PATH or set `SEVENZIP`. The check compares every packaged file with the build inventory, verifies the platform and writes a matching `.sha256` file beside the installer. Publish only that installer and its checksum. Use a `desktop-vX.Y.Z` tag when the iPhone release has a separate version.

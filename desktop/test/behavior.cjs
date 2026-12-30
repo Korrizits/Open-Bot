@@ -37,10 +37,20 @@ const server = createServer(async (req, res) => {
   res.end(delta("Completed request " + requests.length) + "data: [DONE]\n\n");
 });
 async function behavior() {
+  const windows = process.platform === "win32";
+  if (
+    windows &&
+    (!process.env.OPENBOT_TEST_EXECUTABLE || !process.env.OPENBOT_TEST_SOURCE)
+  )
+    throw Error(
+      "Set OPENBOT_TEST_EXECUTABLE and OPENBOT_TEST_SOURCE to a packaged app and matching installer.",
+    );
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-behavior-"));
   const profile = path.join(
     root,
-    "Library/Application Support/Open Bot Desktop",
+    windows
+      ? "Open Bot Desktop"
+      : "Library/Application Support/Open Bot Desktop",
   );
   const executablePath =
     process.env.OPENBOT_TEST_EXECUTABLE ||
@@ -49,7 +59,15 @@ async function behavior() {
       "../../build/desktop/Open Bot.app/Contents/MacOS/Open Bot",
     );
   const dbfile = path.join(profile, "workspace.sqlite");
-  const env = { ...process.env, HOME: root, CFFIXED_USER_HOME: root };
+  const env = {
+    ...process.env,
+    HOME: root,
+    CFFIXED_USER_HOME: root,
+    ...(windows
+      ? { APPDATA: root, LOCALAPPDATA: root, USERPROFILE: root }
+      : {}),
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
   fs.mkdirSync(profile, { recursive: true });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const before = new Store(dbfile);
@@ -83,7 +101,12 @@ async function behavior() {
     page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
   };
   const open = async () => {
-    app = await _electron.launch({ executablePath, env, timeout: 110000 });
+    app = await _electron.launch({
+      executablePath,
+      env,
+      args: windows ? ["--user-data-dir=" + profile] : [],
+      timeout: 110000,
+    });
     p = await app.firstWindow({ timeout: 55000 });
     check(p);
     assert.equal(
@@ -93,6 +116,18 @@ async function behavior() {
     await q("Prompt").waitFor({ timeout: 65000 });
   };
   try {
+    if (windows) {
+      const { windows: target } = require("../compatibility.cjs");
+      const base = path.join(profile, "Interfaces");
+      fs.mkdirSync(base);
+      await require("../setup/import.cjs").prepareCache({
+        target,
+        cache: path.join(base, target.platform + "-" + target.version),
+        source: path.resolve(process.env.OPENBOT_TEST_SOURCE),
+        signal: AbortSignal.timeout(90000),
+        asar: require("@electron/asar"),
+      });
+    }
     await open();
     await q("Open Bot").click();
     await chat("Hold this");
@@ -353,13 +388,15 @@ async function behavior() {
     const pdf = await saveFile("pdf");
     assert.equal(pdf.toString("ascii", 0, 5), "%PDF-");
     const { execFileSync } = require("node:child_process");
-    const parsed = JSON.parse(
-      execFileSync(
-        path.resolve(executablePath, "../../Resources/PDFText"),
-        [],
-        { input: pdf },
-      ),
-    );
+    const parsed = windows
+      ? await pdfText(pdf)
+      : JSON.parse(
+          execFileSync(
+            path.resolve(executablePath, "../../Resources/PDFText"),
+            [],
+            { input: pdf },
+          ),
+        );
     const line = "Completed request " + (handed + 2);
     assert.ok(parsed.text.includes(line));
     const word = await saveFile("docx");
@@ -440,7 +477,25 @@ async function behavior() {
     await app?.close();
     server.closeAllConnections();
     server.close();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 8 });
+  }
+}
+async function pdfText(bytes) {
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({
+    data: new Uint8Array(bytes),
+    useSystemFonts: true,
+  });
+  try {
+    const document = await task.promise;
+    const page = await document.getPage(1);
+    return {
+      text: (await page.getTextContent()).items
+        .map((item) => item.str)
+        .join(""),
+    };
+  } finally {
+    await task.destroy();
   }
 }
 behavior().catch((error) => {
