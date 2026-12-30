@@ -955,13 +955,11 @@ final class OpenBotUITests: XCTestCase {
         setSwitch(persist, to: "1")
         let controls = app.buttons["web.controls"]
         open(app.buttons["web.open"], expecting: controls)
-        let review = app.buttons["web.tabs.save"]
-        open(app.buttons["web.tabs"], expecting: review)
-        let commit = app.buttons["web.tabs.commit"]
-        open(review, expecting: commit)
-        capture("Review saved browser tabs")
-        let forget = app.buttons["web.tabs.forget"]
-        dismissSheet(commit, returningTo: forget)
+        let save = app.buttons["web.tabs.save"]
+        open(app.buttons["web.tabs"], expecting: save)
+        open(save, expecting: app.buttons["web.tabs.forget"])
+        waitFor(element("web.tabs.address", in: app))
+        capture("Saved browser tabs")
         let closeTabs = app.buttons["web.tabs.done"]
         dismissSheet(closeTabs, returningTo: controls)
         let send = app.buttons["chat.send"]
