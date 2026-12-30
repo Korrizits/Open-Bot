@@ -72,6 +72,14 @@ struct WebIntent: Equatable, Sendable, Identifiable {
     var reviewFirst = false
     var readingOrder: ReadingOrder?
     var invalidLinks: String?
+    private(set) var tappedDocumentURL: URL?
+
+    static func documentLink(_ url: URL) -> Self? {
+        guard WebDestination.allows(url) else { return nil }
+        var intent = revisiting(url)
+        intent.tappedDocumentURL = url
+        return intent
+    }
 
     // Following an older citation is independent of the message the
     // owner has been writing. Never send or replace that draft on return.

@@ -271,6 +271,12 @@ struct WebResearchView: View {
                     original = app.conversation(roomID, at: thread)?.draft
                     if let personalProfile { tabs.reset(profile: personalProfile) }
                     typing = input.isEmpty
+                    if let url = intent.tappedDocumentURL, original != nil, submission == nil,
+                        scene == .active, storageAllowed, WebDestination.allows(url)
+                    {
+                        browser.visit(url)
+                        return
+                    }
                     if let submission, submission.id == intent.id, !intent.reviewFirst,
                         intent.invalidLinks == nil, scene == .active, let target = taskTarget,
                         let room = app.conversation(roomID, at: thread),

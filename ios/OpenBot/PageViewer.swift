@@ -176,7 +176,7 @@ struct PageViewer: View {
                 ).font(.caption).foregroundStyle(.secondary)
                 Text(verbatim: item.current.title).font(.largeTitle.weight(.bold))
                     .accessibilityIdentifier("page.title")
-                PageBody(text: item.current.readingText)
+                PageBody(text: item.current.readingText, chat: chat, thread: thread)
             }
             .padding(.horizontal, 23).padding(.vertical, 16)
         }
@@ -252,7 +252,7 @@ struct PageViewer: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(revision.date.formatted()).font(.subheadline).foregroundStyle(.secondary)
                     Text(verbatim: revision.title).font(.title.bold())
-                    PageBody(text: revision.readingText)
+                    PageBody(text: revision.readingText, chat: chat, thread: thread)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding()
             }
             .navigationTitle("Earlier version").navigationBarTitleDisplayMode(.inline)
