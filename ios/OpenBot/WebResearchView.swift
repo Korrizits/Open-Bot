@@ -1,3 +1,4 @@
+import Accessibility
 import SwiftUI
 import WebKit
 
@@ -44,7 +45,7 @@ struct WebResearchView: View {
     @State private var showTabs = false
     @State private var pendingArticle: Document?
     @State private var pendingComparison: InspectedPages?
-    @State private var savedPage: String?
+    @State private var saveNotice: UUID?
     @State private var navigator = BotNavigator()
     @State private var clearing = false
     @State private var showWebsites = false
@@ -323,10 +324,20 @@ struct WebResearchView: View {
                         showTabs = false
                     })
             }
-            .alert("Saved for offline", isPresented: .hasValue($savedPage)) {
-                Button("OK") { savedPage = nil }
-            } message: {
-                Text("Open the text in Tabs or this chat’s Files. Nothing was sent to a model.")
+            .overlay(alignment: .top) {
+                if let notice = saveNotice {
+                    Label("Saved for offline in Tabs and Files", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                        .padding().allowsHitTesting(false)
+                        .accessibilityIdentifier("web.offline.saved")
+                        .task(id: notice) {
+                            try? await Task.sleep(for: .seconds(4))
+                            guard !Task.isCancelled, notice == saveNotice else { return }
+                            saveNotice = nil
+                        }
+                }
             }
             .sheet(isPresented: $showWebsites) {
                 WebsiteData(
@@ -870,7 +881,8 @@ struct WebResearchView: View {
                 let copy = try ReadingCopy(
                     title: page.title, url: page.url, content: page.content, date: page.date)
                 try app.saveReadingCopy(copy, to: roomID)
-                savedPage = copy.document.name
+                saveNotice = UUID()
+                AccessibilityNotification.Announcement("Saved for offline in Tabs and Files").post()
             } catch {
                 problem = (error as? BotError)?.message ?? "Couldn’t save this page. Check available storage."
             }
