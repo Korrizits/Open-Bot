@@ -215,6 +215,7 @@ async function launch({
     infer,
     notify(event, value) {
       if (quitting) return;
+      if (event === "queued") return toast(value);
       if (event === "error") {
         if (windows && value === "Choose a model in Models.") settings();
         return toast(value);

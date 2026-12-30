@@ -1077,3 +1077,104 @@ test("group creation and changes count distinct members and stop at six", (t) =>
     /six/,
   );
 });
+
+test("approved assignments wait for a busy bot and keep its current reply intact", async (t) => {
+  const first = Promise.withResolvers();
+  const calls = [];
+  const {
+    c,
+    id,
+    prompt,
+    store: s,
+  } = setup(t, async (_, { messages }) => {
+    calls.push(messages.at(-1).content);
+    return calls.length === 1 ? first.promise : "Reviewed";
+  });
+  const other = s.create({ name: "Beta" }).id;
+  c.confirmHandoff = async () => true;
+  c.call("sendPrompt", { ...prompt, agentId: other });
+  const original = c.active.get(other);
+  c.call("sendPrompt", {
+    ...prompt,
+    clientNonce: "review",
+    prompt: "Ask Beta to review",
+  });
+  const queued = c.active.get(id);
+  await new Promise(setImmediate);
+  assert.equal(c.active.get(other), original);
+  assert.deepEqual(calls, ["Hello"]);
+  first.resolve("Original");
+  await queued.done;
+  assert.deepEqual(calls, ["Hello", "review"]);
+  assert.deepEqual(
+    s.page({ id: other }).entries.map((e) => e.content),
+    ["Hello", "Original", "review", "Reviewed"],
+  );
+  assert.equal(c.active.size, 0);
+});
+
+for (const reason of ["stop", "change model", "stop recipient"]) {
+  test("queued assignments handle " + reason, async (t) => {
+    const first = Promise.withResolvers();
+    let sends = 0;
+    const {
+      c,
+      id,
+      prompt,
+      store: s,
+    } = setup(t, async () => (++sends === 1 ? first.promise : "Sent"));
+    const other = s.create({ name: "Beta" }).id;
+    c.confirmHandoff = async () => true;
+    c.call("sendPrompt", { ...prompt, agentId: other });
+    const original = c.active.get(other);
+    c.call("sendPrompt", {
+      ...prompt,
+      clientNonce: "next",
+      prompt: "Ask Beta to review",
+    });
+    const queued = c.active.get(id);
+    await new Promise(setImmediate);
+    if (reason === "stop") {
+      c.stop(id);
+      await queued.done;
+      assert.equal(c.active.get(other), original);
+    } else if (reason === "change model") {
+      s.choose(other, s.saveModel(config));
+    } else {
+      c.stop(other);
+      await queued.done;
+    }
+    first.resolve("Original");
+    await Promise.all([original.done, queued.done]);
+    assert.equal(sends, reason === "stop recipient" ? 2 : 1);
+    if (reason === "change model")
+      assert.match(s.page({ id }).entries.at(-1).content, /changed/);
+    assert.equal(c.active.size, 0);
+  });
+}
+
+test(
+  "mutual assignments break the wait cycle and complete the earlier request",
+  { timeout: 3000 },
+  async (t) => {
+    const { c, id, prompt, store: s } = setup(t);
+    s.update(id, { name: "Alpha" });
+    const other = s.create({ name: "Beta" }).id;
+    c.confirmHandoff = async () => true;
+    c.call("sendPrompt", { ...prompt, prompt: "Ask Beta to review" });
+    c.call("sendPrompt", {
+      ...prompt,
+      agentId: other,
+      clientNonce: "back",
+      prompt: "Ask Alpha to check",
+    });
+    await Promise.all([c.active.get(id).done, c.active.get(other).done]);
+    assert.ok(
+      s
+        .page({ id: other })
+        .entries.some((e) => e.content.includes("waiting on each other")),
+    );
+    assert.equal(s.page({ id }).entries.at(-1).content, "Ready");
+    assert.equal(c.active.size, 0);
+  },
+);

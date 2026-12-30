@@ -646,10 +646,6 @@ class Coordinator {
         ? delegateTo(user, bot, s.bots())
         : null;
     if (handoff) {
-      if (this.active.has(handoff.agent.id))
-        throw Error(
-          "That bot is still working. Wait for it or stop its current task first.",
-        );
       if (user.replyTo)
         handoff.text = this.quote(id, user.replyTo) + handoff.text;
       handoff.origin = id;
@@ -696,6 +692,7 @@ class Coordinator {
       connections,
       group: bot.isGroup ? bot : null,
       abort: new AbortController(),
+      released: new AbortController(),
       current: null,
     };
     // Only a fresh, valid user turn may preempt a running reply. Before
@@ -726,7 +723,8 @@ class Coordinator {
             "Could not save this reply. Check available storage.",
           );
         }
-      });
+      })
+      .finally(() => job.released.abort());
     return { accepted: true };
   }
   localReply(id, user, respond) {
@@ -779,8 +777,30 @@ class Coordinator {
       });
       if (this.active.get(id) !== job) return false;
       if (!approved) throw Error("Handoff canceled. Nothing was sent.");
-      if (this.active.has(recipient))
-        throw Error("The receiving bot is now busy. Please try again.");
+      // Only the sender is reserved while waiting. A stopped provider can
+      // ignore cancellation, so wake on release rather than its final token.
+      while (this.active.has(recipient)) {
+        const busy = this.active.get(recipient);
+        for (let cursor = busy; cursor; cursor = cursor.waitingFor) {
+          if (cursor === job)
+            throw Error(
+              "These bots are waiting on each other. Try again later.",
+            );
+        }
+        if (!job.waitingFor)
+          this.notify(
+            "queued",
+            agent.name +
+              " will start after the current task. Stop here to cancel.",
+          );
+        job.waitingFor = busy;
+        const wake = AbortSignal.any([busy.released.signal, job.abort.signal]);
+        await new Promise((resolve) =>
+          wake.addEventListener("abort", resolve, { once: true }),
+        );
+        if (this.active.get(id) !== job) return false;
+      }
+      job.waitingFor = null;
       if (
         s.destinations(recipient).route !== route ||
         s.bot(recipient).name !== agent.name
@@ -1009,6 +1029,7 @@ class Coordinator {
       return this.stop(job.handoff.origin, deleting);
     this.active.delete(id);
     job.abort.abort();
+    job.released.abort();
     job.connections.clear();
     if (!deleting && job.handoff && !job.current)
       this.finishMessage(
