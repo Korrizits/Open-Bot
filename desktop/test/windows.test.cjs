@@ -86,6 +86,34 @@ test(
       ["-xf", zip, "-C", dir],
       { timeout: 100000 },
     );
+    // Node alone cannot reproduce Electron keeping a handle to an ASAR
+    // open. Exercise the real Windows runtime before branding it.
+    const fixture = path.join(root, "fixture");
+    const archive = path.join(root, "sample.asar");
+    for (const [name, value] of [
+      ["dist/renderer/index.html", "sample"],
+      ["dist/renderer/assets/app.js", "fixture"],
+      ["dist/electron-preload/preload.cjs", "bridge"],
+    ]) {
+      const file = path.join(fixture, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, value);
+    }
+    const asar = require("@electron/asar");
+    await asar.createPackage(fixture, archive);
+    const { digest, rendererFiles } = require("../renderer.cjs");
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    execFileSync(
+      path.join(dir, "electron.exe"),
+      [
+        path.join(__dirname, "windows-import.cjs"),
+        root,
+        require("../verify-release.cjs").sha(archive),
+        digest(rendererFiles(archive, asar)),
+      ],
+      { timeout: 60000, windowsHide: true, env },
+    );
     const exe = path.join(dir, "Open Bot.exe");
     // Launch the customized binary we ship, including the edited PE resources.
     await brand(dir);
