@@ -1,5 +1,6 @@
 "use strict";
 const { isIP } = require("node:net");
+const { randomUUID } = require("node:crypto");
 const { string } = require("../store.cjs");
 
 // Address bar validation is also used for redirects and subresources. The
@@ -43,4 +44,58 @@ function makeQuestion(page, data) {
     text,
   ].join("\n\n");
 }
-module.exports = { publicUrl, makeQuestion };
+
+// Only opaque profile identifiers go in SQLite. Retire the identifier before
+// touching Chromium so a crash during erasure can never reactivate a login.
+class BrowserProfiles {
+  constructor(store) {
+    this.store = store;
+    const state = JSON.parse(store.get("browserProfiles") || "{}");
+    this.active = new Map(state.active);
+    this.retired = state.retired || [];
+    const names = [...this.active.values(), ...this.retired];
+    if (
+      new Set(names).size !== names.length ||
+      names.some(
+        (name) =>
+          typeof name !== "string" ||
+          !/^persist:openbot-browser-[a-f0-9-]{36}$/.test(name),
+      )
+    )
+      throw Error("Invalid browser profiles.");
+  }
+  save(active, retired) {
+    this.store.set(
+      "browserProfiles",
+      JSON.stringify({ active: [...active], retired }),
+    );
+    this.active = active;
+    this.retired = retired;
+  }
+  saved(id) {
+    return this.active.get(id);
+  }
+  enable(id) {
+    this.store.bot(id);
+    if (this.active.has(id)) return;
+    const active = new Map(this.active);
+    active.set(id, "persist:openbot-browser-" + randomUUID());
+    this.save(active, this.retired);
+  }
+  forget(id) {
+    if (!this.active.has(id)) return;
+    const active = new Map(this.active);
+    active.delete(id);
+    this.save(active, [...this.retired, this.saved(id)]);
+  }
+  prune(ids) {
+    for (const id of this.active.keys()) if (!ids.has(id)) this.forget(id);
+  }
+  cleared(name) {
+    this.save(
+      this.active,
+      this.retired.filter((item) => item !== name),
+    );
+  }
+}
+module.exports = { publicUrl, makeQuestion, BrowserProfiles };

@@ -39,6 +39,7 @@
           <svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
         </button>
       </form>
+      <button id="session" disabled>Temporary</button>
       <button id="ask" class="primary" disabled>Ask bot</button>
     </header>
     <section id="proposal" hidden>
@@ -46,6 +47,9 @@
       <h1 id="title"></h1>
       <p id="question"></p>
       <div id="url"></div>
+      <p id="saved-warning" hidden>
+        This visit can use accounts signed in to this chat’s saved browser.
+      </p>
       <p>
         The site will see your network address. You can browse or take over
         before choosing exactly what to share with the model.
@@ -73,7 +77,7 @@
         <strong>Ask bot</strong>. You can review and edit the text before
         sharing it.
       </p>
-      <p class="sub">
+      <p class="sub" id="privacy">
         Closing this browser clears its session. Websites still see your network
         address.
       </p>
