@@ -673,7 +673,7 @@ private struct EmptyChat: View {
                 Text("Mention a bot with @ or ask everyone.")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else if let server = app.state.model(room.modelID) {
-                Text("Review each message before it goes to \(server.host).")
+                Text("Messages go directly to \(server.host).")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else if room.localModel == .apple, let unavailable {
                 Text(unavailable).font(.subheadline).foregroundStyle(.secondary)

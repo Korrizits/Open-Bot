@@ -259,10 +259,18 @@ final class OpenBotUITests: XCTestCase {
         open(app.navigationBars.buttons["BackButton"], expecting: app.buttons["home.settings"])
         capture("Bot list")
         open(app.buttons["home.settings"], expecting: app.buttons["Models"])
-        open(app.buttons["Models"], expecting: app.buttons["models.add"])
+        let addModel = app.buttons["models.add"]
+        open(app.buttons["Models"], expecting: addModel)
+        // The last row can report hittable with its center over the home indicator.
+        let bottom = app.frame.maxY - 34
+        if addModel.frame.maxY > bottom {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(addModel.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        XCTAssertLessThanOrEqual(addModel.frame.maxY, bottom)
         capture("On-device mode")
         let name = element("model.name", in: app)
-        open(app.buttons["models.add"], expecting: name)
+        open(addModel, expecting: name)
         XCTAssertEqual(name.value as? String, "Custom")
         XCTAssertFalse(app.buttons["model.browse"].isEnabled)
         XCTAssertFalse(app.buttons["Save"].isEnabled)
