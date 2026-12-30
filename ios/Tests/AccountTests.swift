@@ -6,9 +6,22 @@ import Testing
 
 private final class FixtureVault: OAuthVault, Sendable {
     private let value: Mutex<OAuthAccountBook?>
-    init(book: OAuthAccountBook? = nil) { value = Mutex(book) }
+    private let afterWrite: @Sendable (inout OAuthAccountBook) -> Void
+    init(
+        book: OAuthAccountBook? = nil,
+        afterWrite: @escaping @Sendable (inout OAuthAccountBook) -> Void = { _ in }
+    ) {
+        value = Mutex(book)
+        self.afterWrite = afterWrite
+    }
     func read() -> OAuthAccountBook? { value.withLock { $0 } }
-    func replace(_ book: OAuthAccountBook) { value.withLock { $0 = book } }
+    func replace(_ book: OAuthAccountBook) {
+        value.withLock {
+            var current = book
+            afterWrite(&current)
+            $0 = current
+        }
+    }
 }
 
 private struct FixtureIdentity: SignInHelper {
@@ -160,6 +173,31 @@ private func expiredBook() -> OAuthAccountBook {
     let revokeBody = await transport.history.last?.httpBody
     #expect(String(decoding: try #require(revokeBody), as: UTF8.self).contains("token=fresh-refresh"))
     await #expect(throws: ChatGPTAPI.signInAgain) { try await client.access(id) }
+}
+
+@Test(arguments: [false, true])
+func refreshOwnerRejectsSignedOutOrReplacedSession(reconnected: Bool) async throws {
+    let original = expiredBook()
+    let replacement: OAuthCredentials? =
+        reconnected
+        ? OAuthCredentials(
+            access: "other-access", refresh: "other-refresh", expires: .distantFuture,
+            scope: "chatgpt.tokens.use.direct")
+        : nil
+    // Simulate another writer completing sign-out or reconnect immediately
+    // after rotation, before the awaiting caller can use the new access token.
+    let vault = FixtureVault(book: original) { book in
+        book.accounts[0].credentials = replacement
+    }
+    let transport = FixtureTransport()
+    let client = ChatGPTAccounts(vault: vault, helper: FixtureIdentity(), transport: transport)
+    await #expect(throws: ChatGPTAPI.signInAgain) {
+        try await client.models(original.accounts[0].id)
+    }
+    let requests = await transport.history
+    let paths = requests.compactMap { $0.url?.path }
+    #expect(paths == ["/api/accounts/oauth/token"])
+    #expect(vault.read()?.accounts.first?.credentials == replacement)
 }
 
 @Test func failedRemoteRevokeStillClearsLocalSession() async throws {
