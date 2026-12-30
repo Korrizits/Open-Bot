@@ -1,0 +1,68 @@
+name: iPhone
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/iphone.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Swift core, provider protocols and WebKit
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: xcodebuild -version
+      # Run the entire Swift suite with the five-protocol loopback fixture.
+      - run: node ios/Scripts/test-proxy.cjs --all
+      - if: ${{ !cancelled() }}
+        run: ios/Scripts/test-browser.sh
+
+  native:
+    name: Native libraries, Mail regression and unsigned device build
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check Apple silicon and simulator tools
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun simctl list runtimes
+          cmake --version
+      # The native check prepares the Go XCFramework for all three targets.
+      - id: proxy
+        run: ios/Scripts/test-native-proxy.sh
+      - id: model
+        run: ios/Scripts/prepare-model.sh --simulator
+      - name: Build for the simulator and exercise Mail draft discard
+        run: |
+          ios/Scripts/test-simulator.sh --prepared --only=OpenBotUITests/testEditMailCardWithoutSending
+          # Reject a successful xcodebuild invocation that selected zero tests.
+          xcrun xcresulttool get test-results summary \
+            --path build/ios-work/ui-tests.*/OpenBot.xcresult > "$RUNNER_TEMP/mail.json"
+          jq -e '.passedTests == 1' "$RUNNER_TEMP/mail.json"
+      # Collect independent failures without rebuilding the simulator or masking a failed test.
+      - if: ${{ !cancelled() && steps.model.outcome == 'success' }}
+        run: ios/Scripts/test-offline-model.sh
+      - name: Build and verify the unsigned device IPA and both extensions
+        if: ${{ !cancelled() && steps.proxy.outcome == 'success' && steps.model.outcome == 'success' }}
+        run: |
+          ios/Scripts/package.sh
+          shasum -a 256 build/ios-work/release/OpenBot-*-iPhone-unsigned.ipa
