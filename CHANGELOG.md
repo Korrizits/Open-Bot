@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.10.2 - Windows, macOS and iPhone
+
+- Send a research request once to the current on-device bot, even when the chat remembers website data. Saved-session excerpts for hosted models and other bots stay in a draft.
+- Open eligible HTTPS links from saved documents in the chat browser. Reveal named text popovers and standard disclosures without running a button's click handler.
+- Fill a blank website field from the editor in one tap. Saving a page offline now leaves the browser interactive.
+- ChatGPT setup and model settings explain that tapping Send shares your message directly with the selected provider.
+
 ## 0.10.1 - Windows, macOS and iPhone
 
 - Find text on a page in the iPhone browser. Ask a bot to follow links and expand a section on the destination page in one request.
