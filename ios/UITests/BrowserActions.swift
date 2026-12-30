@@ -2,19 +2,16 @@ import XCTest
 
 extension XCTestCase {
     @MainActor func startBrowserTask(in app: XCUIApplication) {
-        let run = app.buttons["web.run"]
+        // One send must be enough. Never press a second in-browser Run button.
+        let run = app.buttons["chat.send"]
         let enabled = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: run)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed)
-        for attempt in 0..<3 {
-            guard run.exists, run.isHittable, run.isEnabled else { break }
-            if attempt == 0 {
-                run.press(forDuration: 0.17)
-            } else {
-                run.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.18)
-            }
-            if run.waitForNonExistence(timeout: 7) { return }
-        }
-        XCTAssertTrue(run.waitForNonExistence(timeout: 10), "The browser task did not start.")
+        run.press(forDuration: 0.17)
+        let markers = ["web.takeover", "web.saved.0", "web.draft.0", "bot.open.reply"]
+        let progress = app.buttons.matching(NSPredicate(format: "identifier IN %@", markers as NSArray))
+            .firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 25), "Sending should start research directly.")
+        XCTAssertFalse(app.buttons["web.run"].exists)
     }
 }

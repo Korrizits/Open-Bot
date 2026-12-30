@@ -38,7 +38,6 @@ struct RoutineDetail: View {
     var thread: UUID?
     @Environment(Workshop.self) private var app
     @State private var editing: Routine?
-    @State private var pending: RoutineTurn?
     @State private var changing = false
     @State private var problem: String?
 
@@ -81,19 +80,6 @@ struct RoutineDetail: View {
         .navigationTitle(item?.name ?? runs.first?.receipt.name ?? "Routine")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { RoutineEditor(room: route.room, routine: $0, thread: thread) }
-        .confirmationDialog(
-            "Run with online models?", isPresented: .hasValue($pending),
-            titleVisibility: .visible, presenting: pending
-        ) { plan in
-            Button("Run once") { run(plan, approved: true) }
-            Button("Cancel", role: .cancel) {}
-        } message: { plan in
-            let providers = plan.turn.remote.map { "\($0.name) · \($0.base)" }.joined(separator: "\n")
-            Text(
-                providers
-                    + "\n\nThese connections may receive the prompt, conversation, file excerpts, memories, instructions and bot exchanges. Model providers may charge for replies."
-            )
-        }
         .problem($problem)
     }
 
@@ -139,7 +125,7 @@ struct RoutineDetail: View {
                     Text(issue).foregroundStyle(.orange)
                 } else {
                     Text(
-                        "Runs when Open Bot is open. Times for the next run are shown in your phone’s time zone."
+                        "Runs when iOS allows background refresh or when you return to Open Bot. Times for the next run are shown in your phone’s time zone."
                     )
                 }
             }
@@ -149,7 +135,7 @@ struct RoutineDetail: View {
             Button {
                 do {
                     let plan = try app.prepareRoutine(item, in: route.room)
-                    if plan.turn.remote.isEmpty { run(plan) } else { pending = plan }
+                    run(plan)
                 } catch { problem = error.localizedDescription }
             } label: {
                 Label(app.running(route.room) ? "Bot is working" : "Run now", systemImage: "play.fill")
@@ -166,9 +152,9 @@ struct RoutineDetail: View {
         } catch { return error.localizedDescription }
     }
 
-    private func run(_ plan: RoutineTurn, approved: Bool = false) {
+    private func run(_ plan: RoutineTurn) {
         do {
-            try app.runRoutine(plan, approved: approved)
+            try app.runRoutine(plan, approved: true)
             ActivityHub.shared.followReply(app, room: route.room)
         } catch { problem = error.localizedDescription }
     }

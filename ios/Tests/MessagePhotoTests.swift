@@ -144,11 +144,13 @@ private actor PhotoRecorder: Inference {
     #expect(turn.canIncludePhotos)
     #expect(turn.team == nil)
     #expect(try !app.prepare(room.id).canIncludePhotos)
+    #expect(throws: BotError.self) { try app.sendDirectly(app.prepare(room.id)) }
     #expect(throws: BotError.self) { try app.send(turn, includingPhotos: true) }
     try app.change { state in state.rooms[0].documents[0].text = "New excerpt" }
+    #expect(throws: BotError.self) { try app.sendDirectly(turn) }
     #expect(throws: BotError.self) { try app.send(turn, approved: true, includingPhotos: true) }
     #expect(await recorder.calls.isEmpty)
-    try app.send(app.prepare(room.id, interactive: true), approved: true, includingPhotos: true)
+    try app.sendDirectly(app.prepare(room.id, interactive: true))
     await app.operation(room.id)?.value
     let first = try #require(await recorder.calls.first)
     #expect(first.photos.count == 1)
@@ -159,7 +161,7 @@ private actor PhotoRecorder: Inference {
     await app.operation(room.id)?.value
     #expect(await recorder.calls.last?.photos.isEmpty == true)
     app.editDraft(room.id) { $0 = room.draft }
-    try app.send(app.prepare(room.id, interactive: true), approved: true)
+    try app.sendDirectly(app.prepare(room.id, interactive: true), includePhotos: false)
     await app.operation(room.id)?.value
     #expect(await recorder.calls.last?.photos.isEmpty == true)
     #expect(await recorder.calls.last?.messages.last?.text.contains("New excerpt") == true)

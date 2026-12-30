@@ -1,6 +1,6 @@
 # Architecture
 
-## Desktop and iPhone 0.8.0
+## Desktop and iPhone 0.9.0
 
 The [desktop shell](../desktop/main.cjs) loads a locally verified interface, routes its events to a local coordinator and stores state in SQLite. The app enforces per-turn destinations, stages attachments and keeps API keys behind a separate settings window. Each chat uses an isolated Chromium context. Temporary sessions clear on close. Saved sessions retain site data in a dedicated partition until the user clears it or deletes the chat. Only reviewed page excerpts are added to the prompt. The desktop scheduler runs in that app process. A reviewed handoff waits if the receiving bot is busy. The coordinator rejects circular waits and rechecks the destination before sharing the task.
 
@@ -12,7 +12,7 @@ The [iPhone project](../ios) combines a Swift core, SwiftUI, Apple system framew
 - [WebKit](../ios/OpenBot/WebBrowser.swift) renders websites in an ephemeral or chat-specific store. [BotNavigator](../ios/OpenBot/BotNavigator.swift) lets an on-device model choose among links on the current page. Taking over cancels that run. [WebPageContents](../ios/OpenBot/WebPageContents.swift) extracts visible text and table data in an isolated content world. [WebTable](../ios/Core/WebTable.swift) normalizes headings, keeps them next to values for retrieval and escapes exported spreadsheet cells. Extracted sources enter a turn separately from web session storage.
 - [Threads](../ios/Core/Threads.swift) filter history and route drafts by parent message. The [mailbox](../ios/Core/BotMailbox.swift) coordinates busy bots in memory, rejects circular waits and retains the current turn’s cancellation boundary.
 - [Optional model downloads](../ios/Core/OfflineWeights.swift) use a separate ephemeral network session. [Voice memos](../ios/Core/MemoRecording.swift) render a completed reply to a bounded in-memory WAV when requested. Only the transcript and its presentation choice persist in the workspace.
-- The app uses iOS permissions and editors for phone actions. Local routine execution needs the app in the foreground. The ActivityKit extension cannot schedule model work.
+- The app uses iOS permissions and editors for phone actions. Local routines run in the foreground or during a system-granted background refresh. A shared workspace and saved schedule cursor prevent duplicate runs. The ActivityKit extension cannot schedule model work.
 
 ## Windows 0.1.11
 

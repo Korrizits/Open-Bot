@@ -29,7 +29,7 @@ The GitHub release includes an **unsigned device IPA**. A stock iPhone requires 
 
 ### Install a release
 
-Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.8.0-iPhone-unsigned.ipa`.
+Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.9.0-iPhone-unsigned.ipa`.
 
 If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load the IPA and use Apple ID signing. Keep both extensions enabled to use Live Activities, Dynamic Island and the Share sheet. Leave file sharing off to keep the workspace private. A paired phone with Wi-Fi sync enabled can install over the local network. Unlock it if prompted. With a free Apple account the signature lasts seven days, so refresh the same app with the same account before it expires.
 
@@ -73,6 +73,7 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - In groups, type `@` to choose one or more members. Replying to a bot addresses it. An ordinary message or `@everyone` includes all members in sequence. Earlier replies appear in later members’ context.
 - Formatted replies keep ordered lists, headings and code blocks legible. Copy, quote and save work with the original answer. A completed routine also offers a text file in the conversation, named for the routine.
 - Touch and hold a completed message and choose **Reply in Thread**. The main chat and each thread keep separate drafts, quotes and attachments. Tap the reply count on a message or choose **Chat actions → Threads** to return. In a group, a thread under a bot’s message addresses that bot unless you mention a different member.
+- In 0.9.0, **Send** goes straight to the configured model, including ChatGPT. There is no extra per-message confirmation. Hosted requests can use credits. Long-press Send to ask the model instead of opening a suggested phone tool.
 - Send a follow-up to redirect a reply. Tap stop or send “Stop now” to end it. Long-press a message to react, select text, quote, copy, share, or hear it read aloud.
 - Use **Save as Text** on a message to export it to Files. Save an answer as a page to edit it, recover a previous revision or share a PDF or Markdown copy. Find pages, sources and files in **Chat actions → Library**.
 - In **Settings → Import memory**, choose a bot, paste text or open a text, Markdown or JSON file, then select which entries to keep. Review duplicates and available space before saving.
@@ -81,13 +82,13 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - Use **+ → Offline tools** for local summary excerpts, possible action items, word counts and notes. Commands work on typed text, quoted messages or attached excerpts. `/help` lists them. `/note` and `/notes` save and list notes within the current conversation.
 - In Files or another app that offers **Open in**, choose **Open Bot** for a supported photo, PDF or text file. Pick a conversation to add a copy to its unsent draft. Cloud file providers may download the original on demand.
 - Add photos, camera images, UTF-8 text or readable PDFs with **+**. Tap a file to review the extracted text. Each message accepts four files, up to 12 MB each. Vision reads image text and suggests labels locally. Each excerpt is capped at 4,000 characters. Apple Intelligence can require a shorter total prompt.
-- For a connected model that accepts images, attach a photo in a private chat. **Send text only** includes the file name, recognized words and labels. Choose **Send with 1 photo** or the corresponding count to add the pictures for this message only. Each JPEG is resized to a maximum edge of 1,280 pixels and capped at 1 MB. The option requires a vision-capable model. Local models use on-device recognition and labels.
+- In a private chat with a connected model, **Send** includes attached photos as resized JPEGs (1,280 pixels on the long edge, up to 1 MB each). Long-press Send and choose **Send text only** to use recognized text and labels instead. Choose a vision-capable model for images. Local models use on-device recognition.
 - In an individual chat, open **+ → This iPhone** or **Settings → Connected apps**. Choose the contact details, events or reminders to put in a draft. Calendar and reminder changes use your phone’s accounts. A location request can add a one-time position with the accuracy allowed by iOS.
 - Choose **+ → This iPhone → Apple Home** to connect and select an accessory. Check its current state, review a change and confirm. Sensitive changes such as unlocking a door also require device authentication. The phone checks the accessory again before applying the change. A private status in chat stays out of the model’s context.
 - Try “Book a 30-min intro with Jordan next week. Prefer mornings.” The app looks for openings locally and rechecks a chosen time before opening the system event editor. Save there to add it to the calendar. This does not invite Jordan.
 - Ask to start a timer or set an alarm. Confirm before scheduling with AlarmKit. You can pause or resume a countdown and cancel alarms created by Open Bot.
 - Try “Draft an email to paul@example.org about Friday.” The card lets you correct the subject and text before opening Mail. The address comes from your request. Choose **Edit → Add attachment** to include a file from this chat or a saved page as Markdown. Choose up to four items totaling 12 MB. The Mail editor receives the complete file copies. A changed file or page must be selected again. **Share draft text** leaves out attachments. You can discard local edits and keep the original reply. Use Apple Mail to save, send or cancel. When Mail accepts a message, the card shows the handoff status. Check Mail for delivery and any edits you made there.
-- Try “Every weekday at 8am, plan my morning”. Open **Set up a routine** to edit the time, time zone and prompt. Choose **Remind me** for a notification or **Run on iPhone** for a local bot. Automatic runs use the foreground app. If several times pass while it’s closed, only the most recent eligible run can catch up. Use **Run now** to test and open the history to see the reply. Your unsent draft is preserved.
+- Try “Every weekday at 8am, plan my morning”. Open **Set up a routine** to edit the time, time zone and prompt. Choose **Remind me** for a notification or **Run on iPhone** for a local bot. Automatic runs use the foreground app or an opportunity granted by iOS Background App Refresh. If several times pass while it’s closed, only the most recent eligible run can catch up. Use **Run now** to test and open the history to see the reply. Your unsent draft is preserved.
 - Dictation requires a supported on-device speech language and microphone permission. Voice chat uses an individual bot with its on-device model. Dictation, voice and ongoing replies can show Live Activities on the Lock Screen and supported Dynamic Islands. They expose progress and elapsed time. Tap to open the current chat. Expand for Cancel, End, Stop or Send. Send requires authentication, local processing, a nonempty transcription and an empty draft.
 - Ask “Send me a voice memo about the route” or hold a bot reply and choose **Create voice memo**. Press play to hear it, drag along the waveform to seek, or tap the speed. Use the menu to prepare the audio silently or save a WAV file. Speech is created locally from the transcript. Each memo supports up to 3,000 characters and five minutes. Longer replies still support **Read aloud**.
 - Tap the voice chat control below the header to expand the call. Minimize it to read the chat. End the call there, press the Action Button shortcut again or leave the conversation.
@@ -109,17 +110,23 @@ Create at least two bots. Give a bot named Robin a role, such as research. In a 
 - Each helper has its own role, skills and model. The exchange shares the task and any explicitly attached research excerpts. It doesn't copy a bot's whole history or personal memory store into the other chat. Consider the wording of a question before involving a model outside the phone.
 - Attach up to four files and name a bot in your request, for example “@Robin check the prices in this PDF”. Only the name and extracted text of each chosen file go to the named helper. Both chats keep readable copies of the excerpts. The original document, photo bytes, and other files stay with the first bot. Removing the document later leaves the shared excerpts in place. Selected iPhone details stay in their own chat.
 - A task can include up to four requests and three bots along any one path. The same bot cannot reappear on that path. A web or file assignment goes only to the named bot. To keep a task with the current speaker, include “Don’t message other bots”.
-- The default roster excludes other online connections. Naming an online recipient explicitly or enabling **Settings → Bot messages → Include other online models** can add destinations to the send confirmation. Check the listed providers before continuing.
+- The default roster excludes other online connections. Naming an online recipient explicitly or enabling **Settings → Bot messages → Include other online models** can send work to additional providers. Check bot profiles before sending.
 - To write the exact question yourself, use **+ → Message another bot** or long-press a completed message and choose **Ask another bot**. This separate mode lets you rewrite locally, inspect the destination and opt into the recipient’s saved memories for one reply.
 
 Clearing one chat leaves the other copy in place. To remove both copies, clear both chats.
 
+## Background work and alerts
+
+In 0.9.0, tap a bot name and enable **Notifications** to get a private alert when a reply finishes in the background. Tap the alert to return to that chat. The alert omits the prompt, bot name and reply. Allow notifications in iOS Settings if needed.
+
+iOS may grant a running reply extra time when you switch apps. It can stop the work when that time ends. For scheduled work, choose **Run on iPhone** with a local model and enable Background App Refresh. iOS decides when to wake the app. Locked data, power settings and force-quitting can prevent a run. Opening the app checks for the latest missed occurrence. No remote worker runs while the phone is asleep.
+
 ## Browse the web
 
 1. In a private chat, choose **+ → Browse the web**, paste an HTTPS address or ask a question such as “Search www.python.org for asyncio”. For a named assignment, try “Ask Robin to read https://example.org and summarize the page”.
-2. Check the destination or search engine. Choose a limit of one, two or four pages, then tap **Let [bot name] browse**. The phone uses WebKit to open pages. A local model can return to other results it saw during the same search. Taking over clears that list. A site search uses your terms and a supported search field on that site.
+2. Sending a supported research request starts browsing directly. For manual browsing, check the destination or search engine. Choose a limit of one, two or four pages, then tap **Let [bot name] browse**. The phone uses WebKit to open pages. A local model can return to other results it saw during the same search. Taking over clears that list. A site search uses your terms and a supported search field on that site.
 3. Use **Take over** to navigate yourself, complete a sign-in or deal with a site prompt. Hand back control when the page is ready. You can also use **Find on page** or **Use page** to choose and edit an excerpt yourself.
-4. For an eligible private session the local bot answers in chat automatically. Saved sessions, manual captures and online models give you a draft to review. Tap a source to read the saved excerpt later, even offline.
+4. For an explicit request in a temporary session, the selected bot can answer automatically using its configured model. Saved sessions and manual captures keep excerpts in a draft. Tap a source to read the saved excerpt later, even offline.
 5. **Read in Open Bot** lets you revisit a citation with this chat’s browser. Reopening the site may show different information. Your existing draft stays unsent. Use the compass button to open the site in the system browser instead.
 
 **Control link choices.** Ask “Read example.org and don’t follow links” for a single page. If you want one specific link, include its visible name, as in “Open example.org and follow the Learn more link.” A uniquely matching eligible link takes precedence on the first page. Other choices are checked against the topic on the phone. Take over if the desired result is missing.
@@ -142,7 +149,7 @@ The browser reads visible HTML table cells, including many merged headers. It ca
 
 **Compare open tabs.** Load two different pages and choose **Tabs → Compare tabs**. Select the pages to compare and preview the suggested passages. Edit the text, then choose **Add to draft**. This uses loaded pages without following any links and leaves your original question unsent. Select separate paths for pages whose addresses differ only by query or fragment.
 
-**Resume a tab set.** With website data enabled, choose **Tabs → Save open tabs**. Review the addresses. Only public HTTPS reading addresses without query strings or fragments are saved. Some pages may reopen differently. Next time, open an empty browser using the same profile and tap **Review saved tab** or **Review saved tabs**, then **Reopen tabs**. Each tab loads when selected. Shared sets are visible to the bots you allow. Use **Forget saved tabs** to remove the set while keeping signed-in sessions.
+**Resume a tab set.** With website data enabled, choose **Tabs → Save open tabs**. The list updates immediately. Only public HTTPS reading addresses without query strings or fragments are saved. Some pages may reopen differently. Next time, open an empty browser using the same profile and tap **Review saved tab** or **Review saved tabs**, then **Reopen tabs**. Each tab loads when selected. Shared sets are visible to the bots you allow. Use **Forget saved tabs** to remove the set while keeping signed-in sessions.
 
 Private sessions are the default. Turn on **Keep website data for this chat** before opening a site to reuse its cookies and site storage on this phone. **Browser settings → Website data** lists saved sites and lets you remove one domain. **Clear website data** signs you out of the websites in that browser. Switching to private browsing leaves earlier saved data in place. Chat excerpts are separate.
 
@@ -205,7 +212,7 @@ ios/Scripts/test-offline-model.sh
 ios/Scripts/test-optional-model.sh
 OPENBOT_IOS_SPEECH=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --filter memoRecording
 ios/Scripts/package.sh
-ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.8.0-iPhone-unsigned.ipa
+ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.9.0-iPhone-unsigned.ipa
 ```
 
 - The Node harness provides a temporary loopback fixture for the five protocols, including stream decoding, model lists and rejected redirects. `--all` includes the Swift suite. `OPENBOT_IOS_APPLE=1` opts into a real request to the Mac’s on-device model. Node is only a test tool.

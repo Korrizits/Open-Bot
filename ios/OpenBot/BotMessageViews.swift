@@ -35,6 +35,7 @@ struct BotMessageLink: View {
     let stamp: DelegationStamp
     let navigate: (UUID?, UUID?) -> Void
     @Environment(Workshop.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var peer: Room? {
         guard let identity = stamp.peer(of: chat), let bot = app.room(identity.id),
@@ -44,7 +45,7 @@ struct BotMessageLink: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             link
             if post.status == .streaming, app.running(chat) {
                 // A recipient may have an unsent draft in its composer.
@@ -52,7 +53,7 @@ struct BotMessageLink: View {
                 Button {
                     app.stop(chat)
                 } label: {
-                    Image(systemName: "stop.circle.fill").font(.title3)
+                    Image(systemName: "stop.circle.fill").font(.title2)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -60,6 +61,9 @@ struct BotMessageLink: View {
                 .accessibilityIdentifier("bot.stop")
             }
         }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .modifier(TranscriptCard())
     }
 
     private var link: some View {
@@ -68,21 +72,29 @@ struct BotMessageLink: View {
         return Button {
             if let destination { navigate(destination.id, post.id) }
         } label: {
-            HStack(spacing: 6) {
-                if let author = app.room(post.author) { Portrait(room: author, size: 20) }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: caption).font(.caption.weight(.semibold))
+            HStack(spacing: 9) {
+                if let author = app.room(post.author), !typeSize.isAccessibilitySize {
+                    Portrait(room: author, size: 30).accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: caption).font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
                     if post.role == .bot {
-                        Text(verbatim: stamp.via).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        Text(verbatim: stamp.via).font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     }
                 }
+                Spacer(minLength: 0)
                 if destination != nil {
-                    Image(systemName: "arrow.up.forward").font(.caption2.bold()).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.up.forward")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                        .background(.quaternary, in: .circle)
                 }
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 6)
-            .frame(minHeight: 32)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

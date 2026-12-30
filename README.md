@@ -10,13 +10,13 @@
 
 Work with a team of bots on Mac, Windows or iPhone. Give each bot a role and a model. Bots can ask one another for help and bring the answer back to your conversation.
 
-[**Open Bot 0.8.0 for Windows, Mac and iPhone**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.8.0) · [SHA256SUMS.txt](https://github.com/Korrizits/Open-Bot/releases/download/v0.8.0/SHA256SUMS.txt) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
+[**Open Bot 0.9.0 for Windows, Mac and iPhone**](https://github.com/Korrizits/Open-Bot/releases/tag/v0.9.0) · [SHA256SUMS.txt](https://github.com/Korrizits/Open-Bot/releases/download/v0.9.0/SHA256SUMS.txt) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
 | Platform | Package | First launch |
 | --- | --- | --- |
-| Mac · Apple Silicon · macOS 26+ | [Download DMG](https://github.com/Korrizits/Open-Bot/releases/download/v0.8.0/Open-Bot-0.8.0-macOS-arm64.dmg) | Drag Open Bot to Applications. Use Apple Intelligence or connect a model. |
-| Windows 10/11 · x64 | [Download Setup EXE](https://github.com/Korrizits/Open-Bot/releases/download/v0.8.0/Open-Bot-0.8.0-Windows-x64-Setup.exe) | Install for your account. Use the included Qwen model or connect a provider. |
-| iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.8.0/Open-Bot-0.8.0-iPhone-unsigned.ipa) | [Sign the app and its components](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
+| Mac · Apple Silicon · macOS 26+ | [Download DMG](https://github.com/Korrizits/Open-Bot/releases/download/v0.9.0/Open-Bot-0.9.0-macOS-arm64.dmg) | Drag Open Bot to Applications. Use Apple Intelligence or connect a model. |
+| Windows 10/11 · x64 | [Download Setup EXE](https://github.com/Korrizits/Open-Bot/releases/download/v0.9.0/Open-Bot-0.9.0-Windows-x64-Setup.exe) | Install for your account. Use the included Qwen model or connect a provider. |
+| iPhone · iOS 26+ | [Unsigned device IPA](https://github.com/Korrizits/Open-Bot/releases/download/v0.9.0/Open-Bot-0.9.0-iPhone-unsigned.ipa) | [Sign the app and its components](ios/README.md#get-it-onto-a-phone), then choose **Use on device**. |
 
 **Desktop setup** asks you to choose a local copy of the [Grok Bot desktop interface](https://grok.com/bot/download) or approve a direct download of the reviewed 1.16.1 version from the vendor. The installer contains Open Bot and its runtime. The interface stays with you. Open Bot verifies the files before use. Only import software you are entitled to use.
 
@@ -70,7 +70,7 @@ Open Bot is an independent community project. No vendor affiliation or endorseme
 
 ## Earlier Windows edition
 
-The original Windows workflow uses Grok Bot 0.24.0, a supervised worker and separate provider sign-ins. Its source, local profile and setup remain separate from the 0.8.0 desktop app. The 0.8.0 installer leaves that installation and its data alone.
+The original Windows workflow uses Grok Bot 0.24.0, a supervised worker and separate provider sign-ins. Its source, local profile and setup remain separate from the 0.9.0 desktop app. The 0.9.0 installer leaves that installation and its data alone.
 
 <details>
 <summary>Windows 0.1.11 features, provider setup, security disclosures and build commands</summary>

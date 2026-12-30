@@ -11,7 +11,8 @@ import WebKit
     private(set) var running = false
     private(set) var paused = false
     private(set) var step: Int = 0
-    private(set) var completedMoves = [PageInstruction]()
+    private var pageMoves: PageMoveProgress<WebDocument>?
+    @ObservationIgnored private var moveHost: String?
     @ObservationIgnored private var current: Task<Void, Never>?
     @ObservationIgnored private var runID = UUID()
     @ObservationIgnored private var readingOrder: ReadingOrder?
@@ -47,7 +48,14 @@ import WebKit
             }
             calculation = metric
             readingOrder = order
+            if !instructions.isEmpty || document != nil {
+                pageMoves = PageMoveProgress(instructions, document: document)
+                moveHost = initial?.host?.lowercased()
+            }
             trail = BrowserTrail(question: question, limit: instructions.isEmpty && metric == nil ? limit : 1)
+        } else if let pageMoves, initial != nil || !pageMoves.canResume(on: browser.currentDocument) {
+            status = "Cancel and start again to review the page controls."
+            return
         }
         let token = UUID()
         runID = token
@@ -72,7 +80,6 @@ import WebKit
             }
             do {
                 var resuming = initial == nil
-                var moves = instructions
                 if let search, let initial, initial == search.site {
                     try await browser.waitUntilReadable()
                     try self.validate(token, app: app, room: room, thread: thread)
@@ -84,23 +91,27 @@ import WebKit
                 while var progress = self.trail, !progress.full {
                     try await browser.waitUntilReadable()
                     try self.validate(token, app: app, room: room, thread: thread)
-                    var focus: String?
-                    if !moves.isEmpty {
-                        guard let current = browser.currentDocument, document == nil || current == document,
-                            initial == nil || current.url.host?.lowercased() == initial?.host?.lowercased()
+                    if self.pageMoves != nil {
+                        guard let current = browser.currentDocument,
+                            self.moveHost == nil || current.url.host?.lowercased() == self.moveHost,
+                            self.pageMoves?.bind(current) == true
                         else {
                             throw BotError("The site changed. Review the new page before continuing.")
                         }
-                        for move in moves {
+                        while let move = self.pageMoves?.next() {
                             self.status = move.title
-                            let label = try await browser.perform(move, in: current)
+                            let label: String?
+                            do {
+                                label = try await browser.perform(move, in: current)
+                            } catch {
+                                if self.runID == token && !Task.isCancelled {
+                                    self.pageMoves?.retry(move)
+                                }
+                                throw error
+                            }
                             try self.validate(token, app: app, room: room, thread: thread)
-                            if let label { focus = label }
-                            self.completedMoves.append(move)
+                            self.pageMoves?.finish(focus: label)
                         }
-                        moves.removeAll()
-                    } else if let document, document != browser.currentDocument {
-                        throw BotError("The page changed. Check it before continuing.")
                     }
                     self.status = "Reading " + (browser.address?.host ?? "page")
                     let page = try await browser.capture(
@@ -110,7 +121,7 @@ import WebKit
                     let observation = try progress.add(
                         page: page.url, title: page.title,
                         text: page.content, anchors: self.readingOrder == nil ? page.links : [],
-                        resuming: resuming, focus: focus, result: numbers)
+                        resuming: resuming, focus: self.pageMoves?.focus, result: numbers)
                     if let image = page.preview { self.thumbnails[observation.source.id] = image }
                     resuming = false
                     self.trail = progress
@@ -166,6 +177,13 @@ import WebKit
     }
 
     func takeOver(_ browser: ResearchBrowser, user: Bool = true) {
+        // The page can already be readable during the initial settling delay.
+        // Bind before the owner can navigate, never on a later handback.
+        if running, let host = moveHost, let current = browser.currentDocument,
+            current.url.host?.lowercased() == host
+        {
+            _ = pageMoves?.bind(current)
+        }
         runID = UUID()
         current?.cancel()
         current = nil
@@ -183,11 +201,16 @@ import WebKit
         trail = nil
         readingOrder = nil
         calculation = nil
-        completedMoves = []
+        pageMoves = nil
+        moveHost = nil
         thumbnails = [:]
         paused = false
         status = ""
         step = 0
+    }
+
+    func canResume(in browser: ResearchBrowser) -> Bool {
+        pageMoves?.canResume(on: browser.currentDocument) ?? true
     }
 }
 
@@ -208,7 +231,9 @@ struct BrowserProgress: View {
                     if navigator.running {
                         Text(navigator.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     } else if navigator.paused {
-                        Text("The bot can read this page when you give control back.")
+                        Text(navigator.canResume(in: browser)
+                            ? "The bot can continue on this page when you give control back."
+                            : "Cancel and start again to review the page controls.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -218,7 +243,8 @@ struct BrowserProgress: View {
                         .buttonStyle(.borderedProminent).accessibilityIdentifier("web.takeover")
                 } else if navigator.paused && navigator.trail?.full != true {
                     Button(browser.manualInteraction ? "I’m done" : "Resume", action: resume)
-                        .buttonStyle(.borderedProminent).disabled(!browser.readable || browser.loading)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!browser.readable || browser.loading || !navigator.canResume(in: browser))
                         .accessibilityIdentifier("web.resume")
                 }
             }

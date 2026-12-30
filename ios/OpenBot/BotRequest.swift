@@ -5,6 +5,7 @@ struct BotRequest: View {
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var draft: DelegationDraft
+    @State private var sent = false
     @State private var review: DelegationReview?
     @State private var rewrite: Task<Void, Never>?
     @State private var previous: String?
@@ -129,15 +130,33 @@ struct BotRequest: View {
     }
 
     private var reviewButton: some View {
-        Button {
-            editing = false
-            do { review = try app.state.review(draft) } catch { problem = error.localizedDescription }
-        } label: {
-            Text("Review message").frame(maxWidth: .infinity)
+        HStack(spacing: 12) {
+            Button {
+                editing = false
+                do { review = try app.state.review(draft) } catch { problem = error.localizedDescription }
+            } label: {
+                Label("Review message", systemImage: "doc.text.magnifyingglass").labelStyle(.iconOnly)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("bot.review")
+            Button {
+                guard !sent else { return }
+                editing = false
+                do {
+                    let request = try app.state.review(draft)
+                    try app.sendDelegation(request, approved: true)
+                    sent = true
+                    ActivityHub.shared.followReply(app, room: chat)
+                    dismiss()
+                } catch { problem = error.localizedDescription }
+            } label: {
+                Label("Send", systemImage: "arrow.up.circle.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("bot.sendDirect")
         }
-        .controlSize(.large).buttonStyle(.borderedProminent)
-        .disabled(rewrite != nil || draft.text.trimmed.isEmpty)
-        .accessibilityIdentifier("bot.review")
+        .controlSize(.large)
+        .disabled(sent || rewrite != nil || draft.text.trimmed.isEmpty)
         .padding(.horizontal, 20).padding(.vertical, 8)
         .background(.regularMaterial)
     }

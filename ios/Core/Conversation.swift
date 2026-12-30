@@ -215,6 +215,11 @@ struct Turn: Equatable, Sendable {
     let interactive: Bool
     let team: BotTeam?
     let photos: [Document]
+    // Include every selected excerpt in Turn equality. A file may be edited
+    // without changing the attachment ID in the draft.
+    private let selectedFiles: [Document]
+
+    var canSendDirectly: Bool { interactive }
 
     // A single named recipient can receive this message’s photos. Excerpts
     // remain the default for every other path, including group turns.
@@ -243,10 +248,12 @@ struct Turn: Equatable, Sendable {
         }
         guard draft.ready else { throw BotError("Enter a message.") }
         guard draft.text.count <= 32_000 else { throw BotError("Keep the message under 32,000 characters.") }
-        guard draft.attachments.allSatisfy({ room.document($0) != nil }) else {
+        let files = draft.attachments.compactMap(room.document)
+        guard files.count == draft.attachments.count else {
             throw BotError("A file is no longer available. Remove it and try again.")
         }
-        photos = room.isGroup ? [] : draft.attachments.compactMap(room.document).filter { $0.kind == .image }
+        selectedFiles = files
+        photos = room.isGroup ? [] : files.filter { $0.kind == .image }
         guard room.contains(draft.quote, in: thread) else {
             throw BotError("This message is no longer available.")
         }
@@ -356,7 +363,7 @@ struct Turn: Equatable, Sendable {
                         value += source.prompt(index: index + 1)
                     }
                 }
-                for doc in post.attachments.compactMap(room.document) {
+                for doc in selectedFiles {
                     let excerpt = doc.text.isEmpty ? "(No readable text found.)" : doc.text
                     value += "\n\n[File: \(doc.name)]\n\(excerpt)\n[End file]"
                 }

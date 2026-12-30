@@ -279,13 +279,31 @@ async function checkInstaller(root, source, checkSetup) {
     checkSetup(program);
   } finally {
     if (fs.existsSync(uninstaller)) {
+      // The Electron window may close before all of its child processes
+      // release the installed binary. NSIS aborts on a busy executable.
+      execFileSync(
+        path.join(system, "WindowsPowerShell", "v1.0", "powershell.exe"),
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "Get-Process | Where-Object { $_.ProcessName -eq 'Open Bot' -and $_.Path -eq $env:OPENBOT_EXE } | Wait-Process -Timeout 30 -ErrorAction Stop",
+        ],
+        { ...options, env: { ...process.env, OPENBOT_EXE: program } },
+      );
       execFileSync(uninstaller, ["/S"], options);
-      for (
-        let i = 0;
-        i < 120 && (fs.existsSync(uninstaller) || fs.existsSync(program));
-        i++
-      )
+      // The original NSIS process starts a temporary copy and exits.
+      // Check the entire uninstall contract before declaring it finished.
+      for (let i = 0; i < 240; i++) {
+        const remaining = fs.readdirSync(installed);
+        if (
+          remaining.length === 1 &&
+          remaining[0] === path.basename(sentinel) &&
+          registration().status === 1
+        )
+          break;
         await pause(250);
+      }
     }
   }
   assert.equal(registration().status, 1);

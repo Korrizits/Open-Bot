@@ -16,6 +16,7 @@ import UserNotifications
         didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        RoutineRefresh.register()
         _ = ActivityHub.shared
         return true
     }
@@ -31,12 +32,18 @@ import UserNotifications
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
+        let info = response.notification.request.content.userInfo
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-            let room = response.notification.request.content.userInfo["room"] as? String,
-            let routine = response.notification.request.content.userInfo["routine"] as? String,
-            let id = UUID(uuidString: room), let reminder = UUID(uuidString: routine)
+            let room = info["room"] as? String, let id = UUID(uuidString: room)
         else { return }
-        await MainActor.run { LaunchCenter.shared.request = Launch(room: id, action: .routine(reminder)) }
+        let action: Launch.Action
+        if let routine = info["routine"] {
+            guard let raw = routine as? String, let reminder = UUID(uuidString: raw) else { return }
+            action = .routine(reminder)
+        } else {
+            action = .open
+        }
+        await MainActor.run { LaunchCenter.shared.request = Launch(room: id, action: action) }
     }
 }
 
@@ -55,7 +62,21 @@ struct Launch: Equatable {
     static let shared = LaunchCenter()
     var request: Launch?
     var incoming: IncomingDocument?
-    weak var app: Workshop?
+    private(set) var app: Workshop?
+
+    // A refresh may launch the process before SwiftUI creates a scene.
+    // Both paths must edit the same live workspace.
+    func workspace() throws -> Workshop {
+        if let app { return app }
+        #if DEBUG && targetEnvironment(simulator)
+            let loaded = try SimulatorChecks.workspace() ?? Workshop()
+        #else
+            let loaded = try Workshop()
+        #endif
+        loaded.modelFiles.recover(keeping: loaded.state.importedModels)
+        app = loaded
+        return loaded
+    }
 
     func receive(_ url: URL) {
         if let file = IncomingDocument(url) {
@@ -97,12 +118,14 @@ private struct AppScene: View {
         }
         .onChange(of: phase) { _, next in
             if next == .active && workshop == nil { load() }
-            if next == .background { workshop?.flush() }
+            if next == .background, let workshop {
+                workshop.flush()
+                RoutineRefresh.schedule(workshop.state)
+            }
         }
     }
 
-    // No background service. Re-evaluate promptly after the user returns
-    // to the app. Cadence is tied to the foreground scene, not the chat.
+    // Catch up when iOS delays or skips a background refresh.
     private func watchRoutines(_ app: Workshop) async {
         while !Task.isCancelled && phase == .active {
             do {
@@ -120,14 +143,7 @@ private struct AppScene: View {
     private func load() {
         guard workshop == nil else { return }
         do {
-            #if DEBUG && targetEnvironment(simulator)
-                let app = try SimulatorChecks.workspace() ?? Workshop()
-            #else
-                let app = try Workshop()
-            #endif
-            app.modelFiles.recover(keeping: app.state.importedModels)
-            LaunchCenter.shared.app = app
-            workshop = app
+            workshop = try LaunchCenter.shared.workspace()
             issue = nil
         } catch {
             issue =

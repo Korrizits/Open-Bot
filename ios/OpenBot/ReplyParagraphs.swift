@@ -21,11 +21,11 @@ struct ReplyParagraphs: View {
                 case .paragraph(let text):
                     inline(text)
                 case .item(let label, let body):
-                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(verbatim: label)
-                            .monospacedDigit().foregroundStyle(.secondary)
+                            .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                             .fixedSize(horizontal: true, vertical: false)
-                            .frame(minWidth: 18, alignment: .trailing)
+                            .frame(minWidth: 15, alignment: .trailing)
                         inline(body)
                     }
                 case .code(let language, let contents):

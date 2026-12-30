@@ -20,9 +20,13 @@ struct BotFileCard: View {
             opened = true
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: kind.symbol).font(.title3).frame(width: 30)
+                Image(systemName: kind.symbol).font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 34, height: 38)
+                    .background(.quaternary, in: .rect(cornerRadius: 8))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: file.name).font(.subheadline.weight(.semibold))
+                    Text(verbatim: file.name).font(.subheadline.weight(.medium))
                         .lineLimit(1).truncationMode(.middle)
                     Text(verbatim: kind.title).font(.caption).foregroundStyle(.secondary)
                 }
@@ -30,8 +34,7 @@ struct BotFileCard: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.medium)).foregroundStyle(.tertiary)
             }
             .padding(12)
-            .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 17))
-            .contentShape(.rect)
+            .modifier(TranscriptCard())
         }
         .buttonStyle(.plain)
         .frame(maxWidth: 310, alignment: .leading)
