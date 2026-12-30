@@ -777,8 +777,8 @@ final class OpenBotUITests: XCTestCase {
         let settings = app.buttons["web.settings"]
         let save = app.buttons["web.saveOffline"]
         open(settings, expecting: save)
-        open(save, expecting: app.buttons["OK"])
-        open(app.buttons["OK"], expecting: settings)
+        open(save, expecting: element("web.offline.saved", in: app))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
         let tabs = app.buttons["web.tabs"]
         let add = app.buttons["web.tab.add"]
         open(tabs, expecting: add)
@@ -857,6 +857,18 @@ final class OpenBotUITests: XCTestCase {
         type(question, into: field, in: app)
         if submit { startBrowserTask(in: app) } else { previewBrowser(in: app) }
         return app
+    }
+
+    @MainActor func testOfflineSaveKeepsTabsAvailableWithoutAnAlert() {
+        let app = openTrailRequest("Read example.org/cedar-trail")
+        open(app.buttons["web.open"], expecting: app.buttons["web.controls"])
+        let save = app.buttons["web.saveOffline"]
+        open(app.buttons["web.settings"], expecting: save)
+        save.tap()
+        waitFor(element("web.offline.saved", in: app))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        open(app.buttons["web.tabs"], expecting: app.buttons["web.offline"])
+        XCTAssertFalse(element("message.user", in: app).exists)
     }
 
     @MainActor func testDraftFillsBlankFieldInOneTapWithoutSubmittingOrChangingChat() {
