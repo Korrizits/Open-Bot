@@ -25,6 +25,13 @@ import Testing
     #expect(attached.webSources?.count == 2)
 }
 
+@Test func linksBeforeAQuestionRetainTheOwnersInstructions() throws {
+    let order = try #require(ReadingOrder.parse("https://example.org https://example.net Which is cheaper?"))
+    #expect(order.question == "source [1] source [2] Which is cheaper?")
+    let bare = try #require(ReadingOrder.parse("https://example.org and https://example.net"))
+    #expect(bare.question == "Compare and summarize these sources.")
+}
+
 @Test func readingOrderRejectsMixedOrSensitiveDestinationsAndOrdinaryTextDoesNotBrowse() throws {
     for link in [
         "http://example.net", "https://localhost", "https://example.net/log-out",
