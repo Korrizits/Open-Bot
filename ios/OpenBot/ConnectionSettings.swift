@@ -9,9 +9,7 @@ struct ConnectionSettings: View {
     @State private var checking: UUID?
     @State private var result: ConnectionCheck?
     @State private var issue: String?
-    @State private var confirm = false
     @State private var choosing = false
-    @State private var catalogReview = false
     @State private var replacing = false
     @State private var problem: String?
 
@@ -52,7 +50,8 @@ struct ConnectionSettings: View {
                             .textInputAutocapitalization(.never).accessibilityIdentifier("connection.model")
                         if original.provider?.catalog != false {
                             Button("Choose a model", systemImage: "list.bullet") {
-                                catalogReview = true
+                                guard stillSaved else { return }
+                                choosing = true
                             }.accessibilityIdentifier("connection.browse")
                         }
                     }
@@ -118,29 +117,6 @@ struct ConnectionSettings: View {
                     }
                 }
             }
-            .alert("Test \(original.name)?", isPresented: $confirm) {
-                Button("Cancel", role: .cancel) {}
-                Button("Send test") {
-                    guard ready else { return }
-                    issue = nil
-                    result = nil
-                    checking = UUID()
-                }
-            } message: {
-                Text(
-                    "Send “\(ConnectionCheck.instruction)” and “\(ConnectionCheck.message)” to \(original.model) at \(original.host)? The provider may charge for this request. No chat history or files are included."
-                )
-            }
-            .alert("Load models from \(original.host)?", isPresented: $catalogReview) {
-                Button("Cancel", role: .cancel) {}
-                Button("Load models") { choosing = true }
-            } message: {
-                Text(
-                    original.provider?.publicCatalog == true || !original.hasKey
-                        ? "Request the model list without sending a key or any chat content."
-                        : "Use the saved key to request this provider’s model list. No chat content is included."
-                )
-            }
             .sheet(isPresented: $replacing) {
                 ReplaceCredential(connection: original) { updated in
                     original = updated
@@ -196,8 +172,13 @@ struct ConnectionSettings: View {
                             .foregroundStyle(.secondary).accessibilityIdentifier("connection.failure")
                     }
                 }
-                Button("Test connection", systemImage: "network") { confirm = true }
-                    .disabled(!ready).accessibilityIdentifier("connection.test")
+                Button("Test connection", systemImage: "network") {
+                    guard ready else { return }
+                    issue = nil
+                    result = nil
+                    checking = UUID()
+                }
+                .disabled(!ready).accessibilityIdentifier("connection.test")
             }
         } footer: {
             if !stillSaved {
@@ -206,7 +187,7 @@ struct ConnectionSettings: View {
                 Text("Save your changes before testing the connection.")
             } else {
                 Text(
-                    "A test sends a short request to this model. The reply isn’t saved. Stopping a request may still count toward usage."
+                    "Testing sends a short sample to \(original.host) and may incur charges. The reply isn’t saved. Stopping a request may still count toward usage."
                 )
             }
         }

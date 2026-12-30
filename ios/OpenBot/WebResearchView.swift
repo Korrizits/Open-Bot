@@ -1017,7 +1017,6 @@ struct SavedSource: View {
     var thread: UUID?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var open
-    @State private var confirm = false
     @State private var browse: WebIntent?
 
     var body: some View {
@@ -1049,17 +1048,12 @@ struct SavedSource: View {
                     } label: {
                         Label("Read in Open Bot", systemImage: "globe").frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent).accessibilityIdentifier("web.saved.browse")
-                    Button("Open in browser", systemImage: "safari") { confirm = true }
-                        .labelStyle(.iconOnly).buttonStyle(.bordered)
-                        .confirmationDialog(
-                            "Visit \(item.url.host ?? "website")?", isPresented: $confirm,
-                            titleVisibility: .visible
-                        ) {
-                            Button("Open in browser") {
-                                guard WebDestination.allows(item.url) else { return }
-                                open(item.url)
-                            }
-                        }
+                    Button("Open in browser", systemImage: "safari") {
+                        guard WebDestination.allows(item.url) else { return }
+                        open(item.url)
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.bordered)
+                    .accessibilityHint("Opens \(item.url.host ?? "this website") in your default browser")
                 }
                 .controlSize(.large).padding(.horizontal).padding(.vertical, 10)
                 .background(.bar)

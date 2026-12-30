@@ -226,7 +226,6 @@ struct NewConnection: View {
     @State private var preset = 0
     @State private var key = ""
     @State private var problem: String?
-    @State private var reviewList = false
     @State private var choosing = false
 
     var body: some View {
@@ -262,27 +261,16 @@ struct NewConnection: View {
                     SecureField("API key, if required", text: $key)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button {
-                        reviewList = true
+                        choosing = true
                     } label: {
                         Label("Browse models", systemImage: "list.bullet")
                     }
                     .disabled(connection.base.trimmed.isEmpty)
                     .accessibilityIdentifier("model.browse")
-                    .confirmationDialog(
-                        "Fetch model IDs from \(connection.host)?", isPresented: $reviewList,
-                        titleVisibility: .visible
-                    ) {
-                        Button("Fetch models") { choosing = true }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text(
-                            "This sends the API key you entered. The request contains no chat or file contents."
-                        )
-                    }
                     Toggle("Stream replies", isOn: $connection.streams)
                 } footer: {
                     Text(
-                        "Choose a model or enter its ID. Keys are saved in this iPhone’s Keychain. Changing the endpoint clears the key field."
+                        "Browse models sends the entered key to this endpoint. You can also enter a model ID manually. Keys are saved in this iPhone’s Keychain. Changing the endpoint clears the key field."
                     )
                 }
                 Section {

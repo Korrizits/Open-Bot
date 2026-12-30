@@ -92,8 +92,6 @@ private struct PhoneConnectionEditor: View {
     @State private var bot: UUID?
     @State private var streaming = true
     @State private var choosing = false
-    @State private var review = false
-    @State private var test = false
     @State private var checking = false
     @State private var verified = false
     @State private var problem: String?
@@ -184,7 +182,7 @@ private struct PhoneConnectionEditor: View {
                     .textInputAutocapitalization(.never).accessibilityIdentifier("provider.model")
                 if provider.catalog {
                     Button("Browse models", systemImage: "list.bullet") {
-                        if provider.publicCatalog { choosing = true } else { review = true }
+                        choosing = true
                     }
                     .disabled(!provider.publicCatalog && key.trimmed.isEmpty)
                     .accessibilityIdentifier("provider.browse")
@@ -211,11 +209,11 @@ private struct PhoneConnectionEditor: View {
                 } else if verified {
                     Label("Model responded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 } else {
-                    Button("Test connection", systemImage: "network") { test = true }
+                    Button("Test connection", systemImage: "network") { runTest() }
                         .disabled(!ready).accessibilityIdentifier("provider.test")
                 }
             } footer: {
-                Text("Testing sends one short example. No chat, file or saved memory is included.")
+                Text("Testing sends one short example to \(connection.host) and may incur charges. No chat, file or saved memory is included.")
             }
         }
         .disabled(checking)
@@ -241,20 +239,6 @@ private struct PhoneConnectionEditor: View {
         .onChange(of: key) { _, _ in verified = false }
         .onChange(of: model) { _, _ in verified = false }
         .onChange(of: streaming) { _, _ in verified = false }
-        .confirmationDialog(
-            "Request model IDs from \(connection.host)?", isPresented: $review, titleVisibility: .visible
-        ) {
-            Button("Fetch models") { choosing = true }
-        } message: {
-            Text("This sends the API key you entered, without any chat messages.")
-        }
-        .confirmationDialog("Test \(provider.rawValue)?", isPresented: $test, titleVisibility: .visible) {
-            Button("Send test") { runTest() }
-        } message: {
-            Text(
-                "Send “\(ConnectionCheck.instruction)” and “\(ConnectionCheck.message)” to \(model) at \(connection.host)? Provider charges may apply."
-            )
-        }
         .sheet(isPresented: $choosing) {
             ModelBrowser(connection: connection, key: key) { value in model = value }
         }
