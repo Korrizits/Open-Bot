@@ -21,6 +21,8 @@ struct WorkspaceHome: View {
     @State private var shares = SharedItems()
     @Environment(\.scenePhase) private var phase
     @State private var settings = false
+    @State private var updates = PhoneUpdates()
+    @AppStorage(PhoneUpdates.enabledKey) private var automaticUpdates = false
     @State private var models = false
     @FocusState private var search: Bool
     @State private var problem: String?
@@ -71,7 +73,10 @@ struct WorkspaceHome: View {
                 if let id { path = [ChatRoute(id: id)] } else { path = [] }
             }
         }
-        .sheet(isPresented: $settings) { Preferences(open: open) }
+        .sheet(isPresented: $settings) { Preferences(open: open, updates: updates) }
+        .task(id: phase == .active && automaticUpdates) {
+            if phase == .active && automaticUpdates { await updates.check() }
+        }
         .sheet(isPresented: $models) {
             NavigationStack {
                 ModelList().toolbar {
@@ -113,6 +118,9 @@ struct WorkspaceHome: View {
     private var conversations: some View {
         VStack(spacing: 0) {
             List {
+                if automaticUpdates, query.trimmed.isEmpty, let release = updates.available {
+                    PhoneUpdateBanner(release: release)
+                }
                 if !shares.pending.isEmpty {
                     Button {
                         shares.showing = true

@@ -37,6 +37,8 @@ If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load 
 
 When you update, keep the same signing account and app identifier. Deleting the old app can remove your local workspace. If signing fails, review the reported certificate or provisioning limit before changing any signing settings.
 
+**Check for updates.** Open **Settings → App updates** to check the latest stable release on GitHub. Automatic checks are off by default. When enabled, Open Bot checks when the app becomes active, at most once a day. The request sends no chats, model keys or files. A banner in the conversation list links to the release when a newer iPhone IPA is available. Dismissing the banner hides that version only. A sideloaded iPhone app cannot sign and install its own replacement. Install the new IPA over the existing app using the steps above.
+
 On first launch, tap **Use on device**. For a quick offline check, select **Qwen 2.5** under the bot's name, save, disconnect from the network and ask a short question. The weights are included in the app.
 
 ### Build from source with Xcode
