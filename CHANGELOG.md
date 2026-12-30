@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.10.0 - Windows, macOS and iPhone
+
+- Enable automatic desktop updates to download a verified installer and apply it after quitting. You can also choose **Install on quit** for a single upgrade.
+- Check for iPhone releases in Settings or enable daily checks. Sideloaded updates still need to be signed and installed manually.
+- Verify desktop packages using a signed checksum list. Automatic checks start disabled so offline workspaces can stay offline.
+
 ## 0.9.0 - Windows, macOS and iPhone
 
 - Send to the selected iPhone model directly. Tapping Send includes eligible attached photos. Long-press Send to send text only.
