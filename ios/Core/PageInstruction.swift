@@ -132,7 +132,7 @@ enum PageInstruction: Equatable, Sendable {
         return pages
     }
 
-    private static func parse(_ clause: String) -> Self? {
+    static func parse(_ clause: String) -> Self? {
         var text = clause.trimmingCharacters(in: CharacterSet(charactersIn: ".!? "))
         for tail in [" on the attached page", " on this page", " in the attached page", " on the page"] {
             if text.key.hasSuffix(tail) { text = String(text.dropLast(tail.count)).trimmed }
@@ -143,6 +143,16 @@ enum PageInstruction: Equatable, Sendable {
         case "scroll to the top", "scroll to top", "go to the top", "scroll back to the top": return .top
         case "scroll to the bottom", "go to the bottom", "scroll to bottom", "scroll to the end": return .bottom
         default: break
+        }
+        if text.key.hasSuffix(" button"),
+            let verb = ["tap ", "click "].first(where: text.key.hasPrefix)
+        {
+            var label = String(text.dropFirst(verb.count).dropLast(" button".count)).trimmed
+            for prefix in ["on ", "the "] where label.key.hasPrefix(prefix) {
+                label = String(label.dropFirst(prefix.count)).trimmed
+            }
+            guard !label.isEmpty else { return nil }
+            text = "expand " + label
         }
         let rules: [(String, (String) -> Self)] = [
             ("expand the section ", Self.expand), ("expand ", Self.expand),
