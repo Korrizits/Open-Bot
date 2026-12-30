@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.10.3 - Windows, macOS and iPhone
+
+- Sign in to supported providers from Models on Windows and Mac. Open Bot starts the bundled CLIProxyAPI helper and lists available models.
+- Choose Get started to download and verify the desktop interface in one step. Existing local copies are still supported.
+- The iPhone app and both extensions move to build 13 with the same features as 0.10.2.
+
 ## 0.10.2 - Windows, macOS and iPhone
 
 - Send a research request once to the current on-device bot, even when the chat remembers website data. Saved-session excerpts for hosted models and other bots stay in a draft.
