@@ -6,7 +6,7 @@
 
 1. Download the package and `SHA256SUMS.txt` from the same release. Compare the digest using `shasum -a 256 <file>` on Mac or `Get-FileHash -Algorithm SHA256 <file>` in PowerShell. Check the source and publisher before opening software. The Mac build uses ad hoc signing without notarization and Windows Setup has no Authenticode signature. Your system may block either package.
 2. **Mac** users can drag Open Bot from the disk image to Applications. **Windows** users can run Setup as their ordinary account. This installs `%LOCALAPPDATA%\Programs\Open Bot Desktop` and creates shortcuts. The old 0.1.11 Windows app and profile remain separate.
-3. On the first launch, choose **Download 1.16.0** to request the reviewed [desktop interface](https://grok.com/bot/download) from the vendor. Alternatively, use **Use local copy** with a matching Mac app or disk image, or the matching Windows installer or application archive. Use only a copy you are entitled to use.
+3. On the first launch, choose **Download 1.16.1** to request the reviewed [desktop interface](https://grok.com/bot/download) from the vendor. Alternatively, use **Use local copy** with a matching Mac app or disk image, or the matching Windows installer or application archive. Use only a copy you are entitled to use.
 4. Open Bot checks the approved version, archive and interface digests in [compatibility.cjs](compatibility.cjs). It uses the Mac app signature or the pinned Windows installer payload to verify the source. It never launches the vendor installer. On later launches it verifies the cached interface before loading. If verification fails, select a verified source again. Reimporting keeps your conversations.
 
 Once configured, the shell and model connections work without the source checkout, an Open Bot account, a companion application or a hosted Open Bot service. Network models and websites require connectivity.
@@ -93,7 +93,7 @@ npm run desktop:check:vendor
 
 On Windows, place `makensis` on the path or set `MAKENSIS` to its full path. The same packaging script can cross-build the x64 installer on Mac with a native NSIS compiler. The Windows runtime includes a local speech helper and PDF.js reader.
 
-**Private Mac builds** can include your verified local interface. `npm run desktop:build` reads `/Applications/Grok Bot.app` by default. Set `GROK_BOT_APP` to select a different signed and reviewed copy of 1.16.0 or 1.15.1. Alternatively `npm run desktop:build:vendor` downloads the pinned 1.16.0 disk image, checks it and mounts it read-only during preparation. The original app remains untouched. Keep the resulting application private.
+**Private Mac builds** can include your verified local interface. `npm run desktop:build` reads `/Applications/Grok Bot.app` by default. Set `GROK_BOT_APP` to select a different signed and reviewed copy of 1.16.1, 1.16.0 or 1.15.1. Alternatively `npm run desktop:build:vendor` downloads the pinned 1.16.1 disk image, checks it and mounts it read-only during preparation. The original app remains untouched. Keep the resulting application private.
 
 ```sh
 npm run desktop:build

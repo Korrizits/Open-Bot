@@ -1,31 +1,31 @@
 "use strict";
 const mac = Object.freeze({
   platform: "darwin-arm64",
-  version: "1.16.0",
-  url: "https://downloads.cursor.com/grokbot/stable/darwin-arm64/1.16.0/Grok_Bot_1.16.0.dmg",
+  version: "1.16.1",
+  url: "https://downloads.cursor.com/grokbot/stable/darwin-arm64/1.16.1/Grok_Bot_1.16.1.dmg",
   channel:
     "https://api2.cursor.sh/updates/download/stable/darwin-arm64/grok-bot-bd824e1890d8b96f",
-  size: 188207830,
-  digest: "8d7e200e2ea8fbc39f49432053ed5cc62378cd805fa07ec985b92617afe5d1b1",
-  archive: "228b8704aa03ca214c8b8b4734b1c2a99386ea37f3cd99e09f23b44f66bd0cce",
-  renderer: "5c2da6b9e78f48759457c245e2f8dcfac93d305a2f036be1206b1aa8c2bce0e9",
+  size: 188203834,
+  digest: "7eabc01fe7e70b836dae49dcb8306f60b911cab474465af775f28bdb64a3418f",
+  archive: "50e460a03023cf421f9aae79b705f2ca022d5522aa7dacd2ad5f292df6f78438",
+  renderer: "4cc0f7f999e925a654c053bb6652250c3096c519ae8cfa7f9b082ec016f6db85",
 });
 const windows = Object.freeze({
   platform: "win32-x64",
-  version: "1.16.0",
-  url: "https://downloads.cursor.com/grokbot/stable/win32-x64/1.16.0/Grok_Bot_1.16.0_Setup.exe",
+  version: "1.16.1",
+  url: "https://downloads.cursor.com/grokbot/stable/win32-x64/1.16.1/Grok_Bot_1.16.1_Setup.exe",
   channel:
     "https://api2.cursor.sh/updates/download/stable/win32-x64/grok-bot-cf55d121b6d17368",
-  size: 135901216,
-  digest: "5f4df5e0957e488063640467fed819f42b239e15397a9acb5fde01d09d9324d8",
+  size: 135894256,
+  digest: "ae29149cc863627673728542fbab901b51785bc3cee2e2550fb2414e71ad6350",
   // The approved installer embeds this single, uncompressed NSIS member.
   payload: Object.freeze({
-    offset: 507723,
-    size: 134976194,
-    digest: "73af9c9c607f9a1788bd366872d16369eaaccfb4bf9a1c6f70b08c77648abf3c",
+    offset: 507725,
+    size: 134969185,
+    digest: "205a4267111700bccffe45fe797d1f0440dbe5eaf0e91aa86d0c7dad873e0a8c",
   }),
-  archive: "5976e33501f88a52618b3c5438039772a87504ef94fdabdd6ca30e6a5a503399",
-  renderer: "3768f1106cc1b451da34e5ef92e79a22a65a0dfd037363c2204d9a50f53b7fb1",
+  archive: "c72c16844377668bebbf9dafee4c54674fabf5ff468c5672da983bdcac1d183e",
+  renderer: "75256c36be10a78fff1bca6c1b2004b51c0e9f1cbc05026f799383077acc81c7",
 });
 function targetFor(platform = process.platform, arch = process.arch) {
   const target = [mac, windows].find(

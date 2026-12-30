@@ -9,6 +9,7 @@ const { mac } = require("./compatibility.cjs");
 const { rendererFiles, writeFiles, writeBridge } = require("./renderer.cjs");
 const reviewed = Object.freeze({
   [mac.version]: mac.archive,
+  "1.16.0": "228b8704aa03ca214c8b8b4734b1c2a99386ea37f3cd99e09f23b44f66bd0cce",
   "1.15.1": "51f476c6c6733b78353c9701fe4b2364f2fb8f25ca3f59c2bd09dcba2a602e60",
 });
 function verifyArchive(version, hash) {
