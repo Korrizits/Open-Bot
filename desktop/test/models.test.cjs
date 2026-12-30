@@ -172,13 +172,21 @@ test("Gemini discovery and streaming use header authentication, safe IDs and vis
   ])
     assert.throws(() => validate({ ...config, model }), /model ID/);
 });
-test("Gemini rejects truncated or blocked replies", async (t) => {
+test("Gemini keeps truncated text but never emits blocked output", async (t) => {
   let n = 0;
   const base = await fixture(t, (_, res) =>
     res.end(
       JSON.stringify(
         n++
-          ? { promptFeedback: { blockReason: "SAFETY" } }
+          ? {
+              promptFeedback: { blockReason: "SAFETY" },
+              candidates: [
+                {
+                  finishReason: "MAX_TOKENS",
+                  content: { parts: [{ text: "hidden" }] },
+                },
+              ],
+            }
           : {
               candidates: [
                 {
@@ -196,8 +204,42 @@ test("Gemini rejects truncated or blocked replies", async (t) => {
     model: "gemini-test",
     stream: false,
   });
-  await assert.rejects(generate(config, args), /shorter reply/);
-  await assert.rejects(generate(config, args), /declined/);
+  const seen = [];
+  const options = { ...args, onText: (text) => seen.push(text) };
+  await assert.rejects(generate(config, options), /shorter reply/);
+  assert.deepEqual(seen, ["partial"]);
+  await assert.rejects(generate(config, options), /declined/);
+  assert.deepEqual(seen, ["partial"]);
+});
+test("Gemini streams the final visible part before reporting a token limit", async (t) => {
+  const base = await fixture(t, (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const candidate of [
+      { content: { parts: [{ text: "First " }] } },
+      {
+        finishReason: "MAX_TOKENS",
+        content: {
+          parts: [{ thought: true, text: "hidden" }, { text: "last" }],
+        },
+      },
+    ])
+      res.write(
+        "data: " + JSON.stringify({ candidates: [candidate] }) + "\n\n",
+      );
+    res.end();
+  });
+  const config = validate({
+    base,
+    protocol: "gemini",
+    model: "gemini-test",
+    stream: true,
+  });
+  const seen = [];
+  await assert.rejects(
+    generate(config, { ...args, onText: (text) => seen.push(text) }),
+    /shorter reply/,
+  );
+  assert.deepEqual(seen, ["First ", "First last"]);
 });
 test("public catalogs omit the saved credential and exclude non-chat models", async (t) => {
   const calls = [];
