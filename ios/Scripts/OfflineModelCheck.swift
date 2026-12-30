@@ -150,10 +150,19 @@ private actor Progress {
         await second.operation(owner.id)?.value
         let saved = try disk.load()
         let results = saved.room(owner.id)?.posts.filter { $0.role == .bot } ?? []
-        guard results.count == 2, results.allSatisfy({ $0.status == .done && $0.text.key.contains("paris") }),
-            saved.room(bot)?.draft.text == "Keep this unsent", saved.room(bot)?.documents.isEmpty == true,
-            saved.room(bot)?.posts.first?.sharedExcerpts?.first?.text == text
-        else { throw BotError("Both local models must answer using the selected file.") }
+        guard let helper = saved.room(bot), helper.draft.text == "Keep this unsent",
+            helper.documents.isEmpty, helper.posts.first?.sharedExcerpts?.first?.text == text
+        else { throw BotError("The file handoff changed the helper draft, copied a file or lost the excerpt.") }
+        guard results.count == 2, results.first?.author == bot, results.last?.author == owner.id else {
+            throw BotError("Expected the imported helper's answer followed by the owner's answer.")
+        }
+        for (role, reply) in zip(["Imported helper", "Bundled owner"], results) {
+            guard reply.status == .done, reply.text.key.contains("paris") else {
+                // The fixture contains only the synthetic geography question.
+                print(role, reply.status, String(reply.text.prefix(140)))
+                throw BotError("\(role) did not answer using the selected file.")
+            }
+        }
         print("Imported helper and bundled coordinator answered from the private text excerpt.")
         try await second.removeImportedModel(file)
         guard second.room(bot)?.localModel == .qwen else { throw BotError("Unexpected choice after removal.") }
