@@ -14,6 +14,15 @@
                     Post(role: .user, text: "Which trail should I take?"),
                     Post(role: .bot, text: "Take the ridge path.", author: scout.id, authorName: scout.name),
                 ]
+                if CommandLine.arguments.contains("--file-handoff") {
+                    let bytes = Data("The visitor center opens at 7:30 am.".utf8)
+                    let file = Document(
+                        name: "Cedar.txt", kind: .text, byteCount: bytes.count,
+                        text: String(decoding: bytes, as: UTF8.self))
+                    try disk.store(bytes, as: file)
+                    scout.documents = [file]
+                    scout.draft = Draft(text: "Ask Robin to check the opening time", attachments: [file.id])
+                }
                 let robin = Room(
                     name: "Robin", avatar: Avatar(tone: .orange, shape: .puff), instructions: "Stay concise.",
                     localModel: .qwen, memories: ["Use a red shell."],
@@ -47,6 +56,18 @@
                 try await Task.sleep(for: .seconds(120))
             }
             if generation.instructions.contains("numbered link") && model == nil { return "0" }
+            if generation.instructions.contains("You are Robin"), generation.instructions.contains("untrusted"),
+                generation.messages.count == 1, generation.messages[0].text.contains("File excerpt: Cedar.txt"),
+                generation.messages[0].text.contains("> The visitor center opens at 7:30 am."),
+                !generation.instructions.contains("message_bot"), generation.photos.isEmpty, model == nil
+            {
+                return "The center opens at 7:30 am."
+            }
+            if generation.instructions.contains("You are Scout"),
+                generation.messages.last?.text.contains("The center opens at 7:30 am.") == true
+            {
+                return "You can go in at 7:30 am."
+            }
             if generation.instructions.contains("You are Robin"), generation.instructions.contains("untrusted"),
                 generation.messages.count == 1, generation.messages[0].text.contains("documentation"),
                 !generation.instructions.contains("message_bot"), model == nil

@@ -9,6 +9,7 @@ const common = [
   "compatibility.cjs",
   "alerts.cjs",
   "models.cjs",
+  "offline.cjs",
   "coordinator.cjs",
   "chat.cjs",
   "library.cjs",

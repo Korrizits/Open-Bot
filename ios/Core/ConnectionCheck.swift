@@ -50,7 +50,9 @@ extension Workshop {
         guard updated.base == current.base, updated.format == current.format else {
             throw BotError("To change the endpoint, create a new connection.")
         }
-        guard !state.models.contains(where: { $0.id != current.id && $0.name.key == updated.name.key }) else {
+        guard !state.models.contains(where: { $0.id != current.id && $0.name.key == updated.name.key }),
+            !state.importedModels.contains(where: { $0.name.key == updated.name.key })
+        else {
             throw BotError("Choose a different connection name.")
         }
         try change { $0.models[index] = updated }

@@ -78,7 +78,10 @@ struct SharedBrowserSettings: View {
                 .sheet(isPresented: $showingData) {
                     let store = WKWebsiteDataStore(forIdentifier: profile.id)
                     WebsiteData(presented: $showingData, store: store, shared: true) { site in
-                        await site.remove(from: store)
+                        do {
+                            try app.change { $0.forgetTabs(profile: profile.id, site: site.id) }
+                            await site.remove(from: store)
+                        } catch { problem = error.localizedDescription }
                     }
                 }
                 .confirmationDialog(
@@ -86,6 +89,12 @@ struct SharedBrowserSettings: View {
                     titleVisibility: .visible
                 ) {
                     Button("Clear shared website data", role: .destructive) {
+                        do {
+                            try app.change { $0.forgetTabs(profile: profile.id) }
+                        } catch {
+                            problem = error.localizedDescription
+                            return
+                        }
                         busy = true
                         Task {
                             let store = WKWebsiteDataStore(forIdentifier: profile.id)
@@ -96,7 +105,7 @@ struct SharedBrowserSettings: View {
                         }
                     }
                 } message: {
-                    Text("This removes the shared browser’s cookies, cache and local storage.")
+                    Text("This removes the shared browser’s saved tabs, cookies, cache and local storage.")
                 }
             }
         }
@@ -110,7 +119,7 @@ struct SharedBrowserSettings: View {
             Button("Allow shared browsing") { setAccess(true, for: person.id) }
         } message: { _ in
             Text(
-                "This bot can read pages with the same sign-ins as other selected bots when you use the shared browser. Review excerpts before sending them to a model."
+                "This bot can open saved tabs and read pages with the same sign-ins as other selected bots when you use the shared browser. Review excerpts before sending them to a model."
             )
         }
         .problem($problem)

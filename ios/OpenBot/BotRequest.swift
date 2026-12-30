@@ -78,6 +78,7 @@ struct BotRequest: View {
             } footer: {
                 Text("Edit what to share. Rewriting uses only this text and the bot names on your iPhone.")
             }
+            BotMaterialSections(material: draft.material)
             let skills = bot.skills.filter(\.enabled)
             if !bot.memories.isEmpty || !skills.isEmpty {
                 Section {

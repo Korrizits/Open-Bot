@@ -1,14 +1,51 @@
 import SwiftUI
 
+extension PhoneProvider {
+    // Model families and console names are often easier to remember than
+    // the API vendor. These aliases stay on-device and never select a route.
+    fileprivate var relatedNames: String {
+        switch self {
+        case .openAI: "GPT o1 o3 o4"
+        case .anthropic: "Claude Opus Sonnet Haiku"
+        case .gemini: "Google AI Studio Gemma"
+        case .vertex: "Google Cloud Gemini"
+        case .kimi, .kimiChina: "Moonshot"
+        case .kimiCode, .kimiCodeChina: "Moonshot code"
+        case .meta: "Llama"
+        case .mistral: "Codestral Mixtral"
+        case .aws: "AWS"
+        case .azure: "Microsoft"
+        case .xai: "Grok"
+        case .grok: "xAI"
+        case .ollama: "Cloud models"
+        case .huggingFace: "HF Inference Providers"
+        case .perplexity: "Orchestrator"
+        case .zAI, .zhipu: "GLM Zhipu"
+        case .qwen: "DashScope Model Studio Singapore"
+        case .qwenUS: "DashScope Model Studio US"
+        case .qwenChina: "DashScope Model Studio China"
+        case .qwenWorkspace:
+            "Bailian DashScope Model Studio Tokyo Singapore Virginia Beijing Hong Kong Frankfurt"
+        case .nebius: "Studio"
+        case .vercel: "Gateway"
+        default: ""
+        }
+    }
+}
+
 struct ProviderDirectory: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
     private var visible: [PhoneProvider] {
         PhoneProvider.allCases.filter {
-            query.trimmed.isEmpty || $0.rawValue.localizedStandardContains(query)
-                || $0.base.localizedStandardContains(query)
-                || $0.format.rawValue.localizedStandardContains(query)
+            provider in
+            let searchable = [
+                provider.rawValue, provider.base, provider.format.rawValue, provider.relatedNames,
+            ].joined(separator: " ")
+            return query.split(whereSeparator: \.isWhitespace).allSatisfy {
+                searchable.localizedStandardContains(String($0))
+            }
         }
     }
 
@@ -37,7 +74,7 @@ struct ProviderDirectory: View {
             }
         }
         .overlay { if visible.isEmpty { ContentUnavailableView.search(text: query) } }
-        .searchable(text: $query, prompt: "Provider or API format")
+        .searchable(text: $query, prompt: "Provider, model family or API format")
         .navigationTitle("Providers").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -50,6 +87,7 @@ private struct PhoneConnectionEditor: View {
     @State private var expiration: Date?
     @State private var name = ""
     @State private var location = ""
+    @State private var qwenRegion = QwenRegion.singapore
     @State private var model = ""
     @State private var bot: UUID?
     @State private var streaming = true
@@ -62,7 +100,8 @@ private struct PhoneConnectionEditor: View {
     @State private var checkTask: Task<Void, Never>?
 
     private var connection: Connection {
-        var route = provider.connection(name: name, model: model, streams: streaming, location: location)
+        let scope = provider == .qwenWorkspace ? qwenRegion.location(workspace: location) : location
+        var route = provider.connection(name: name, model: model, streams: streaming, location: scope)
         route.keyExpiration = expiration
         return route
     }
@@ -74,6 +113,14 @@ private struct PhoneConnectionEditor: View {
     var body: some View {
         Form {
             Section {
+                if provider == .qwenWorkspace {
+                    Picker("Region", selection: $qwenRegion) {
+                        ForEach(QwenRegion.allCases, id: \.self) { choice in
+                            Text(choice.name).tag(choice)
+                        }
+                    }
+                    .disabled(!key.isEmpty).accessibilityIdentifier("provider.region")
+                }
                 if let label = provider.locationLabel {
                     TextField(label, text: $location).autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -81,15 +128,55 @@ private struct PhoneConnectionEditor: View {
                 }
                 if provider.endpoint(location: connection.location) != nil {
                     LabeledContent("Endpoint", value: connection.host)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Endpoint").accessibilityValue(connection.host)
+                        .accessibilityIdentifier("provider.endpoint")
                 } else {
-                    Text("Enter the name only, without a URL or path.").foregroundStyle(.secondary)
+                    Text(
+                        provider == .cloudflare
+                            ? "Enter the 32-character account ID from your Cloudflare dashboard."
+                            : "Enter the name only, without a URL or path."
+                    ).foregroundStyle(.secondary)
                 }
                 LabeledContent("API", value: provider.format.rawValue)
                 CredentialEntry(
                     provider: provider, key: $key, expiration: $expiration,
                     enabled: provider.endpoint(location: connection.location) != nil)
             } footer: {
-                Text("The credential is saved on this iPhone and sent only to \(connection.host).")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("The credential is saved on this iPhone and sent only to \(connection.host).")
+                    switch provider {
+                    case .kimiCode, .kimiCodeChina:
+                        Text(
+                            "Use a personal Kimi Code Console key for interactive requests. Enter the exact model ID from Kimi Code."
+                        )
+                    case .qwenWorkspace:
+                        Text(
+                            "Enter the workspace ID from Model Studio. Use a key for that workspace and region."
+                        )
+                    case .qwen, .qwenChina, .qwenUS:
+                        Text(
+                            "Use a key issued for this region. For a dedicated endpoint, choose Alibaba Qwen Workspace."
+                        )
+                    case .vercel:
+                        Text(
+                            "Use an AI Gateway key and a language model ID. Vercel routes your request to its model providers."
+                        )
+                    case .cloudflare:
+                        Text(
+                            "Use a Workers AI API token for this account. Include the full model ID, such as @cf/…"
+                        )
+                    case .perplexityAgent:
+                        Text(
+                            "This connects to Perplexity’s hosted Agent API. Its models and tools run with Perplexity."
+                        )
+                    case .perplexity:
+                        Text("Uses Perplexity’s Orchestrator API for chat completions.")
+                    case .aws:
+                        Text("Use a Bedrock API key for the selected AWS region.")
+                    default: EmptyView()
+                    }
+                }
             }
             Section {
                 TextField(provider == .azure ? "Deployment name" : "Model ID", text: $model)
@@ -149,6 +236,7 @@ private struct PhoneConnectionEditor: View {
             if location.isEmpty { location = provider.locationDefault }
         }
         .onChange(of: location) { _, _ in verified = false }
+        .onChange(of: qwenRegion) { _, _ in verified = false }
         .onDisappear { checkTask?.cancel() }
         .onChange(of: key) { _, _ in verified = false }
         .onChange(of: model) { _, _ in verified = false }

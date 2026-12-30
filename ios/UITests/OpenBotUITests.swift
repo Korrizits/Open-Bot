@@ -29,8 +29,19 @@ final class OpenBotUITests: XCTestCase {
     @MainActor private func dismissSheet(_ done: XCUIElement, returningTo destination: XCUIElement) {
         waitFor(done)
         XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 20))
-        done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 30), "The sheet is still presented.")
+        // On a busy simulator the backing view can be accessible while
+        // the dismissing sheet is still on screen. Retry only an unchanged
+        // dismiss control, and verify that it is actually gone.
+        let label = done.label
+        let id = done.identifier
+        done.press(forDuration: 0.15)
+        for _ in 0..<2 {
+            if done.waitForNonExistence(timeout: 5) { break }
+            guard done.exists, done.isEnabled, done.isHittable, done.identifier == id, done.label == label
+            else { break }
+            done.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.19)
+        }
+        XCTAssertTrue(done.waitForNonExistence(timeout: 18), "The sheet is still presented.")
         waitFor(destination)
         XCTAssertTrue(destination.wait(for: \.isHittable, toEqual: true, timeout: 20))
     }
@@ -362,6 +373,112 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["provider.save"].isEnabled)
     }
 
+    @MainActor func testImportRealWeightsAssignTestAndRemoveThePrivateCopy() {
+        let app = launch(["--offline-check", "--model-file-source"])
+        let files = app.buttons["models.files"]
+        let details = app.buttons["chat.details"]
+        let manage = app.buttons["profile.models"]
+        open(app.buttons["welcome.start"], expecting: details)
+        open(details, expecting: manage)
+        open(manage, expecting: files)
+        let choose = app.buttons["model.file.choose"]
+        open(files, expecting: choose)
+        let start = app.buttons["model.file.import"]
+        open(choose, expecting: start)
+        let name = element("model.file.name", in: app)
+        waitFor(name)
+        XCTAssertEqual(name.value as? String, "qwen")
+        capture("Import local weights")
+        let row = app.buttons["model.file.row"]
+        start.press(forDuration: 0.18)
+        XCTAssertTrue(row.waitForExistence(timeout: 150))
+        capture("Local model files")
+        let test = app.buttons["model.file.test"]
+        open(row, expecting: test)
+        let bot = app.buttons["model.file.assign"].firstMatch
+        waitFor(bot)
+        XCTAssertEqual(bot.value as? String, "Choose")
+        test.press(forDuration: 0.18)
+        let answer = element("model.file.answer", in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: 180))
+        XCTAssertTrue(answer.label.localizedCaseInsensitiveContains("Paris"))
+        XCTAssertEqual(bot.value as? String, "Choose")
+        bot.press(forDuration: 0.18)
+        XCTAssertTrue(bot.wait(for: \.isSelected, toEqual: true, timeout: 15))
+        capture("Local model test and assignment")
+        let back = app.navigationBars.buttons["BackButton"]
+        open(back, expecting: row)
+        open(back, expecting: files)
+        open(back, expecting: manage)
+        open(app.buttons["profile.save"], expecting: details)
+        waitFor(app.staticTexts["qwen · Offline"])
+        open(details, expecting: manage)
+        open(manage, expecting: files)
+        open(files, expecting: row)
+        open(row, expecting: test)
+        XCTAssertTrue(bot.wait(for: \.isSelected, toEqual: true, timeout: 15))
+        let remove = app.buttons["model.file.remove"]
+        let confirm = app.buttons["Remove and use included Qwen"]
+        open(remove, expecting: confirm)
+        confirm.press(forDuration: 0.18)
+        XCTAssertTrue(row.waitForNonExistence(timeout: 25))
+        waitFor(choose)
+        XCTAssertFalse(app.buttons["model.file.test"].exists)
+        open(back, expecting: files)
+        open(back, expecting: manage)
+        open(app.buttons["profile.save"], expecting: details)
+        waitFor(app.staticTexts["Qwen 2.5 · Offline"])
+    }
+
+    @MainActor func testQwenWorkspaceKeepsCredentialsPinnedToTheChosenRegion() {
+        let app = launch()
+        open(app.buttons["welcome.models"], expecting: app.buttons["models.providers"])
+        open(app.buttons["models.providers"], expecting: app.searchFields.firstMatch)
+        type("Qwen Workspace", into: app.searchFields.firstMatch, in: app)
+        let workspace = app.textFields["provider.location"]
+        open(app.buttons["provider.Alibaba Qwen Workspace"], expecting: workspace)
+        let key = app.secureTextFields["provider.key"]
+        waitFor(key)
+        XCTAssertFalse(key.isEnabled)
+        let region = element("provider.region", in: app)
+        let tokyo = app.buttons["Tokyo"].firstMatch
+        open(region, expecting: tokyo)
+        tokyo.tap()
+        XCTAssertTrue(tokyo.waitForNonExistence(timeout: 10))
+        type("llm-example", into: workspace, in: app)
+        let endpoint = element("provider.endpoint", in: app)
+        waitFor(endpoint)
+        XCTAssertEqual(endpoint.value as? String, "llm-example.ap-northeast-1.maas.aliyuncs.com")
+        capture("Dedicated workspace region")
+        XCTAssertTrue(key.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        type("sample", into: key, in: app)
+        XCTAssertTrue(region.wait(for: \.isEnabled, toEqual: false, timeout: 10))
+        XCTAssertFalse(workspace.isEnabled)
+        XCTAssertFalse(app.buttons["provider.save"].firstMatch.isEnabled)
+        XCTAssertFalse(app.buttons["provider.test"].isEnabled)
+    }
+
+    @MainActor func testWorkersAIPinsTheAccountBeforeEnablingCredentials() {
+        let app = launch()
+        open(app.buttons["welcome.models"], expecting: app.buttons["models.providers"])
+        open(app.buttons["models.providers"], expecting: app.searchFields.firstMatch)
+        type("Workers AI", into: app.searchFields.firstMatch, in: app)
+        let account = app.textFields["provider.location"]
+        open(app.buttons["provider.Cloudflare Workers AI"], expecting: account)
+        let apiKey = app.secureTextFields["provider.key"]
+        waitFor(apiKey)
+        XCTAssertFalse(apiKey.isEnabled)
+        XCTAssertFalse(app.buttons["provider.save"].firstMatch.isEnabled)
+        type(String(repeating: "ab01", count: 8), into: account, in: app)
+        XCTAssertTrue(apiKey.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        let endpoint = element("provider.endpoint", in: app)
+        waitFor(endpoint)
+        XCTAssertEqual(endpoint.value as? String, "api.cloudflare.com")
+        XCTAssertFalse(app.buttons["provider.browse"].exists)
+        XCTAssertFalse(app.buttons["provider.save"].firstMatch.isEnabled)
+        capture("Cloudflare account setup")
+    }
+
     @MainActor func testPublicProviderCatalogOnPhoneWithoutSendingCredentials() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment["OPENBOT_LIVE_WEB"] == "1",
@@ -419,9 +536,8 @@ final class OpenBotUITests: XCTestCase {
             let app = launch(["--chat-preview", "--meeting-check"])
             let review = app.buttons["Find openings"]
             open(app.buttons["chat.send"], expecting: review)
-            review.tap()
             let first = app.buttons["meeting.option.0"]
-            XCTAssertTrue(first.waitForExistence(timeout: 70))
+            dismissSheet(review, returningTo: first)
             waitFor(app.buttons["meeting.option.2"])
             XCTAssertFalse(app.staticTexts["Ready on device"].exists)
             capture("Calendar openings")
@@ -731,6 +847,230 @@ final class OpenBotUITests: XCTestCase {
         return app
     }
 
+    @MainActor func testOnPageMovesIgnoreFormsChallengesDuplicateHeadingsAndReloads() {
+        let app = launch(["--test-page-moves"])
+        XCTAssertTrue(app.buttons["OK"].waitForExistence(timeout: 90))
+        XCTAssertTrue(app.staticTexts["Page actions verified"].exists, app.alerts.firstMatch.debugDescription)
+    }
+
+    @MainActor private func openTrailRequest(_ question: String) -> XCUIApplication {
+        let app = launch(["--test-page-sample"])
+        let field = element("chat.prompt", in: app)
+        open(app.buttons["welcome.start"], expecting: field)
+        type(question, into: field, in: app)
+        open(app.buttons["chat.send"], expecting: app.buttons["web.run"])
+        return app
+    }
+
+    @MainActor func testDraftInABlankFieldRequiresReviewAndDoesNotSubmitOrChangeChat() {
+        let app = openTrailRequest("Read example.org/cedar-trail")
+        let controls = app.buttons["web.controls"]
+        open(app.buttons["web.open"], expecting: controls)
+        let field = app.buttons["web.writer.field"]
+        open(controls, expecting: field)
+        XCTAssertEqual(app.buttons.matching(identifier: "web.writer.field").count, 1)
+        let goal = element("web.writer.goal", in: app)
+        open(field, expecting: goal)
+        let review = app.buttons["web.writer.review"]
+        XCTAssertFalse(review.isEnabled)
+        type("Ask about parking", into: goal, in: app)
+        app.buttons["web.writer.generate"].press(forDuration: 0.17)
+        XCTAssertTrue(review.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        XCTAssertEqual(
+            element("web.writer.text", in: app).value as? String, "Is there parking by the east gate?")
+        let cancel = app.alerts.buttons["Keep editing"].firstMatch
+        open(review, expecting: cancel)
+        capture("Review website field")
+        dismissSheet(cancel, returningTo: review)
+        let confirm = app.alerts.buttons["Fill field"].firstMatch
+        open(review, expecting: confirm)
+        dismissSheet(confirm, returningTo: controls)
+        XCTAssertFalse(app.buttons["web.writer.generate"].exists)
+        capture("Local text in test website")
+        open(controls, expecting: app.buttons["web.expand.0"])
+        XCTAssertFalse(field.exists)
+        XCTAssertFalse(element("message.user", in: app).exists)
+    }
+
+    @MainActor func testChooseTwoLiveTabsAndReturnOnlyTheirReviewedExcerptsToMyDraft() {
+        let question = "Read example.org/cedar-trail"
+        let app = openTrailRequest(question)
+        let visit = app.buttons["web.open"]
+        let controls = app.buttons["web.controls"]
+        open(visit, expecting: controls)
+        let tabs = app.buttons["web.tabs"]
+        let add = app.buttons["web.tab.add"]
+        open(tabs, expecting: add)
+        open(add, expecting: visit)
+        type("example.net/birch-hill", into: element("web.address", in: app), in: app)
+        open(visit, expecting: controls)
+        let compare = app.buttons["web.tabs.compare"]
+        open(tabs, expecting: compare)
+        let choices = app.buttons.matching(identifier: "web.compare.choice")
+        let preview = app.buttons["web.compare.preview"]
+        open(compare, expecting: preview)
+        XCTAssertEqual(choices.count, 2)
+        XCTAssertFalse(preview.isEnabled)
+        choices.element(boundBy: 1).press(forDuration: 0.18)
+        XCTAssertTrue(preview.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        let attach = app.buttons["web.compare.add"]
+        open(preview, expecting: attach)
+        let quotes = app.textViews.matching(identifier: "web.compare.excerpt")
+        XCTAssertEqual(quotes.count, 2)
+        let first = quotes.firstMatch.value as? String ?? ""
+        XCTAssertTrue(first.contains("Birch Hill"))
+        XCTAssertFalse(first.contains("exclude private input"))
+        capture("Review two open tabs")
+        open(attach, expecting: app.buttons["web.draft.1"])
+        waitFor(app.buttons["web.draft.0"])
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, question)
+        XCTAssertFalse(element("message.user", in: app).exists)
+        capture("Two tabs back in chat")
+    }
+
+    @MainActor func testSavedTabsReopenOnDemandAndKeepTheUnsentDraft() {
+        let question = "Read example.org/cedar-trail"
+        let app = openTrailRequest(question)
+        let persist = app.switches["web.persist"].firstMatch
+        waitFor(persist)
+        setSwitch(persist, to: "1")
+        let controls = app.buttons["web.controls"]
+        open(app.buttons["web.open"], expecting: controls)
+        let review = app.buttons["web.tabs.save"]
+        open(app.buttons["web.tabs"], expecting: review)
+        let commit = app.buttons["web.tabs.commit"]
+        open(review, expecting: commit)
+        capture("Review saved browser tabs")
+        let forget = app.buttons["web.tabs.forget"]
+        dismissSheet(commit, returningTo: forget)
+        let closeTabs = app.buttons["web.tabs.done"]
+        dismissSheet(closeTabs, returningTo: controls)
+        let send = app.buttons["chat.send"]
+        dismissSheet(app.navigationBars.buttons["Cancel"].firstMatch, returningTo: send)
+        XCTAssertEqual(element("chat.prompt", in: app).value as? String, question)
+        let saved = app.buttons["web.savedTabs"]
+        open(send, expecting: saved)
+        XCTAssertFalse(controls.exists)
+        let restore = app.buttons["web.tabs.restore"]
+        open(saved, expecting: restore)
+        capture("Reopen selected tabs")
+        dismissSheet(restore, returningTo: controls)
+        open(controls, expecting: app.buttons["web.expand.0"])
+        XCTAssertTrue(app.buttons["web.expand.0"].label.contains("Visitor hours"))
+        XCTAssertFalse(element("message.user", in: app).exists)
+    }
+
+    @MainActor func testMinimizeAndRestoreBrowserKeepsTheLivePageAndTheDraft() {
+        let question = "Read example.org/cedar-trail"
+        let app = openTrailRequest(question)
+        let controls = app.buttons["web.controls"]
+        open(app.buttons["web.open"], expecting: controls)
+        let collapse = app.buttons["web.minimize"]
+        open(collapse, expecting: app.buttons["web.expandBrowser"])
+        let expanded = app.buttons["web.expandBrowser"]
+        XCTAssertTrue(expanded.label.contains("example.org"))
+        let preview = element("web.chat.draft", in: app)
+        waitFor(preview)
+        XCTAssertEqual(preview.label, question)
+        XCTAssertTrue(element("web.chat.session", in: app).label.contains("example.org"))
+        XCTAssertFalse(element("message.user", in: app).exists)
+        capture("Browser above chat")
+        open(expanded, expecting: controls)
+        open(controls, expecting: app.buttons["web.expand.0"])
+        XCTAssertTrue(app.buttons["web.expand.0"].label.contains("Visitor hours"))
+        dismissSheet(app.buttons["web.controls.close"], returningTo: collapse)
+        open(collapse, expecting: app.buttons["web.shelf.close"])
+        let prompt = element("chat.prompt", in: app)
+        open(app.buttons["web.shelf.close"], expecting: prompt)
+        XCTAssertEqual(prompt.value as? String, question)
+        XCTAssertFalse(app.buttons["web.draft.0"].exists)
+    }
+
+    @MainActor func testBrowserReturnsAnExactTotalWithoutInvokingTheChatModel() {
+        let app = openTrailRequest("What is the total Fee on example.org/cedar-trail?")
+        waitFor(element("web.calculate", in: app))
+        capture("Review local table calculation")
+        startBrowserTask(in: app)
+        XCTAssertTrue(app.buttons["web.saved.0"].waitForExistence(timeout: 90))
+        let answer = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "message.bot", "$10")
+        ).firstMatch
+        waitFor(answer)
+        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+        capture("Local total with source")
+    }
+
+    @MainActor func testLocalWebAnalyticsRespectSelectionAndAttachOnlyASummary() {
+        let app = openTrailRequest("Read example.org/cedar-trail")
+        open(app.buttons["web.open"], expecting: app.buttons["web.controls"])
+        let table = element("web.table.0", in: app)
+        open(app.buttons["web.capture"], expecting: table)
+        let analyze = app.buttons["web.table.analyze"]
+        open(table, expecting: analyze)
+        open(analyze, expecting: app.buttons["web.metric.use"])
+        waitFor(element("web.metric.total", in: app))
+        capture("Local table calculations")
+        dismissSheet(app.buttons["web.metric.cancel"], returningTo: analyze)
+        let first = element("web.table.row.0", in: app)
+        waitFor(first)
+        first.tap()
+        let second = element("web.table.row.1", in: app)
+        waitFor(second)
+        second.tap()
+        open(analyze, expecting: app.buttons["web.metric.use"])
+        capture("Selected rows and chart")
+        open(app.buttons["web.metric.use"], expecting: app.buttons["web.attach"])
+        let field = element("web.excerpt", in: app)
+        waitFor(field)
+        let contents = field.value as? String ?? ""
+        XCTAssertTrue(contents.contains("7.6 mi"))
+        XCTAssertTrue(contents.contains("3.8 mi"))
+        XCTAssertTrue(contents.contains("2 numeric values from 2 of 4 captured rows"))
+        XCTAssertFalse(contents.contains("Creek"))
+        open(app.buttons["web.attach"], expecting: app.buttons["web.draft.0"])
+        XCTAssertFalse(app.buttons["web.saved.0"].exists)
+    }
+
+    @MainActor func testBotOpensOnlyTheRequestedSectionAndQuotesItsAnswer() {
+        let app = openTrailRequest("Open example.org/cedar-trail and expand Visitor hours")
+        waitFor(element("web.steps", in: app))
+        XCTAssertFalse(app.segmentedControls["web.pageLimit"].exists)
+        capture("Review page actions")
+        startBrowserTask(in: app)
+        let source = app.buttons["web.saved.0"]
+        XCTAssertTrue(source.waitForExistence(timeout: 90))
+        open(source, expecting: app.navigationBars["Saved source"])
+        let quote = element("web.saved.excerpt", in: app)
+        waitFor(quote)
+        XCTAssertTrue(quote.label.contains("7:30 am"))
+        XCTAssertFalse(quote.label.contains("southern steps"))
+        XCTAssertFalse(quote.label.contains("Private form field"))
+        capture("Expanded page source")
+    }
+
+    @MainActor func testAskingInsideBrowserKeepsMyInitialDraftAndStaysOnThisPage() {
+        let question = "Read example.org/cedar-trail"
+        let app = openTrailRequest(question)
+        let controls = app.buttons["web.controls"]
+        open(app.buttons["web.open"], expecting: controls)
+        let field = element("web.ask.text", in: app)
+        open(controls, expecting: field)
+        let choice = app.buttons["web.expand.0"]
+        waitFor(choice)
+        XCTAssertTrue(choice.label.contains("Visitor hours"))
+        capture("Page controls")
+        dismissSheet(choice, returningTo: controls)
+        XCTAssertTrue(controls.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        capture("Expanded visiting hours")
+        open(controls, expecting: field)
+        type("Find on page 7:30 am", into: field, in: app)
+        open(app.buttons["web.ask.read"], expecting: app.buttons["web.draft.0"])
+        let prompt = element("chat.prompt", in: app)
+        XCTAssertEqual(prompt.value as? String, question)
+        XCTAssertFalse(app.buttons["web.saved.0"].exists)
+        capture("Excerpt in original draft")
+    }
+
     @MainActor func testBrowserReadsResultRowsAndExcludesFormData() {
         let app = launch(["--test-web-result-forms"])
         XCTAssertTrue(app.buttons["OK"].waitForExistence(timeout: 90))
@@ -946,7 +1286,7 @@ final class OpenBotUITests: XCTestCase {
 
     @MainActor func testSaveReplyOpenLibraryAndAttachPageCopy() {
         let app = launch(["--chat-preview", "--reply-cards"])
-        let response = app.staticTexts["message.bot"].firstMatch
+        let response = element("message.bot", in: app)
         waitFor(response)
         response.press(forDuration: 1.1)
         open(app.buttons["message.savePage"], expecting: app.buttons["page.save"])
@@ -968,6 +1308,30 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Ready on device"].exists)
     }
 
+    @MainActor func testAttachAndRemoveSavedPageFromMailCardWithoutSending() {
+        let app = launch(["--chat-preview", "--mail-check", "--mail-files"])
+        let edit = app.buttons["mail.edit"]
+        open(app.buttons["chat.send"], expecting: edit)
+        let add = app.buttons["mail.addFile"]
+        let remove = app.buttons["mail.attachment.remove"]
+        let choice = app.buttons["mail.file.choice"].firstMatch
+        let badge = element("mail.attachment", in: app)
+        open(edit, expecting: add)
+        open(add, expecting: choice)
+        XCTAssertTrue(choice.label.contains("Friday pricing"))
+        open(choice, expecting: remove)
+        capture("Selected Mail attachment")
+        open(app.buttons["mail.save"], expecting: badge)
+        XCTAssertTrue(badge.label.contains("Friday pricing.md"))
+        capture("Mail card with a page")
+        open(edit, expecting: remove)
+        remove.press(forDuration: 0.18)
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+        dismissSheet(app.buttons["mail.save"], returningTo: edit)
+        XCTAssertTrue(badge.waitForNonExistence(timeout: 10))
+        waitFor(app.buttons["mail.review"])
+    }
+
     @MainActor func testEditMailCardWithoutSending() {
         let app = launch(["--chat-preview", "--mail-check"])
         let edit = app.buttons["mail.edit"]
@@ -982,6 +1346,16 @@ final class OpenBotUITests: XCTestCase {
         capture("Edit email draft")
         open(app.buttons["mail.save"], expecting: app.staticTexts["Saved on iPhone"])
         waitFor(app.buttons["mail.review"])
+        let keep = app.alerts.buttons["Keep draft"]
+        open(app.buttons["mail.discard"], expecting: keep)
+        dismissSheet(keep, returningTo: app.buttons["mail.review"])
+        waitFor(app.staticTexts["Saved on iPhone"])
+        let confirm = app.alerts.buttons["Discard draft"].firstMatch
+        open(app.buttons["mail.discard"], expecting: confirm)
+        capture("Confirm draft removal")
+        dismissSheet(confirm, returningTo: element("message.bot", in: app))
+        XCTAssertTrue(app.buttons["mail.review"].waitForNonExistence(timeout: 20))
+        waitFor(element("message.bot", in: app))
     }
 
     @MainActor private func setSwitch(_ control: XCUIElement, to value: String) {
@@ -1025,6 +1399,10 @@ final class OpenBotUITests: XCTestCase {
         dismissSheet(
             app.navigationBars["Routines"].buttons["Done"], returningTo: app.buttons["routine.receipt"])
         XCTAssertEqual(element("chat.prompt", in: app).value as? String, "Keep this unsent")
+        let export = app.buttons["message.export"]
+        waitFor(export)
+        XCTAssertTrue(export.label.contains("Quick count"))
+        capture("Routine result in chat")
         open(app.buttons["routine.receipt"], expecting: app.buttons["routine.run"])
         waitFor(history)
         let resumed = app.switches["routine.active"].firstMatch

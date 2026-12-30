@@ -187,10 +187,17 @@ actor ChatGPTAccounts {
         let token = try await access(id)
         try Task.checkCancellation()
         let choices = try await api.models(access: token)
+        try requireCurrentSession(id, token: token)
+        return choices
+    }
+
+    // An awaited refresh or catalog request can resume after sign-out has
+    // already finished. Check the saved session even when no sign-out is active.
+    private func requireCurrentSession(_ id: UUID, token: String) throws {
+        try Task.checkCancellation()
         guard !signingOut.contains(id),
             try book().accounts.contains(where: { $0.id == id && $0.credentials?.access == token })
         else { throw ChatGPTAPI.signInAgain }
-        return choices
     }
 
     func access(_ id: UUID) async throws -> String {
@@ -198,10 +205,7 @@ actor ChatGPTAccounts {
         guard !signingOut.contains(id), attempt?.selected != id else { throw ChatGPTAPI.signInAgain }
         if let task = renewing[id] {
             let token = try await task.value
-            try Task.checkCancellation()
-            guard !signingOut.contains(id),
-                try book().accounts.contains(where: { $0.id == id && $0.credentials?.access == token })
-            else { throw ChatGPTAPI.signInAgain }
+            try requireCurrentSession(id, token: token)
             return token
         }
         guard let record = try book().accounts.first(where: { $0.id == id }),
@@ -214,8 +218,7 @@ actor ChatGPTAccounts {
         renewing[id] = task
         defer { renewing[id] = nil }
         let token = try await task.value
-        try Task.checkCancellation()
-        guard !signingOut.contains(id) else { throw ChatGPTAPI.signInAgain }
+        try requireCurrentSession(id, token: token)
         return token
     }
 

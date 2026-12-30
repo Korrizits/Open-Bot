@@ -23,6 +23,7 @@ struct ChatScreen: View {
     @State private var reviewing: Turn?
     @State private var botRequest: DelegationDraft?
     @State private var web: WebIntent?
+    @State private var browserSummary: BrowserSessionSummary?
     @State private var savedSource: WebSource?
     @State private var preview: Document?
     @State private var camera = false
@@ -94,7 +95,11 @@ struct ChatScreen: View {
                     Text(request.explanation)
                 }
                 .sheet(item: $preview) { FilePreview(room: id, file: $0, thread: thread) }
-                .sheet(item: $web) { WebResearchView(roomID: id, intent: $0, thread: thread) }
+                .sheet(item: $web, onDismiss: { browserSummary = nil }) { intent in
+                    WebResearchView(roomID: id, intent: intent, thread: thread) { summary in
+                        if web?.id == intent.id { browserSummary = summary }
+                    }
+                }
                 .sheet(item: $savedSource) { SavedSource(item: $0, roomID: id, thread: thread) }
                 .sheet(item: $botRequest) { BotRequest($0, in: id) }
                 .fileImporter(
@@ -149,6 +154,9 @@ struct ChatScreen: View {
                         : "\n\nThis task may also share bot names, roles, questions and answers with these connections. Bots can make up to \(BotTeam.limit) exchanges without asking again. Each reply may count toward usage."
                     Text(
                         names
+                            + (turn.team?.files.isEmpty == false
+                                ? "\n\nThe named bot and the original chat will get the file names and extracted text. Original files and image bytes stay on your phone."
+                                : "")
                             + (turn.canIncludePhotos
                                 ? "\n\nText includes recognized words and labels. Choose photos to include resized copies for this message only. The model must support images."
                                 : "")
@@ -183,7 +191,7 @@ struct ChatScreen: View {
                 showProfile = true
             } label: {
                 HStack(spacing: 8) {
-                    Portrait(room: room, size: 26)
+                    Portrait(room: room, size: 28)
                     VStack(alignment: .leading, spacing: 0) {
                         if thread != nil { Text("Thread").font(.subheadline.weight(.semibold)) }
                         Text(room.name).font(thread == nil ? .subheadline.weight(.semibold) : .caption)
@@ -193,11 +201,14 @@ struct ChatScreen: View {
                     .layoutPriority(1)
                 }
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(minHeight: 42).padding(.horizontal, 5).contentShape(.capsule)
+                .frame(minHeight: 42).padding(.leading, 7).padding(.trailing, 14)
+                .background(Color(uiColor: .systemBackground), in: .capsule)
+                .shadow(color: .black.opacity(0.065), radius: 12, y: 3)
+                .contentShape(.capsule)
             }
             .buttonStyle(.plain).labelStyle(.titleAndIcon)
             .accessibilityLabel(thread == nil ? "Details for \(room.name)" : "Thread in \(room.name)")
-            .accessibilityIdentifier("chat.details")
+            .accessibilityIdentifier("chat.details").disabled(web != nil)
         }
         .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .topBarTrailing) {
@@ -252,7 +263,7 @@ struct ChatScreen: View {
             } label: {
                 Image(systemName: "ellipsis")
             }
-            .accessibilityLabel("Chat actions").accessibilityIdentifier("chat.actions")
+            .accessibilityLabel("Chat actions").accessibilityIdentifier("chat.actions").disabled(web != nil)
         }
     }
 
@@ -275,7 +286,8 @@ struct ChatScreen: View {
             }
             ThreadView(
                 room: thread == nil ? room.mainTranscript : room, startAt: route.message, thread: thread,
-                voiceActive: voice != nil,
+                voiceActive: voice != nil, browsing: web != nil,
+                browserSummary: web != nil ? browserSummary : nil,
                 summaries: thread == nil ? room.threads : [:], openThread: openThread, show: { preview = $0 },
                 consult: { openRequest($0) }, navigate: navigate,
                 read: { source in
@@ -317,12 +329,20 @@ struct ChatScreen: View {
                 }
             )
             .overlay {
-                if room.posts.isEmpty && !keyboard && room.draft.text.isEmpty {
+                if room.posts.isEmpty && !keyboard && room.draft.text.isEmpty && web == nil {
                     EmptyChat(room: room) { value in insertTool(value) }
                 }
             }
             PendingRequests(chat: id, thread: thread)
-            if voice?.conversation != true { composer(room) }
+            if voice?.conversation != true {
+                // Let the keyboard resign before the browser covers the composer.
+                // Keeping the same field mounted also preserves the insertion point.
+                composer(room)
+                    .frame(minHeight: web == nil ? nil : 94)
+                    .opacity(web == nil ? 1 : 0)
+                    .accessibilityHidden(web != nil)
+                    .allowsHitTesting(web == nil)
+            }
         }
         .background(Color(uiColor: .systemBackground))
     }
@@ -619,13 +639,13 @@ struct ChatScreen: View {
     }
 
     private func submitMessage() {
-        // A normal chat can route a text request itself. Explicit selection,
+        // Named tasks can carry selected file excerpts directly to a teammate. Explicit selection,
         // quoted material and intentionally empty @mentions still open the
         // optional editor to choose the exact excerpt or write a question.
         if let room = conversation {
             do {
                 if let request = try BotMention.resolve(room.draft, from: room, in: app.state) {
-                    if request.question.isEmpty || room.draft.quote != nil || !room.draft.attachments.isEmpty {
+                    if request.question.isEmpty || room.draft.quote != nil {
                         _ = openRequest(.mention)
                         return
                     }

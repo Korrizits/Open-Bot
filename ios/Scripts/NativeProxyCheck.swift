@@ -126,10 +126,16 @@ import UniformTypeIdentifiers
             try inspectPhoto(model, input: generation, image: photo)
         }
         for provider in PhoneProvider.allCases {
+            let scope: String? =
+                switch provider {
+                case .azure: "fixture-account"
+                case .cloudflare: String(repeating: "c", count: 32)
+                case .qwenWorkspace: QwenRegion.frankfurt.location(workspace: "llm-fixture")
+                default: nil
+                }
             for streaming in [true, false] {
                 let connection = provider.connection(
-                    model: "fixture", streams: streaming,
-                    location: provider == .azure ? "fixture-account" : nil)
+                    model: "fixture", streams: streaming, location: scope)
                 let request = try connection.request(key: "native-test", generation: generation)
                 try inspectPhoto(connection, input: generation, image: photo)
                 let fields =

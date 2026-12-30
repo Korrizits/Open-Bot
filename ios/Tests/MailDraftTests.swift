@@ -67,3 +67,40 @@ private struct MailEngine: Inference {
     #expect(
         !history.contains(where: { $0.contains("Local edits only") || $0.contains("alternate@example.org") }))
 }
+
+@Test @MainActor func handoffRecordsMailStatusAndRejectsStaleEditsAndSecondHandoffs() throws {
+    let disk = WorkspaceDisk(directory: URL.temporaryDirectory.appending(path: UUID().uuidString))
+    defer { try? FileManager.default.removeItem(at: disk.directory) }
+    let app = try Workshop(disk: disk)
+    let id = try #require(app.state.primaryID)
+    let draft = MailDraft(subject: "Test", body: "Original words")
+    for result in [MailDraft.Handoff.saved, .queued] {
+        let post = Post(role: .bot, text: "Original words", mail: draft)
+        try app.change { $0.edit(id) { $0.posts.append(post) } }
+        try app.handMailToSystem(result, for: post.id, replacing: draft, in: id)
+        let saved = try #require(try disk.load().room(id)?.post(post.id)?.mail)
+        #expect(saved.handoff == result && saved.body == draft.body)
+        #expect(throws: BotError.self) { try app.editMail(draft, for: post.id, replacing: draft, in: id) }
+        #expect(throws: BotError.self) { try app.editMail(draft, for: post.id, replacing: saved, in: id) }
+        #expect(throws: BotError.self) {
+            try app.handMailToSystem(result, for: post.id, replacing: saved, in: id)
+        }
+        #expect(throws: BotError.self) { try app.discardMail(for: post.id, replacing: saved, in: id) }
+    }
+}
+
+@Test @MainActor func discardingADraftLeavesTheOriginalReplyAndRemovesOnlyLocalEdits() throws {
+    let disk = WorkspaceDisk(directory: URL.temporaryDirectory.appending(path: UUID().uuidString))
+    defer { try? FileManager.default.removeItem(at: disk.directory) }
+    let app = try Workshop(disk: disk)
+    let id = try #require(app.state.primaryID)
+    let draft = MailDraft(subject: "Hello", body: "Draft")
+    let reply = Post(role: .bot, text: "Draft", mail: draft)
+    try app.change { $0.edit(id) { $0.posts.append(reply) } }
+    let next = MailDraft(subject: "Tomorrow", body: "Keep separate", edited: true)
+    try app.editMail(next, for: reply.id, replacing: draft, in: id)
+    #expect(throws: BotError.self) { try app.discardMail(for: reply.id, replacing: draft, in: id) }
+    try app.discardMail(for: reply.id, replacing: next, in: id)
+    let restored = try #require(try disk.load().room(id)?.post(reply.id))
+    #expect(restored.mail == nil && restored.text == "Draft")
+}

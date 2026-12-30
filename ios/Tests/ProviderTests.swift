@@ -116,6 +116,85 @@ func invalidEndpoints(_ value: String) {
             type: "application/json") == "ok")
 }
 
+@Test(arguments: [
+    #"{"choices":[{"message":{"content":"Partial"},"finish_reason":"length"}]}"#,
+    #"{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output_text":"Partial"}"#,
+    #"{"stop_reason":"max_tokens","content":[{"type":"text","text":"Partial"}]}"#,
+    #"{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"Partial"}]}}]}"#,
+    #"{"message":{"content":"Partial"},"done":true,"done_reason":"length"}"#,
+])
+func plainTokenLimitRetainsTextButFails(_ payload: String) throws {
+    var decoder = StreamDecoder(contentType: "application/json", streaming: false)
+    for byte in payload.utf8 { try decoder.push(byte) }
+    #expect(throws: BotError("The provider stopped before finishing. Ask for a shorter reply.")) {
+        try decoder.finish()
+    }
+    #expect(decoder.text == "Partial")
+    #expect(decoder.ended)
+}
+
+@Test(arguments: [
+    """
+    data: {"choices":[{"delta":{"content":"Part"}}]}
+
+    data: {"choices":[{"delta":{"content":"ial"},"finish_reason":"length"}]}
+    """,
+    """
+    data: {"type":"response.output_text.delta","delta":"Partial"}
+
+    data: {"type":"response.incomplete","response":{"output_text":"Partial","status":"incomplete"}}
+    """,
+    """
+    data: {"type":"content_block_delta","delta":{"text":"Partial"}}
+
+    data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}
+    """,
+    """
+    data: {"candidates":[{"content":{"parts":[{"text":"secret","thought":true},{"text":"Part"}]}}]}
+
+    data: {"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"ial"}]}}]}
+    """,
+    """
+    {"message":{"content":"Partial"},"done":false}
+    {"done":true,"done_reason":"length"}
+    """,
+])
+func streamedTokenLimitIsTerminal(_ payload: String) throws {
+    var decoder = StreamDecoder(contentType: "text/event-stream", streaming: true)
+    for byte in (payload + "\n\n").utf8 { try decoder.push(byte) }
+    #expect(decoder.ended)
+    for byte in "data: {\"type\":\"response.completed\"}\n\n".utf8 { try decoder.push(byte) }
+    #expect(throws: BotError("The provider stopped before finishing. Ask for a shorter reply.")) {
+        try decoder.finish(requireCompletion: true)
+    }
+    #expect(decoder.text == "Partial")
+}
+
+@Test(arguments: [
+    #"{"status":"incomplete","error":{"message":"secret-key"},"output_text":"private"}"#,
+    """
+    {"type":"response.incomplete","response":{"error":{"message":"secret-key"},"output_text":"private"}}
+    """,
+])
+func incompleteResponsesNeverExposeErrorDetails(_ payload: String) throws {
+    var decoder = StreamDecoder(contentType: "application/json", streaming: false)
+    for byte in payload.utf8 { try decoder.push(byte) }
+    #expect(throws: BotError("The provider couldn’t finish. Check the input length and model settings.")) {
+        try decoder.finish()
+    }
+    #expect(decoder.text.isEmpty)
+}
+
+@Test func filteredResponsesDoNotExposeTheirOutput() throws {
+    let payload = """
+        {"status":"incomplete","incomplete_details":{"reason":"content_filter"},"output_text":"private"}
+        """
+    var decoder = StreamDecoder(contentType: "application/json", streaming: false)
+    for byte in payload.utf8 { try decoder.push(byte) }
+    #expect(throws: BotError("The selected model declined this request.")) { try decoder.finish() }
+    #expect(decoder.text.isEmpty)
+}
+
 @Test func invalidReplies() throws {
     #expect(throws: BotError.self) { try decode(#"data: {"choices":[]}"#) }
     #expect(throws: BotError.self) { try decode("data: nope") }

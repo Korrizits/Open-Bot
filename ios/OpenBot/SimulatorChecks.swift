@@ -82,6 +82,11 @@
                         room.name = "Scout"
                         room.avatar = Avatar(tone: .ink, shape: .orbit)
                         if CommandLine.arguments.contains("--mail-check") {
+                            if CommandLine.arguments.contains("--mail-files") {
+                                room.pages = [
+                                    try? BotPage(title: "Friday pricing", text: "A short price list.")
+                                ].compactMap { $0 }
+                            }
                             room.draft = Draft(
                                 text: "Draft an email to paul@example.org about updated pricing for Friday.")
                             return
@@ -191,6 +196,12 @@
             if CommandLine.arguments.contains("--test-web-stores") {
                 do { try await WebsiteStoreChecks.seed(app) } catch { app.error = error.localizedDescription }
             }
+            if CommandLine.arguments.contains("--test-page-moves") {
+                do {
+                    try await PageControlChecks.verify()
+                    app.error = "Page actions verified"
+                } catch { app.error = error.localizedDescription }
+            }
             if CommandLine.arguments.contains("--test-web-result-forms") {
                 do {
                     try await WebsiteStoreChecks.checkResults()
@@ -287,6 +298,16 @@
                     includesImage == (generation.photos.count == 1)
                 else { throw BotError("Unexpected photo payload.") }
                 return includesImage ? "One resized photo." : "Recognized text only."
+            }
+            if generation.instructions.contains("for a website field."),
+                CommandLine.arguments.contains("--test-page-sample")
+            {
+                guard model == nil, generation.messages.count == 1, generation.photos.isEmpty,
+                    generation.messages.first?.text == "Ask about parking"
+                else {
+                    throw BotError("A page draft used unexpected context.")
+                }
+                return "Is there parking by the east gate?"
             }
             if generation.instructions.contains("numbered link"), model == nil,
                 let task = generation.messages.last?.text

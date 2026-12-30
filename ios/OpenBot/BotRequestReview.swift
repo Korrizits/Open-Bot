@@ -37,6 +37,7 @@ struct BotRequestReview: View {
                     Text(verbatim: review.message)
                         .textSelection(.enabled).accessibilityIdentifier("bot.message")
                 }
+                BotMaterialSections(material: review.draft.material)
                 Section {
                     Text(verbatim: review.generation.instructions)
                         .font(.footnote).textSelection(.enabled)
@@ -71,7 +72,7 @@ struct BotRequestReview: View {
                     .accessibilityIdentifier("bot.endpoint")
             }
             Text(
-                "This connection receives the message and instructions below. A proxy can forward them. Providers may retain data or charge for use."
+                "This connection receives the message, any selected excerpts and the instructions below. A proxy can forward them. Providers may retain data or charge for use."
             )
             .font(.subheadline)
         } header: {

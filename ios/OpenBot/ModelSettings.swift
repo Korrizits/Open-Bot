@@ -18,9 +18,10 @@ struct ModelOptions: View {
 
     var body: some View {
         let optionalReady = OfflineModelDownload.shared.ready && !OfflineModelDownload.shared.removing
-        let available = LocalModel.allCases.filter {
-            $0 != .qwen15 || optionalReady || app.state.bots.contains { $0.localModel == .qwen15 }
-        }
+        let available =
+            LocalModel.builtInOptions.filter {
+                $0 != .qwen15 || optionalReady || app.state.bots.contains { $0.localModel == .qwen15 }
+            } + app.state.importedModels.map(LocalModel.imported)
         ForEach(available, id: \.self) { model in
             Text(model.name).tag(ModelSelection.local(model))
                 .disabled(model == .qwen15 && !optionalReady)
@@ -94,6 +95,22 @@ struct ModelList: View {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 }
                 OfflineModelRow()
+                NavigationLink {
+                    ModelFiles()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "folder").font(.title2).frame(width: 34)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Local model files").font(.headline)
+                            Text(
+                                app.state.importedModels.isEmpty
+                                    ? "Import from Files • GGUF"
+                                    : "\(app.state.importedModels.count) on this iPhone"
+                            )
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }.accessibilityIdentifier("models.files")
             } header: {
                 Text("On this iPhone")
             } footer: {

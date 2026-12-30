@@ -1,6 +1,6 @@
 # Open Bot Desktop
 
-[Download Open Bot 0.4.0](https://github.com/Korrizits/Open-Bot/releases/tag/desktop-v0.4.0) for Apple Silicon on macOS 26+ or Windows 10/11 x64. The [iPhone client](../ios/README.md) works independently.
+[Download Open Bot 0.8.0](https://github.com/Korrizits/Open-Bot/releases/tag/v0.8.0) for Apple Silicon on macOS 26+ or Windows 10/11 x64. The [iPhone client](../ios/README.md) works independently.
 
 ## Install and launch
 
@@ -15,7 +15,7 @@ Once configured, the shell and model connections work without the source checkou
 
 ## First conversation
 
-1. Open **Open Bot** and type in the composer. Return sends and Shift–Return adds a line. On Mac, the default Apple Intelligence model runs locally when enabled and available. Windows prompts you to choose a provider. Press Alt to show the Windows menu bar.
+1. Open **Open Bot** and type in the composer. Return sends and Shift–Return adds a line. On Mac, the default Apple Intelligence model runs locally when enabled and available. New Windows workspaces use bundled Qwen 2.5 0.5B for offline text. Upgrading preserves existing model choices. Select Qwen in Models to use it in an existing workspace. Press Alt to show the Windows menu bar.
 2. Select **Connect models** or use **Open Bot → Models**. Choose a provider or custom endpoint, enter credentials if needed and choose **Fetch models**. You can also enter an exact model ID when discovery is unavailable.
 3. **Test connection** sends a short request and may incur a provider charge. Choose the current bot, workspace default, or save without selecting. **Save model** keeps the connection for later.
 4. Use the model button at the top of the chat to switch providers. Choose **Use workspace default** to clear a bot-specific override. The stop button and ⌘. or Ctrl+. cancel a live turn.
@@ -24,6 +24,7 @@ Once configured, the shell and model connections work without the source checkou
 
 | Adapter | Base URL examples | Behavior |
 | --- | --- | --- |
+| Qwen 2.5 0.5B | Bundled with the Windows offline package | Local text generation using a CPU helper. Long requests and images require a different model. |
 | Apple Intelligence | Built into macOS | Short text conversations with no API key. If the service cannot load the model before the first token, Open Bot retries once. |
 | Chat Completions | `https://api.x.ai/v1`, `https://openrouter.ai/api/v1` | OpenAI-compatible chat and optional image input |
 | Responses | `https://api.openai.com/v1` | Responses API with storage disabled in the request |
@@ -89,7 +90,7 @@ npm run desktop:check:vendor
 | Target | Dependencies | Build command |
 | --- | --- | --- |
 | macOS arm64 | Apple Silicon, macOS 26 SDK or newer with Swift and the system image tools | `npm run desktop:release:mac` |
-| Windows x64 | .NET SDK with .NET Framework 4.8 reference assemblies, NSIS 3, tar and a network connection to fetch the pinned Electron zip | `npm run desktop:release:win` |
+| Windows x64 | .NET SDK with .NET Framework 4.8 reference assemblies, NSIS 3, tar and a network connection to fetch the pinned Electron zip | `npm run desktop:release:win -- --offline` |
 
 On Windows, place `makensis` on the path or set `MAKENSIS` to its full path. The same packaging script can cross-build the x64 installer on Mac with a native NSIS compiler. The Windows runtime includes a local speech helper and PDF.js reader.
 
@@ -146,9 +147,9 @@ Set `OPENBOT_TEST_EXECUTABLE` to the absolute path of the packaged `Open Bot.exe
 
 ## Release verification
 
-For a standalone desktop release, build on the target platform and run `node desktop/verify-release.cjs --desktop`. On Windows install 7-Zip and put `7z.exe` on PATH or set `SEVENZIP`. The check compares every packaged file with the build inventory, verifies the platform and writes a matching `.sha256` file beside the installer. Publish only that installer and its checksum. Use a `desktop-vX.Y.Z` tag when the iPhone release has a separate version.
+Verify each desktop installer on its host with `node desktop/verify-release.cjs --desktop`. Use the official 7-Zip executable on Windows via `SEVENZIP`. Some compatible tools add synthetic archive files. Stage the two verified installers and the verified iPhone package together and publish a single SHA256SUMS.txt under the shared version tag.
 
-### Combined releases with matching versions
+### Verify the complete release on a Mac
 
 Prepare the public Mac and Windows packages from the same checkout. Build the unsigned phone package using `ios/Scripts/package.sh`, then copy it into `build/release/` as `Open-Bot-<version>-iPhone-unsigned.ipa`. Keep that directory dedicated to public packages.
 

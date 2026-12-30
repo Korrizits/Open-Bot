@@ -77,24 +77,42 @@ struct MailEditor: UIViewControllerRepresentable {
     let bodyText: String
     var subject = ""
     var recipient = ""
+    var files: [MailFile] = []
+    var finished: (@MainActor (MFMailComposeResult) -> Void)?
     @Environment(\.dismiss) private var dismiss
-    func makeCoordinator() -> Delegate { Delegate(dismiss) }
+    func makeCoordinator() -> Delegate { Delegate(dismiss, finished: finished) }
     func makeUIViewController(context: Context) -> MFMailComposeViewController {
         let editor = MFMailComposeViewController()
         editor.mailComposeDelegate = context.coordinator
         editor.setSubject(subject)
         if !recipient.isEmpty { editor.setToRecipients([recipient]) }
         editor.setMessageBody(bodyText, isHTML: false)
+        for file in files {
+            editor.addAttachmentData(
+                file.data, mimeType: file.reference.mediaType, fileName: file.reference.name)
+        }
         return editor
     }
     func updateUIViewController(_ editor: MFMailComposeViewController, context: Context) {}
-    final class Delegate: NSObject, MFMailComposeViewControllerDelegate {
+    @MainActor final class Delegate: NSObject, MFMailComposeViewControllerDelegate {
         let dismiss: DismissAction
-        init(_ dismiss: DismissAction) { self.dismiss = dismiss }
-        func mailComposeController(
+        private var finished: (@MainActor (MFMailComposeResult) -> Void)?
+        init(_ dismiss: DismissAction, finished: (@MainActor (MFMailComposeResult) -> Void)?) {
+            self.dismiss = dismiss
+            self.finished = finished
+        }
+        nonisolated func mailComposeController(
             _ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult,
             error: Error?
-        ) { Task { @MainActor [dismiss] in dismiss() } }
+        ) {
+            let code = (error == nil ? result : MFMailComposeResult.failed).rawValue
+            Task { @MainActor [self] in
+                let callback = finished
+                finished = nil
+                dismiss()
+                callback?(MFMailComposeResult(rawValue: code) ?? .failed)
+            }
+        }
     }
 }
 

@@ -54,6 +54,18 @@ struct ReplyContents: Equatable {
 
     init(_ post: Post) {
         self.text = post.text
+        if let routine = post.routine, post.role != .user {
+            // A routine name is user text. Don't let it introduce directories,
+            // bidirectional overrides or an extra extension in exported names.
+            let cleaned = routine.name.unicodeScalars.map { scalar in
+                scalar.properties.isAlphabetic || scalar.properties.numericType != nil
+                    || scalar.properties.generalCategory == .nonspacingMark || scalar == "-"
+                    ? String(scalar) : " "
+            }.joined().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let short = String(cleaned.prefix(52)).trimmed
+            self.title = short.isEmpty || short.utf8.count > 192 ? "Routine result" : short
+            return
+        }
         switch post.role {
         case .bot: title = "Bot reply"
         case .local: title = "Offline result"
@@ -65,7 +77,7 @@ struct ReplyContents: Equatable {
 
     static func card(_ post: Post) -> Self? {
         guard post.role != .user, post.status == .done, !post.text.trimmed.isEmpty else { return nil }
-        if post.text.count >= 420 || post.text.contains("```")
+        if post.routine != nil || post.text.count >= 420 || post.text.contains("```")
             || post.text.lazy.filter(\.isNewline).prefix(6).count >= 6
         {
             return Self(post)

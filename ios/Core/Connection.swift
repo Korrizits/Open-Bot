@@ -294,7 +294,8 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
                 data.append(byte)
             }
             try Task.checkCancellation()
-            return try ModelCatalog.identifiers(in: data, format: connection.format)
+            return try ModelCatalog.identifiers(
+                in: data, format: connection.format, provider: connection.provider)
         } catch let error as BotError {
             throw error
         } catch {
@@ -328,7 +329,13 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
                 if decoder.ended { break }
             }
             try Task.checkCancellation()
-            return try decoder.finish(requireCompletion: connection.gateway != nil)
+            do {
+                return try decoder.finish(requireCompletion: connection.gateway != nil)
+            } catch {
+                // Flush the last throttled snapshot, including plain JSON replies.
+                if decoder.truncated && !decoder.text.isEmpty { await update(decoder.text) }
+                throw error
+            }
         } catch let error as BotError {
             throw error
         } catch {

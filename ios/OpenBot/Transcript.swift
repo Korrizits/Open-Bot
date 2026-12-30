@@ -1,10 +1,13 @@
 import SwiftUI
 
 struct ThreadView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let room: Room
     let startAt: UUID?
     let thread: UUID?
     let voiceActive: Bool
+    let browsing: Bool
+    let browserSummary: BrowserSessionSummary?
     let summaries: [UUID: ThreadSummary]
     let openThread: (UUID) -> Void
     let show: (Document) -> Void
@@ -66,8 +69,12 @@ struct ThreadView: View {
                         }
                         .id(post.id)
                     }
+                    if let browserSummary {
+                        BrowserDraft(session: browserSummary, draft: room.draft.text)
+                    }
                     Color.clear.frame(height: 1).id("latest")
                 }
+                .disabled(browsing)
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
             }
@@ -85,6 +92,11 @@ struct ThreadView: View {
                 if phase == .idle, movingByHand {
                     followsLatest = nearBottom
                     movingByHand = false
+                }
+            }
+            .onChange(of: browserSummary != nil) { _, visible in
+                if visible && followsLatest && !movingByHand {
+                    scroll.scrollTo("latest", anchor: .bottom)
                 }
             }
             .onChange(of: visiblePosts.last?.id) { _, _ in
@@ -279,6 +291,11 @@ struct ThreadView: View {
                 } else if !post.text.isEmpty || post.status == .streaming {
                     bubble(post, outgoing: outgoing).contextMenu { menu(post) }
                 }
+                if let files = post.sharedExcerpts, post.delegation != nil {
+                    ForEach(Array(files.enumerated()), id: \.offset) { index, item in
+                        BotFileCard(file: item, index: index)
+                    }
+                }
                 if !citations.isEmpty {
                     SourceCards(sources: citations) { source = $0 }.contextMenu { menu(post) }
                 }
@@ -318,7 +335,7 @@ struct ThreadView: View {
     }
 
     @ViewBuilder private func bubble(_ post: Post, outgoing: Bool) -> some View {
-        let background = outgoing ? Color.primary : Color(uiColor: .secondarySystemBackground)
+        let background = outgoing ? Color.primary : Color.primary.opacity(colorScheme == .dark ? 0.125 : 0.055)
         let foreground = outgoing ? Color(uiColor: .systemBackground) : .primary
         Group {
             if post.text.isEmpty {
@@ -326,6 +343,8 @@ struct ThreadView: View {
                     ProgressView().controlSize(.small)
                     Text("Thinking").font(.subheadline)
                 }
+            } else if post.role == .bot && post.status == .done, let layout = ReplyLayout(post.text) {
+                ReplyParagraphs(layout: layout)
             } else if post.role == .bot && post.status == .done && post.text.utf8.count < 80_000,
                 let rich = try? AttributedString(
                     markdown: post.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
@@ -339,7 +358,7 @@ struct ThreadView: View {
         .foregroundStyle(foreground)
         .tint(.blue)
         .lineSpacing(2)
-        .padding(.horizontal, 15).padding(.vertical, 11)
+        .padding(.horizontal, 15).padding(.vertical, 10)
         .background(background, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 21))
         .accessibilityIdentifier("message." + post.role.rawValue)

@@ -1,27 +1,5 @@
 import Foundation
 
-struct BotError: LocalizedError, Equatable {
-    let message: String
-    init(_ message: String) { self.message = message }
-    var errorDescription: String? { message }
-}
-
-extension String {
-    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
-    var key: String {
-        trimmed.folding(
-            options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-    }
-    func checked(_ label: String, limit: Int, required: Bool = true) throws -> String {
-        let value = trimmed
-        if required && value.isEmpty { throw BotError("Enter \(label).") }
-        guard value.count <= limit, !value.contains("\0") else {
-            throw BotError("Use up to \(limit) characters for \(label).")
-        }
-        return value
-    }
-}
-
 enum AvatarShape: String, CaseIterable, Codable { case orbit, puff, bloom, pebble, tile, drop }
 enum Tone: String, CaseIterable, Codable { case ink, orange, blue, mint, pink, violet, coral }
 
@@ -121,6 +99,7 @@ struct Post: Identifiable, Codable, Equatable {
     // An optional field keeps existing schema-1 workspaces readable. Neither
     // side of a bot exchange becomes context for a later model automatically.
     var delegation: DelegationStamp?
+    var sharedExcerpts: [BotFileExcerpt]?
     var webSources: [WebSource]?
     var phoneData: String?
     var answersPhoneData: Bool?
@@ -169,6 +148,7 @@ struct Room: Identifiable, Codable, Equatable {
     // never form part of the directory.
     var specialty: String?
     var saveWebsiteData: Bool?
+    var keptTabs: SavedTabs?
     var pinned = false
     var hidden = false
     var unread = false
@@ -223,6 +203,7 @@ struct Workspace: Equatable, Codable {
     var rooms: [Room]
     var primaryID: UUID?
     var models: [Connection] = []
+    var localFiles: [ImportedModel]?
     var alertLabels: [String: String]?
     var includeRemoteBots: Bool?
     var botRegion: BotRegion?
@@ -277,6 +258,8 @@ struct Workspace: Equatable, Codable {
             }
         } else if let modelID = input.modelID, model(modelID) == nil {
             throw BotError("Select an available model.")
+        } else if case .local(.imported(let file)) = input.selection, !importedModels.contains(file) {
+            throw BotError("This local model was removed. Choose another model before saving.")
         }
         if creating {
             guard room(input.id) == nil else { throw BotError("This bot already exists.") }
@@ -347,6 +330,7 @@ struct Workspace: Equatable, Codable {
         guard Set(rooms.map(\.id)).count == rooms.count, Set(models.map(\.id)).count == models.count else {
             throw BotError("This workspace contains conflicting IDs.")
         }
+        try validateModelLibrary()
         if let profile = sharedBrowser {
             if room(profile.id) != nil {
                 sharedBrowser = nil

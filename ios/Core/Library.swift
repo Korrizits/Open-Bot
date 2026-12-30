@@ -119,7 +119,7 @@ struct LibraryItem: Identifiable, Equatable, Sendable {
 extension Room {
     var savedPages: [BotPage] { pages ?? [] }
 
-    func library(scope: LibraryScope = .all, query: String = "") -> [LibraryItem] {
+    func fileItems(scope: LibraryScope = .all, query: String = "") -> [LibraryItem] {
         var results: [LibraryItem] = []
         func append(_ item: LibraryItem) {
             if (scope == .all || scope == item.scope) && item.matches(query) { results.append(item) }
@@ -136,6 +136,14 @@ extension Room {
                     id: "file-" + file.id.uuidString, content: .document(file), title: file.name,
                     detail: ByteCountFormatter.string(fromByteCount: Int64(file.byteCount), countStyle: .file),
                     date: file.date, scope: file.kind == .image ? .media : .files))
+        }
+        return results
+    }
+
+    func library(scope: LibraryScope = .all, query: String = "") -> [LibraryItem] {
+        var results = fileItems(scope: scope, query: query)
+        func append(_ item: LibraryItem) {
+            if (scope == .all || scope == item.scope) && item.matches(query) { results.append(item) }
         }
         var links = Set<String>()
         var sources = Set<UUID>()

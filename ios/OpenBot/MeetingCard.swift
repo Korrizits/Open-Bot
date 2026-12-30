@@ -49,7 +49,7 @@ struct MeetingCard: View {
     @State private var refreshing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 10) {
                 Image(systemName: options.saved ? "calendar.badge.checkmark" : "calendar")
                     .foregroundStyle(.blue).font(.title3)
@@ -66,40 +66,50 @@ struct MeetingCard: View {
                         if refreshing {
                             ProgressView()
                         } else {
-                            Image(systemName: "arrow.clockwise").frame(width: 36, height: 36)
+                            Label("Refresh", systemImage: "arrow.clockwise")
+                                .font(.footnote.weight(.medium)).labelStyle(.titleOnly)
+                                .foregroundStyle(Color(uiColor: .systemBackground))
+                                .padding(.horizontal, 13).padding(.vertical, 8)
+                                .background(Color.primary, in: .capsule)
                         }
                     }.accessibilityLabel("Refresh openings").disabled(refreshing)
                 }
             }
-            Divider()
-            Text(options.summary).font(.subheadline)
-            if !options.saved {
-                ForEach(Array(options.starts.prefix(3).enumerated()), id: \.offset) { index, date in
-                    Button {
-                        choose(date)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Text(["A", "B", "C"][index]).font(.caption.weight(.semibold))
-                                .frame(width: 26, height: 26).background(.quaternary, in: .circle)
-                            Text(
-                                date.formatted(
-                                    .dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
-                            )
-                            .font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                        }
-                        .frame(minHeight: 42).contentShape(.rect)
-                    }.disabled(refreshing).accessibilityIdentifier("meeting.option.\(index)")
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.background, in: .rect(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).stroke(.quaternary, lineWidth: 1) }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(options.summary).font(.body).padding(.bottom, 4)
+                if !options.saved {
+                    ForEach(Array(options.starts.prefix(3).enumerated()), id: \.offset) { index, date in
+                        Button {
+                            choose(date)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text(["A", "B", "C"][index]).font(.caption.weight(.semibold))
+                                    .frame(width: 26, height: 26).background(.quaternary, in: .circle)
+                                Text(
+                                    date.formatted(
+                                        .dateTime.weekday(.abbreviated).month(.abbreviated).day().hour()
+                                            .minute())
+                                )
+                                .font(.body).multilineTextAlignment(.leading)
+                                Spacer()
+
+                            }
+                            .frame(minHeight: 42).contentShape(.rect)
+                        }.disabled(refreshing).accessibilityIdentifier("meeting.option.\(index)")
+                    }
+                    Text("Your calendar only. Add guests in the event editor.").font(.caption).foregroundStyle(
+                        .secondary)
                 }
-                Text("Your calendar only. Add guests in the event editor.").font(.caption).foregroundStyle(
-                    .secondary)
             }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.background, in: .rect(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).stroke(.quaternary, lineWidth: 1) }
         }
+        .frame(maxWidth: 320, alignment: .leading)
         .buttonStyle(.plain)
-        .padding(14).frame(maxWidth: 304, alignment: .leading)
-        .background(.background, in: .rect(cornerRadius: 20))
-        .overlay { RoundedRectangle(cornerRadius: 20).stroke(.quaternary, lineWidth: 1) }
         .sheet(item: $edit) { session in
             EventEditor(store: session.store, selection: session.event) { _ in
                 let receipt = MeetingOptions(request: options.request, starts: [], saved: true)

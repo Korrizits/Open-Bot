@@ -85,11 +85,25 @@ struct WebIntent: Equatable, Sendable, Identifiable {
         return !original.text.trimmed.isEmpty && researcher == nil && Self.suggest(original) == nil
     }
 
+    var pageCommands: [PageInstruction] {
+        guard readingOrder == nil, siteSearch == nil, invalidLinks == nil, !reviewFirst,
+            let target = URL(string: address), WebDestination.allows(target)
+        else { return [] }
+        return PageInstruction.plan(question)
+    }
+
+    var calculation: WebTableQuestion? {
+        guard readingOrder == nil, siteSearch == nil, invalidLinks == nil, !reviewFirst,
+            let url = URL(string: address), WebDestination.allows(url)
+        else { return nil }
+        return WebTableQuestion.parse(question)
+    }
+
     var pageLimit: Int {
         if let readingOrder { return readingOrder.pages.count }
         if siteSearch != nil { return 2 }
         let prompt = question.key
-        if WebPhrasing.stayOnPage(prompt) { return 1 }
+        if WebPhrasing.stayOnPage(prompt) || !pageCommands.isEmpty || calculation != nil { return 1 }
         guard let url = URL(string: address), WebDestination.allows(url),
             ["summarize ", "summarise ", "what is on ", "what’s on "].contains(where: prompt.hasPrefix)
         else { return WebSource.maximum }
@@ -150,11 +164,15 @@ struct WebIntent: Equatable, Sendable, Identifiable {
             "read ", "summarize ", "summarise ", "open ", "get ", "analyze ", "analyse ", "check ",
             "visit ", "fetch ", "what does ", "what do ", "what’s on ", "what is on ", "go to ",
             "browse ", "compare ", "research ", "review ", "look at ", "show me ", "look up ",
-            "extract ", "find on ", "follow ", "pull the data ", "/read ", "/browse ", "/web ", "/search ",
+            "extract ", "find on ", "find “", "find \"", "find ‘", "find '", "expand ", "scroll ", "jump to ",
+            "follow ",
+            "pull the data ", "/read ", "/browse ", "/web ", "/search ",
         ]
         let links = WebPhrasing.addresses(in: input)
         if let link = links.first, let range = Range(link.range, in: input),
             link.range.location == 0 || actions.contains(where: input.key.hasPrefix)
+                || WebTableQuestion.parse(input.replacingCharacters(in: range, with: "the attached page"))
+                    != nil
         {
             guard links.count == 1 else {
                 return WebIntent(

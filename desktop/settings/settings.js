@@ -40,6 +40,7 @@ function configureProvider(k, location) {
     : "Type an ID or fetch models";
   if (options.pattern) updateLocation();
 }
+const builtIn = (id) => id === "apple" || id === "qwen";
 function list() {
   const rows = state.models.map((m) => {
     const button = document.createElement("button");
@@ -57,8 +58,7 @@ function list() {
     if (m.id === state.defaultId) flags.push("Default");
     if (m.id === state.override) flags.push("This bot");
     detail.textContent =
-      flags.join(" · ") ||
-      (m.id === "apple" ? "On-device" : new URL(m.base).host);
+      flags.join(" · ") || (builtIn(m.id) ? "On-device" : new URL(m.base).host);
     desc.append(title, detail);
     button.append(badge, desc);
     button.title = m.name;
@@ -72,7 +72,7 @@ function scopes() {
   if (state.bot && !state.group)
     options.push(new Option("Only " + state.bot, "bot"));
   options.push(new Option("Workspace default", "default"));
-  if (current !== "apple")
+  if (!builtIn(current))
     options.push(new Option("Save without selecting", "none"));
   $("scope").replaceChildren(...options);
   if (
@@ -102,7 +102,15 @@ function edit(id) {
   revision++;
   working = false;
   const m = state.models.find((m) => m.id === id),
-    device = id === "apple";
+    device = builtIn(id);
+  if (id === "qwen") {
+    $("deviceName").textContent = m.name;
+    $("deviceSummary").textContent =
+      "Run Qwen offline on this PC. No API key or separate server is required.";
+    $("deviceLabel").textContent = "Small text model";
+    $("deviceDetails").textContent =
+      "Best for short prompts and simple tasks. Check important answers. For images, longer documents or complex reasoning, connect a larger model.";
+  }
   $("device").hidden = !device;
   $("editor").hidden = device;
   $("remove").hidden = device || !m;
@@ -152,11 +160,12 @@ function busy(value) {
 function input() {
   const r = {
     id: current,
-    provider: $("provider").value,
-    location: $("location").value.trim().toLowerCase(),
     botId: $("scope").value === "bot" ? state.selected : null,
     scope: $("scope").value,
   };
+  if (builtIn(current)) return r;
+  r.provider = $("provider").value;
+  r.location = $("location").value.trim().toLowerCase();
   for (const id of ["name", "base", "model", "imageModel", "key", "protocol"])
     r[id] = $(id).value.trim();
   for (const id of ["clearKey", "stream", "images"]) r[id] = $(id).checked;
@@ -165,7 +174,7 @@ function input() {
 async function run(action) {
   if (working) return;
   const r = input();
-  if (action === "save" && current === "apple") action = "pick";
+  if (action === "save" && builtIn(current)) action = "pick";
   if (
     action === "delete" &&
     !confirm(
@@ -174,7 +183,7 @@ async function run(action) {
   )
     return;
   if (
-    current !== "apple" &&
+    !builtIn(current) &&
     (action === "test" || action === "save") &&
     !$("editor").reportValidity()
   )

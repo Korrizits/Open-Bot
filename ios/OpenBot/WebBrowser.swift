@@ -39,7 +39,7 @@ struct CapturedPage: Identifiable {
     @ObservationIgnored private var requestedDocument: URL?
     @ObservationIgnored private var pdfTransfer: WebPDFTransfer?
     var failure: String?
-    @ObservationIgnored private var epoch = 0
+    @ObservationIgnored private(set) var epoch = 0
 
     init(profile: UUID? = nil, sharingSessionWith tab: ResearchBrowser? = nil) {
         self.profile = profile
@@ -105,6 +105,18 @@ struct CapturedPage: Identifiable {
         readable = false
         loading = true
         epoch += 1
+        #if DEBUG && targetEnvironment(simulator)
+            if CommandLine.arguments.contains("--ui-test"),
+                CommandLine.arguments.contains("--test-page-sample"),
+                [PageControlChecks.address, PageControlChecks.second].contains(url.absoluteString)
+            {
+                let html =
+                    url.absoluteString == PageControlChecks.address
+                    ? PageControlChecks.html : PageControlChecks.otherHTML
+                page.loadHTMLString(html, baseURL: url)
+                return
+            }
+        #endif
         page.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
     }
 

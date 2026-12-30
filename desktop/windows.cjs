@@ -172,7 +172,9 @@ function compile(out, work) {
   );
   console.log("Windows installer:", output);
 }
-async function buildWindows() {
+async function buildWindows(args) {
+  if (args.length && (args.length !== 1 || args[0] !== "--offline"))
+    throw Error("Usage: node desktop/windows.cjs [--offline]");
   const zip = await runtime();
   fs.mkdirSync(release, { recursive: true });
   const work = fs.mkdtempSync(path.join(cache, "stage-"));
@@ -189,6 +191,8 @@ async function buildWindows() {
     fs.unlinkSync(path.join(resources, "default_app.asar"));
     await packageApp(path.join(work, "app"), resources, true);
     stageReader(resources);
+    if (args.includes("--offline"))
+      await require("./offline-package.cjs").stageOffline(resources);
     voice(resources);
     await brand(out);
     verifyPackage(path.join(resources, "app.asar"), true);
@@ -205,7 +209,7 @@ async function buildWindows() {
   }
 }
 if (require.main === module)
-  buildWindows().catch((e) => {
+  buildWindows(process.argv.slice(2)).catch((e) => {
     console.error(e.message);
     process.exitCode = 1;
   });
