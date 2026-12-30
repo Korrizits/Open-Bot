@@ -605,13 +605,10 @@ async function generate(c, { instructions, messages, signal, onText, helper }) {
     let part = extract(event);
     if (c.protocol === "gemini") {
       const candidate = event.candidates?.[0];
-      if (candidate?.finishReason === "MAX_TOKENS")
-        throw Error(
-          "The provider stopped before finishing. Ask for a shorter reply.",
-        );
       if (
         event.promptFeedback?.blockReason ||
-        (candidate?.finishReason && candidate.finishReason !== "STOP")
+        (candidate?.finishReason &&
+          !["STOP", "MAX_TOKENS"].includes(candidate.finishReason))
       )
         throw Error("The model declined this request.");
       const parts = candidate?.content?.parts;
@@ -637,6 +634,8 @@ async function generate(c, { instructions, messages, signal, onText, helper }) {
     }
     if (
       event.type === "response.incomplete" ||
+      (c.protocol === "gemini" &&
+        event.candidates?.[0]?.finishReason === "MAX_TOKENS") ||
       event.status === "incomplete" ||
       event.choices?.[0]?.finish_reason === "length" ||
       (ollama && event.done_reason === "length") ||
