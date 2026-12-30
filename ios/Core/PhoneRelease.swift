@@ -11,10 +11,10 @@ struct PhoneRelease: Equatable, Sendable {
             let name: String
             let state: String
             let size: Int
-            let browser_download_url: String
+            let browserDownloadUrl: String
         }
-        let tag_name: String
-        let html_url: String
+        let tagName: String
+        let htmlUrl: String
         let draft: Bool
         let prerelease: Bool
         let assets: [Asset]
@@ -44,16 +44,18 @@ struct PhoneRelease: Equatable, Sendable {
     }
 
     static func latest(_ data: Data, installed: String) throws -> Self? {
-        let release = try JSONDecoder().decode(Release.self, from: data)
-        let tag = release.tag_name
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let release = try decoder.decode(Release.self, from: data)
+        let tag = release.tagName
         let version = String(tag.dropFirst())
         let filename = "Open-Bot-\(version)-iPhone-unsigned.ipa"
         let packages = release.assets.filter { $0.name == filename }
         guard !release.draft, !release.prerelease, tag.hasPrefix("v"),
-            release.html_url == repository + "/tag/" + tag,
+            release.htmlUrl == repository + "/tag/" + tag,
             packages.count == 1, let package = packages.first,
             package.state == "uploaded", package.size > 0,
-            package.browser_download_url == repository + "/download/" + tag + "/" + filename
+            package.browserDownloadUrl == repository + "/download/" + tag + "/" + filename
         else { throw BotError("No complete iPhone release found.") }
         return try newer(version, installed: installed)
     }
