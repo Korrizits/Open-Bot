@@ -221,6 +221,11 @@ struct Turn: Equatable, Sendable {
 
     var canSendDirectly: Bool { interactive }
 
+    func canAnswerPersonalResearch(profile: UUID?) -> Bool {
+        interactive && profile == roomID && draft.hasWebSources && team == nil
+            && speakers.count == 1 && speakers.first?.id == roomID && remote.isEmpty
+    }
+
     // A single named recipient can receive this message’s photos. Excerpts
     // remain the default for every other path, including group turns.
     var canIncludePhotos: Bool {

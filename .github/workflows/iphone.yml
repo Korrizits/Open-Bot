@@ -58,6 +58,7 @@ jobs:
             --only=OpenBotUITests/testTapLinkThenExpandOnDestinationWithoutAnotherPrompt \
             --only=OpenBotUITests/testDraftFillsBlankFieldInOneTapWithoutSubmittingOrChangingChat \
             --only=OpenBotUITests/testOfflineSaveKeepsTabsAvailableWithoutAnAlert \
+            --only=OpenBotUITests/testSubmittedLocalResearchWithSavedWebsiteDataAnswersWithoutSecondSend \
             --only=OpenBotUITests/testDirectHostedSendAndOptionalTextOnlyWithoutNetwork \
             --only=OpenBotUITests/testBotCreationAndModelList \
             --only=OpenBotUITests/testModelCheckIsExplicitAndDoesNotSendOrClearTheChatDraft \
@@ -65,7 +66,7 @@ jobs:
           # Reject renamed, skipped or missing test selections.
           xcrun xcresulttool get test-results summary \
             --path build/ios-work/ui-tests.*/OpenBot.xcresult > "$RUNNER_TEMP/simulator.json"
-          jq -e '.passedTests == 8' "$RUNNER_TEMP/simulator.json"
+          jq -e '.passedTests == 9' "$RUNNER_TEMP/simulator.json"
       # Collect independent failures without rebuilding the simulator or masking a failed test.
       - if: ${{ !cancelled() && steps.model.outcome == 'success' }}
         run: ios/Scripts/test-offline-model.sh
