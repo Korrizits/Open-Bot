@@ -137,7 +137,7 @@ iOS may grant a running reply extra time when you switch apps. It can stop the w
 
 The down arrow above the page lets you check earlier messages while the bot browses. Tap the website to expand it, or **Take over** to stop the bot and navigate yourself. Closing the browser ends its tabs.
 
-**Write in a website field.** Open **Page controls** in an ordinary private chat and choose an available blank writing field such as Feedback. You can type a draft yourself or ask the bot to write it locally from your instructions. Check the text and destination and choose **Fill field**. The site can receive the text immediately, even if you never press Submit. Never include passwords, access codes or payment information. The app skips unsupported fields, protected pages and fields that change before filling. You complete any submission yourself.
+**Write in a website field.** Open **Page controls** in an ordinary private chat and choose an available blank writing field such as Feedback. You can type a draft yourself or ask the bot to write it locally from your instructions. Check the text and destination in the editor, then tap **Fill field** once. The site can receive the text immediately, even if you never press Submit. Never include passwords, access codes or payment information. The app skips unsupported fields, protected pages and fields that change before filling. You complete any submission yourself.
 
 **Read tables.** Try “Read www.w3.org/WAI/tutorials/tables/one-header/” for an example. For a specific set of rows, open the site and choose **Use page → Tables on this page**. Filter the rows, select the ones you need, then choose **Use rows**. This replaces the suggested excerpt. Review it and tap **Attach** to return to your draft. **Save selected rows as CSV** opens the system file picker instead.
 
@@ -159,7 +159,7 @@ Private sessions are the default. Turn on **Keep website data for this chat** be
 
 **Website previews.** A cited page can show a small preview under an answer if a readable article image has loaded. Tap a source for details. Previews are stored separately on the phone. Turning off **Save website previews** under **Settings → Browser** removes the saved images. Previews are limited to bot-controlled private sessions. Taking over a tab disables image capture for the session.
 
-Website requests need a connection. Visiting a site discloses normal browser information and may use that site's saved session. A search engine receives your query. Check excerpts from signed-in pages carefully. Automated reading follows links and supported GET searches. Field drafting requires a separate decision. You handle passwords, challenges and form submissions. Some websites block embedded browsers or require manual navigation.
+Website requests need a connection. Visiting a site discloses normal browser information and may use that site's saved session. A search engine receives your query. Check excerpts from signed-in pages carefully. Automated reading follows links and supported GET searches. Drafts stay in the editor until you tap **Fill field**. You handle passwords, challenges and form submissions. Some websites block embedded browsers or require manual navigation.
 
 ## Connect a model
 

@@ -859,7 +859,7 @@ final class OpenBotUITests: XCTestCase {
         return app
     }
 
-    @MainActor func testDraftInABlankFieldRequiresReviewAndDoesNotSubmitOrChangeChat() {
+    @MainActor func testDraftFillsBlankFieldInOneTapWithoutSubmittingOrChangingChat() {
         let app = openTrailRequest("Read example.org/cedar-trail")
         let controls = app.buttons["web.controls"]
         open(app.buttons["web.open"], expecting: controls)
@@ -868,20 +868,19 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "web.writer.field").count, 1)
         let goal = element("web.writer.goal", in: app)
         open(field, expecting: goal)
-        let review = app.buttons["web.writer.review"]
-        XCTAssertFalse(review.isEnabled)
+        let fill = app.buttons["web.writer.fill"]
+        waitFor(fill)
+        XCTAssertFalse(fill.isEnabled)
         type("Ask about parking", into: goal, in: app)
         app.buttons["web.writer.generate"].press(forDuration: 0.17)
-        XCTAssertTrue(review.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        XCTAssertTrue(fill.wait(for: \.isEnabled, toEqual: true, timeout: 20))
         XCTAssertEqual(
             element("web.writer.text", in: app).value as? String, "Is there parking by the east gate?")
-        let cancel = app.alerts.buttons["Keep editing"].firstMatch
-        open(review, expecting: cancel)
-        capture("Review website field")
-        dismissSheet(cancel, returningTo: review)
-        let confirm = app.alerts.buttons["Fill field"].firstMatch
-        open(review, expecting: confirm)
-        dismissSheet(confirm, returningTo: controls)
+        XCTAssertTrue(fill.wait(for: \.isHittable, toEqual: true, timeout: 20))
+        fill.tap()
+        XCTAssertTrue(fill.waitForNonExistence(timeout: 18))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertTrue(controls.wait(for: \.isHittable, toEqual: true, timeout: 20))
         XCTAssertFalse(app.buttons["web.writer.generate"].exists)
         capture("Local text in test website")
         open(controls, expecting: app.buttons["web.expand.0"])
