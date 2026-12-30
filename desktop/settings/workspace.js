@@ -96,7 +96,7 @@ function showWorkspace(page) {
       ],
       [
         "Voice and browser",
-        "Speech recognition runs on this computer. Page excerpts go to the model when you review and send them. Closing a private browser clears its session.",
+        "Speech recognition runs on this computer. Page excerpts go to the model when you review and send them. Temporary sessions clear on close. Saved sessions keep site data for this chat until you choose Saved then Clear and switch or delete the chat.",
       ],
     ];
     for (const [name, detail] of sections) {

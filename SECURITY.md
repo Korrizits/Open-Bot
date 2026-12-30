@@ -10,7 +10,7 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 
 ## Security boundaries
 
-### Desktop 0.3.0 and iPhone 0.6.0
+### Desktop 0.4.0 and iPhone 0.6.0
 
 The public desktop shells include an isolated first-run window. Download size and digest, archive digest, renderer digest and version are pinned per platform in [compatibility.cjs](desktop/compatibility.cjs). Mac imports require the reviewed application signature. Windows imports read a specific, verified installer payload or a matching archive. Setup does not execute the installer. The cache is checked on launch. Keep the local cache, private builds, user data, device profiles and signing material out of public packages.
 

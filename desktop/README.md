@@ -6,7 +6,7 @@
 
 1. Download the package and `SHA256SUMS.txt` from the same release. Compare the digest using `shasum -a 256 <file>` on Mac or `Get-FileHash -Algorithm SHA256 <file>` in PowerShell. Check the source and publisher before opening software. The Mac build uses ad hoc signing without notarization and Windows Setup has no Authenticode signature. Your system may block either package.
 2. **Mac** users can drag Open Bot from the disk image to Applications. **Windows** users can run Setup as their ordinary account. This installs `%LOCALAPPDATA%\Programs\Open Bot Desktop` and creates shortcuts. The old 0.1.11 Windows app and profile remain separate.
-3. On the first launch, choose **Download 1.16.0** to request the reviewed [desktop interface](https://grok.com/bot/download) from the vendor. Alternatively, use **Use local copy** with a matching Mac app or disk image, or the matching Windows installer or application archive. Use only a copy you are entitled to use.
+3. On the first launch, choose **Download 1.16.1** to request the reviewed [desktop interface](https://grok.com/bot/download) from the vendor. Alternatively, use **Use local copy** with a matching Mac app or disk image, or the matching Windows installer or application archive. Use only a copy you are entitled to use.
 4. Open Bot checks the approved version, archive and interface digests in [compatibility.cjs](compatibility.cjs). It uses the Mac app signature or the pinned Windows installer payload to verify the source. It never launches the vendor installer. On later launches it verifies the cached interface before loading. If verification fails, select a verified source again. Reimporting keeps your conversations.
 
 Once configured, the shell and model connections work without the source checkout, an Open Bot account, a companion application or a hosted Open Bot service. Network models and websites require connectivity.
@@ -28,11 +28,12 @@ Once configured, the shell and model connections work without the source checkou
 | Chat Completions | `https://api.x.ai/v1`, `https://openrouter.ai/api/v1` | OpenAI-compatible chat and optional image input |
 | Responses | `https://api.openai.com/v1` | Responses API with storage disabled in the request |
 | Anthropic Messages | `https://api.anthropic.com/v1` | Messages API with the provider's API key header |
+| Native Gemini | `https://generativelanguage.googleapis.com/v1beta` | Google API key, streaming text and optional image input |
 | Ollama | `http://127.0.0.1:11434` | Native [model discovery](https://docs.ollama.com/api/tags), [chat](https://docs.ollama.com/api/chat) and [image input](https://docs.ollama.com/capabilities/vision) |
 | Local OpenAI-compatible server | `http://127.0.0.1:1234/v1`, `http://127.0.0.1:11434/v1` | LM Studio, Ollama in compatibility mode or a service you run |
 | CLIProxyAPI | `http://127.0.0.1:8317/v1` | Optional Chat Completions preset for an existing proxy |
 
-Presets also cover Google Gemini, Kimi and DeepSeek. Choose **Custom endpoint** to enter your own base URL and API format. HTTPS is required outside loopback. Put keys in the API key field. Embedded credentials, query strings, fragments and provider redirects are refused. If a server only supports full responses, turn off **Stream replies**. Enable **Send images** only for a model with image input.
+The desktop picker includes all 40 iPhone provider presets, plus local and compatibility options. For regional services, enter the requested region, resource or account identifier. Check the resulting endpoint before entering a key. Public catalogs omit your key. Enter a model ID manually when discovery is unavailable. Presets configure API access and do not sign in to subscription accounts or guarantee access to a model. Choose **Custom endpoint** to enter your own base URL and API format. HTTPS is required outside loopback. Put keys in the API key field. Embedded credentials, query strings, fragments and provider redirects are refused. If a server only supports full responses, turn off **Stream replies**. Enable **Send images** only for a model with image input.
 
 Removing a model interrupts pending work that needs that connection. Affected selections fall back to Apple Intelligence on Mac or require a new model on Windows. An existing request cannot be recalled. Check the recipients in **Privacy & data** before changing the model on a populated conversation.
 
@@ -46,7 +47,7 @@ Removing a model interrupts pending work that needs that connection. Affected se
 | Teach a skill | Say “Save a skill called Brief: List the decision and next steps”. Say “Use Brief” with your material. Skills are named instructions. Enable them for other bots in **Memory & skills**. |
 | Copy or reset | Choose **Duplicate Bot** to copy a role, enabled skills, voice, avatar and model. Copied routines start paused. A fresh copy has no chat, files or personal memory. **Reset conversation** removes chat text and keeps that bot’s settings, files, memories, skills and routines. |
 | Work together | Create a group of two to six bots with **File → New group**. Mention one member with @, reply to that member, or include everyone. Responses arrive in sequence. A later speaker sees earlier replies. |
-| Delegate a task | In a direct chat, try “Ask Nova to review this outline”. Review the named recipient, model, task and optional quotation before approving. The reply appears in both chats. |
+| Delegate a task | In a direct chat, try “Ask Nova to review this outline”. Review the named recipient, model, task and optional quotation before approving. If Nova is busy, the task waits without interrupting the current reply. Stop in the sending chat to cancel the wait. The reply appears in both chats. |
 | Change course | Send a follow-up to redirect an active reply. Say “Stop now”, use the stop control or press ⌘. / Ctrl+. |
 | Find work | Search from the sidebar. Use the context menu to pin, hide or delete a bot. Hover over a message to reply or react. Quoted text is limited to 2,000 characters. |
 | Generate an image | With an image model configured, type `/image` followed by a description. Confirm the recipient and description. The image model must return base64 PNG, JPEG or WebP data. The result stays with the chat files. |
@@ -67,7 +68,7 @@ The desktop coordinator handles chat and local actions. It has no hosted Grok ac
 - **What is sent.** The current provider receives applicable instructions, saved memories, skills, recent history and submitted file content. Switching providers can send earlier messages to the new provider. Group messages are shared with each participating model. A loopback service may relay requests elsewhere. Explicit memory-management commands and canceled browser requests stay out of automatic model history.
 - **Attachments.** Attach up to 20 files per message, 16 MiB combined and 8 MiB each. UTF-8 text and extracted document text are limited to 300,000 bytes per file. Searchable PDFs support up to 150 pages. DOCX import reads document paragraphs, XLSX import reads visible cell values, and PPTX import reads slide text. PDFs and Office files can contain text you cannot see on screen. Review sensitive documents before submitting. The original document stays in your profile. Text can reappear in later prompts. Images in PNG, JPEG or WebP format are sent only on the originating turn to a compatible model. The model may have a smaller context window.
 - **Exports.** Save a reply, download an original file, or use **Privacy & data → Export this chat** for visible text, names, UTC timestamps and attachment names. Exports stay wherever you save them, even if you later delete the chat.
-- **Browser.** A temporary browser session uses an authenticated loopback proxy to access public sites. Downloads and device permissions are disabled. A site sees normal web traffic while you browse. Only approved text and source information go to the model. Close the browser to clear the session.
+- **Browser.** An authenticated loopback proxy limits browsing to public sites. Downloads and device permissions are disabled. Only approved excerpts and source information go to the model. Temporary sessions clear on close. Choose **Temporary then Save future sessions** to start a blank, persistent session for this chat. Saved cookies and site storage can keep you signed in across restarts. Choose **Saved then Clear and switch** or delete the chat to remove that site data. Clearing site data keeps earlier messages.
 - **Voice.** Speech requires a supported local language and microphone permission. The app uses the operating system’s local speech engine. Typed input remains available when recognition is unavailable.
 
 ## Building from source
@@ -92,7 +93,7 @@ npm run desktop:check:vendor
 
 On Windows, place `makensis` on the path or set `MAKENSIS` to its full path. The same packaging script can cross-build the x64 installer on Mac with a native NSIS compiler. The Windows runtime includes a local speech helper and PDF.js reader.
 
-**Private Mac builds** can include your verified local interface. `npm run desktop:build` reads `/Applications/Grok Bot.app` by default. Set `GROK_BOT_APP` to select a different signed and reviewed copy of 1.16.0 or 1.15.1. Alternatively `npm run desktop:build:vendor` downloads the pinned 1.16.0 disk image, checks it and mounts it read-only during preparation. The original app remains untouched. Keep the resulting application private.
+**Private Mac builds** can include your verified local interface. `npm run desktop:build` reads `/Applications/Grok Bot.app` by default. Set `GROK_BOT_APP` to select a different signed and reviewed copy of 1.16.1, 1.16.0 or 1.15.1. Alternatively `npm run desktop:build:vendor` downloads the pinned 1.16.1 disk image, checks it and mounts it read-only during preparation. The original app remains untouched. Keep the resulting application private.
 
 ```sh
 npm run desktop:build
@@ -111,6 +112,8 @@ npm run check
 npm test
 npm run desktop:check
 npm run desktop:test
+node desktop/test/browser-session.cjs
+node desktop/test/models-settings.cjs
 npm run audit:release
 npm audit
 npm --prefix desktop audit
@@ -137,8 +140,16 @@ Run `OPENBOT_TEST_WEB=1 npm run desktop:behavior` for the packaged group, public
 
 After a public Mac build, `npm run desktop:smoke:setup` verifies first launch and invalid file handling. Set `OPENBOT_TEST_SOURCE` to a local approved disk image for import, cache validation, tamper detection and recovery. Setting `OPENBOT_TEST_DOWNLOAD=1` explicitly tests a live download from the vendor.
 
+### Packaged Windows behavior checks
+
+Set `OPENBOT_TEST_EXECUTABLE` to the absolute path of the packaged `Open Bot.exe` and `OPENBOT_TEST_SOURCE` to a matching, authorized Windows vendor installer or application archive. Run `npm run desktop:smoke:setup` to exercise import, restart, cache rejection and recovery. Run `npm run desktop:behavior` to test the workspace against a loopback model fixture. Both commands use disposable profiles. Set `OPENBOT_TEST_WEB=1` for the optional live public-site comparison. If the host exports `ELECTRON_RUN_AS_NODE`, remove it from the test shell before launching Electron.
+
 ## Release verification
 
-Prepare the public Mac and Windows packages from the same checkout. Build the unsigned phone package using `ios/Scripts/package.sh`, then copy it into `build/release/` as `Open-Bot-0.3.0-iPhone-unsigned.ipa`. Keep that directory dedicated to public packages.
+For a standalone desktop release, build on the target platform and run `node desktop/verify-release.cjs --desktop`. On Windows install 7-Zip and put `7z.exe` on PATH or set `SEVENZIP`. The check compares every packaged file with the build inventory, verifies the platform and writes a matching `.sha256` file beside the installer. Publish only that installer and its checksum. Use a `desktop-vX.Y.Z` tag when the iPhone release has a separate version.
+
+### Combined releases with matching versions
+
+Prepare the public Mac and Windows packages from the same checkout. Build the unsigned phone package using `ios/Scripts/package.sh`, then copy it into `build/release/` as `Open-Bot-<version>-iPhone-unsigned.ipa`. Keep that directory dedicated to public packages.
 
 On the packaging Mac, run `npm run release:verify` with 7-Zip’s `7zz` on the path or set the `SEVENZIP` environment variable to its absolute path. This verifies the Mac disk image and signature, compares the Windows installer contents with its build inventory, checks the iPhone app and widget, and writes `SHA256SUMS.txt`. It refuses unexpected files. Re-run the check after rebuilding any target.

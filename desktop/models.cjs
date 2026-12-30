@@ -3,18 +3,178 @@ const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
 const { readFileSync } = require("node:fs");
 
+const resourceLabel = "[a-z0-9][a-z0-9-]{0,61}[a-z0-9]";
 const presets = {
+  aws: [
+    "Amazon Bedrock",
+    "https://bedrock-runtime.{location}.amazonaws.com/openai/v1",
+    "chat",
+    {
+      manual: true,
+      label: "AWS region",
+      example: "us-east-1",
+      pattern: "[a-z]{2}(?:-[a-z]+){1,3}-[0-9]+",
+      initial: "us-east-1",
+    },
+  ],
+  azure: [
+    "Azure OpenAI",
+    "https://{location}.openai.azure.com/openai/v1",
+    "chat",
+    {
+      manual: true,
+      label: "Azure resource name",
+      example: "my-resource",
+      pattern: resourceLabel,
+    },
+  ],
+  cloudflare: [
+    "Cloudflare Workers AI",
+    "https://api.cloudflare.com/client/v4/accounts/{location}/ai/v1",
+    "chat",
+    {
+      manual: true,
+      label: "Cloudflare account ID",
+      example: "32 hexadecimal characters",
+      pattern: "[a-f0-9]{32}",
+    },
+  ],
+  qwenWorkspace: [
+    "Alibaba Qwen Workspace",
+    "https://{location}.maas.aliyuncs.com/compatible-mode/v1",
+    "chat",
+    {
+      label: "Workspace ID and region",
+      example: "my-workspace.ap-southeast-1",
+      pattern:
+        resourceLabel +
+        "\\.(?:ap-southeast-1|cn-beijing|us-east-1|eu-central-1|ap-northeast-1|cn-hongkong)",
+    },
+  ],
+  grok: ["Grok", "https://api.grok.com/v1", "responses"],
   openai: ["OpenAI", "https://api.openai.com/v1", "responses"],
-  xai: ["xAI", "https://api.x.ai/v1", "chat"],
   anthropic: ["Anthropic", "https://api.anthropic.com/v1", "messages"],
+  gemini: [
+    "Gemini",
+    "https://generativelanguage.googleapis.com/v1beta",
+    "gemini",
+  ],
+  vertex: [
+    "Vertex AI Express",
+    "https://aiplatform.googleapis.com/v1/publishers/google",
+    "gemini",
+    { manual: true },
+  ],
+  openrouter: [
+    "OpenRouter",
+    "https://openrouter.ai/api/v1",
+    "chat",
+    { publicCatalog: true },
+  ],
+  vercel: [
+    "Vercel AI Gateway",
+    "https://ai-gateway.vercel.sh/v1",
+    "chat",
+    { publicCatalog: true },
+  ],
+  kimi: ["Kimi", "https://api.moonshot.ai/v1", "chat"],
+  kimiChina: ["Kimi (China)", "https://api.moonshot.cn/v1", "chat"],
+  kimiCode: [
+    "Kimi Code",
+    "https://api.kimi.ai/coding/v1",
+    "responses",
+    { manual: true },
+  ],
+  kimiCodeChina: [
+    "Kimi Code (China)",
+    "https://api.kimi.com/coding/v1",
+    "responses",
+    { manual: true },
+  ],
+  deepseek: ["DeepSeek", "https://api.deepseek.com", "chat"],
+  deepInfra: [
+    "DeepInfra",
+    "https://api.deepinfra.com/v1/openai",
+    "chat",
+    { publicCatalog: true },
+  ],
+  nebius: [
+    "Nebius Token Factory",
+    "https://api.tokenfactory.nebius.com/v1",
+    "chat",
+  ],
+  siliconFlow: ["SiliconFlow", "https://api.siliconflow.com/v1", "chat"],
+  meta: ["Meta AI", "https://api.meta.ai/v1", "responses", { manual: true }],
+  mistral: ["Mistral", "https://api.mistral.ai/v1", "chat"],
+  groq: ["Groq", "https://api.groq.com/openai/v1", "chat"],
+  ollamaCloud: [
+    "Ollama Cloud",
+    "https://ollama.com",
+    "ollama",
+    { publicCatalog: true },
+  ],
+  perplexity: [
+    "Perplexity",
+    "https://api.perplexity.ai/orchestrator/v1",
+    "chat",
+  ],
+  perplexityAgent: [
+    "Perplexity Agent",
+    "https://api.perplexity.ai/v1",
+    "responses",
+  ],
+  together: ["Together AI", "https://api.together.ai/v1", "chat"],
+  fireworks: ["Fireworks AI", "https://api.fireworks.ai/inference/v1", "chat"],
+  cerebras: ["Cerebras", "https://api.cerebras.ai/v1", "chat"],
+  cohere: [
+    "Cohere",
+    "https://api.cohere.ai/compatibility/v1",
+    "chat",
+    { manual: true },
+  ],
+  xai: ["xAI", "https://api.x.ai/v1", "chat"],
+  huggingFace: [
+    "Hugging Face",
+    "https://router.huggingface.co/v1",
+    "chat",
+    { publicCatalog: true },
+  ],
+  nvidia: [
+    "NVIDIA NIM",
+    "https://integrate.api.nvidia.com/v1",
+    "chat",
+    { publicCatalog: true },
+  ],
+  sambaNova: [
+    "SambaNova",
+    "https://api.sambanova.ai/v1",
+    "chat",
+    { publicCatalog: true },
+  ],
+  miniMax: ["MiniMax", "https://api.minimax.io/v1", "chat"],
+  miniMaxChina: ["MiniMax (China)", "https://api.minimax.cn/v1", "chat"],
+  zhipu: ["Zhipu AI (China)", "https://open.bigmodel.cn/api/paas/v4", "chat"],
+  zAI: ["Z.AI", "https://api.z.ai/api/paas/v4", "chat"],
+  qwen: [
+    "Alibaba Qwen",
+    "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    "chat",
+  ],
+  qwenChina: [
+    "Alibaba Qwen (Beijing)",
+    "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "chat",
+  ],
+  qwenUS: [
+    "Alibaba Qwen (Virginia)",
+    "https://dashscope-us.aliyuncs.com/compatible-mode/v1",
+    "chat",
+  ],
   google: [
-    "Google Gemini",
+    "Google Gemini (OpenAI compatible)",
     "https://generativelanguage.googleapis.com/v1beta/openai",
     "chat",
   ],
-  openrouter: ["OpenRouter", "https://openrouter.ai/api/v1", "chat"],
-  kimi: ["Kimi", "https://api.moonshot.ai/v1", "chat"],
-  deepseek: ["DeepSeek", "https://api.deepseek.com/v1", "chat"],
   cliproxy: ["CLIProxyAPI", "http://127.0.0.1:8317/v1", "chat"],
   ollama: ["Ollama", "http://127.0.0.1:11434", "ollama"],
   lmstudio: ["LM Studio", "http://127.0.0.1:1234/v1", "chat"],
@@ -36,9 +196,28 @@ function clean(value, limit = 180) {
     throw Error("Check the model, name and server address.");
   return value.trim();
 }
+function checkedPreset({ provider, location, base, protocol }) {
+  if (provider == null || provider === "custom") return {};
+  if (typeof provider !== "string" || !Object.hasOwn(presets, provider))
+    throw Error("Choose a known provider.");
+  const [, template, format, options = {}] = presets[provider];
+  if (
+    options.pattern &&
+    (typeof location !== "string" ||
+      location.length > 90 ||
+      !new RegExp("^(?:" + options.pattern + ")$").test(location))
+  )
+    throw Error("Check the " + options.label + ". Example: " + options.example);
+  if (protocol !== format || base !== template.replace("{location}", location))
+    throw Error(
+      "The selected provider does not match this endpoint. Choose Custom endpoint to change it.",
+    );
+  return options;
+}
+const geminiID = /^[A-Za-z][A-Za-z0-9_.-]{0,299}$/;
 function validate(input, listing = false) {
   const protocol = input.protocol;
-  if (!["chat", "messages", "responses", "ollama"].includes(protocol))
+  if (!["chat", "messages", "responses", "ollama", "gemini"].includes(protocol))
     throw Error("Choose a supported API format.");
   let url;
   try {
@@ -50,8 +229,8 @@ function validate(input, listing = false) {
   if (
     url.username ||
     url.password ||
-    url.search ||
-    url.hash ||
+    url.href.includes("?") ||
+    url.href.includes("#") ||
     !(url.protocol === "https:" || (loopback && url.protocol === "http:"))
   )
     throw Error(
@@ -60,10 +239,23 @@ function validate(input, listing = false) {
   const suffix =
     protocol === "ollama"
       ? /\/api(?:\/(?:chat|tags))?$/
-      : /\/(chat\/completions|messages|responses)$/;
-  const base = url.href.replace(/\/+$/, "").replace(suffix, "");
-  const model = listing ? "" : clean(input.model, 300);
+      : protocol === "gemini"
+        ? /\/models$/
+        : /\/(chat\/completions|messages|responses)$/;
+  const base =
+    url.origin + url.pathname.replace(/\/+$/, "").replace(suffix, "");
+  const options = checkedPreset({ ...input, base });
+  let model = listing ? "" : clean(input.model, 300);
+  if (protocol === "gemini" && !listing) {
+    model = model.replace(/^models\//, "");
+    if (!geminiID.test(model))
+      throw Error("Enter a Google model ID without a path or URL parameters.");
+  }
   return {
+    ...(input.provider && input.provider !== "custom"
+      ? { provider: input.provider }
+      : {}),
+    ...(options.pattern ? { location: input.location } : {}),
     protocol,
     base,
     model,
@@ -82,11 +274,14 @@ function headers(c) {
   if (c.protocol === "messages") {
     h["anthropic-version"] = "2023-06-01";
     if (c.key) h["x-api-key"] = c.key;
-  } else if (c.key) h.Authorization = "Bearer " + c.key;
+  } else if (c.key && c.protocol === "gemini") h["x-goog-api-key"] = c.key;
+  else if (c.key && c.provider === "azure") h["api-key"] = c.key;
+  else if (c.key) h.Authorization = "Bearer " + c.key;
   return h;
 }
 
 async function request(c, route, signal, data) {
+  checkedPreset(c);
   let res;
   try {
     res = await fetch(c.base + route, {
@@ -145,21 +340,98 @@ function parse(s) {
     throw Error("Invalid provider response. Check the API format.");
   }
 }
+// Follow explicit catalog capabilities. Custom endpoints retain their own IDs.
+function supportsText(provider, row) {
+  switch (provider) {
+    case "vercel":
+      return (
+        row?.type === "language" &&
+        ["input", "output"].every((key) => {
+          const modes = row.modalities?.[key];
+          return !Array.isArray(modes) || modes.includes("text");
+        })
+      );
+    case "deepInfra": {
+      const tags = row?.metadata?.tags;
+      return (
+        !Array.isArray(tags) ||
+        tags.includes("chat") ||
+        !tags.some((tag) =>
+          ["embed", "tts", "stt", "video-gen", "image-gen", "rerank"].includes(
+            tag,
+          ),
+        )
+      );
+    }
+    case "openrouter":
+    case "huggingFace": {
+      const modes = row?.architecture?.output_modalities;
+      return !Array.isArray(modes) || modes.includes("text");
+    }
+    case "nvidia": {
+      const routes = row?.supported_endpoints;
+      return (
+        !Array.isArray(routes) ||
+        !routes.length ||
+        routes.some((v) =>
+          ["/v1/chat/completions", "/chat/completions"].includes(v),
+        )
+      );
+    }
+    case "ollamaCloud": {
+      const caps = row?.capabilities;
+      return (
+        !Array.isArray(caps) ||
+        !caps.length ||
+        caps.includes("chat") ||
+        caps.includes("completion")
+      );
+    }
+    default:
+      return true;
+  }
+}
 async function listModels(c) {
+  const options = checkedPreset(c);
+  if (options.manual)
+    throw Error("Enter a model ID from your provider’s console.");
   const route = c.protocol === "ollama" ? "/api/tags" : "/models";
-  const res = await request(c, route, AbortSignal.timeout(20000));
+  const res = await request(
+    options.publicCatalog ? { ...c, key: "" } : c,
+    route,
+    AbortSignal.timeout(20000),
+  );
   const payload = await json(res);
   const rows = Array.isArray(payload)
     ? payload
     : (payload?.data ?? payload?.models);
   const ids = (Array.isArray(rows) ? rows : [])
-    .map((x) => (typeof x === "string" ? x : (x?.id ?? x?.name ?? x?.model)))
+    .filter((x) => supportsText(c.provider, x))
+    .map((x) => {
+      if (c.protocol === "gemini") {
+        const methods = x?.supportedGenerationMethods;
+        if (
+          methods &&
+          (!Array.isArray(methods) || !methods.includes("generateContent"))
+        )
+          return;
+        const name = x?.name;
+        if (
+          typeof name === "string" &&
+          name.startsWith("models/") &&
+          geminiID.test(name.slice(7))
+        )
+          return name.slice(7);
+        return;
+      }
+      return typeof x === "string" ? x : (x?.id ?? x?.name ?? x?.model);
+    })
     .filter(
       (x) =>
         typeof x === "string" &&
         x.length <= 300 &&
         x.trim() &&
-        !/[\u0000-\u001F\u007F]/.test(x),
+        !/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(x),
     )
     .map((x) => x.trim());
   if (!ids.length)
@@ -239,11 +511,22 @@ function extract(o) {
 }
 function formatMessage(c, m) {
   const role = m.role;
-  if (!m.images?.length) return { role, content: m.content };
-  if (!c.images)
+  if (m.images?.length && !c.images)
     throw Error(
       "Enable images for a vision model in Models before sending pictures.",
     );
+  if (c.protocol === "gemini") {
+    const parts = m.content ? [{ text: m.content }] : [];
+    for (const image of m.images || [])
+      parts.push({
+        inlineData: {
+          mimeType: image.mime,
+          data: readFileSync(image.path).toString("base64"),
+        },
+      });
+    return { role: role === "assistant" ? "model" : "user", parts };
+  }
+  if (!m.images?.length) return { role, content: m.content };
   if (c.protocol === "ollama")
     return {
       role,
@@ -282,7 +565,8 @@ async function generate(c, { instructions, messages, signal, onText, helper }) {
     return turn;
   }
   const input = messages.map((m) => formatMessage(c, m));
-  const data = { model: c.model, stream: c.stream !== false };
+  const stream = c.stream !== false;
+  const data = { model: c.model, stream };
   const ollama = c.protocol === "ollama";
   let route = ollama ? "/api/chat" : "/chat/completions";
   if (c.protocol === "messages") {
@@ -296,10 +580,40 @@ async function generate(c, { instructions, messages, signal, onText, helper }) {
     route = "/responses";
     Object.assign(data, { instructions, input, store: false });
   } else data.messages = [{ role: "system", content: instructions }, ...input];
-  const res = await request(c, route, signal, data);
+  let body = data;
+  if (c.protocol === "gemini") {
+    if (!geminiID.test(c.model)) throw Error("Check the Google model ID.");
+    route =
+      "/models/" +
+      c.model +
+      (stream ? ":streamGenerateContent?alt=sse" : ":generateContent");
+    body = { contents: input };
+    if (instructions)
+      body.systemInstruction = { parts: [{ text: instructions }] };
+  }
+  const res = await request(c, route, signal, body);
   let text = "";
-  for await (const event of events(res, data.stream)) {
+  for await (const event of events(res, stream)) {
     let part = extract(event);
+    if (c.protocol === "gemini") {
+      const candidate = event.candidates?.[0];
+      if (candidate?.finishReason === "MAX_TOKENS")
+        throw Error(
+          "The provider stopped before finishing. Ask for a shorter reply.",
+        );
+      if (
+        event.promptFeedback?.blockReason ||
+        (candidate?.finishReason && candidate.finishReason !== "STOP")
+      )
+        throw Error("The model declined this request.");
+      const parts = candidate?.content?.parts;
+      part = Array.isArray(parts)
+        ? parts
+            .filter((p) => !p?.thought && typeof p?.text === "string")
+            .map((p) => p.text)
+            .join("")
+        : "";
+    }
     if (ollama) part = event.message?.content;
     const finalResponse = [
       "response.completed",

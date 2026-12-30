@@ -183,7 +183,8 @@ function macImage(dmg, work) {
   );
 }
 function windowsSetup(exe, work) {
-  const tool = process.env.SEVENZIP || "7zz";
+  const tool =
+    process.env.SEVENZIP || (process.platform === "win32" ? "7z.exe" : "7zz");
   const output = path.join(work, "windows");
   const record = JSON.parse(
     fs.readFileSync(
@@ -260,7 +261,31 @@ function allowedNames(dir) {
       "Unexpected release entry: " + item.name,
     );
 }
+function desktopTarget(platform, arch) {
+  if (platform === "win32" && arch === "x64") return "windows";
+  if (platform === "darwin" && arch === "arm64") return "mac";
+  throw Error("Unsupported desktop verification host.");
+}
 function main() {
+  if (process.argv[2] === "--desktop") {
+    const target = desktopTarget(process.platform, process.arch);
+    const name = packages[target];
+    const source = path.join(release, name);
+    check(fs.lstatSync(source).isFile(), "Expected a regular installer file.");
+    const before = sha(source);
+    const work = fs.mkdtempSync(path.join(build, "verify-"));
+    try {
+      if (target === "windows") windowsSetup(source, work);
+      else macImage(source, work);
+      check(sha(source) === before, "Installer changed during verification.");
+      const line = before + "  " + name + "\n";
+      fs.writeFileSync(source + ".sha256", line);
+      console.log(line.trim());
+    } finally {
+      removeWork(work);
+    }
+    return;
+  }
   check(
     process.platform === "darwin",
     "Check all release artifacts on the packaging Mac.",
@@ -298,14 +323,21 @@ function main() {
     fs.renameSync(temp, path.join(release, sums));
     console.log(lines.trim());
   } finally {
-    // Do not walk or attempt to remove a volume if detaching failed.
-    const mount = path.join(work, "volume");
-    if (
-      !fs.existsSync(mount) ||
-      fs.statSync(mount).dev === fs.statSync(work).dev
-    )
-      fs.rmSync(work, { recursive: true, force: true });
+    removeWork(work);
   }
 }
+function removeWork(work) {
+  // Do not walk or attempt to remove a volume if detaching failed.
+  const mount = path.join(work, "volume");
+  if (!fs.existsSync(mount) || fs.statSync(mount).dev === fs.statSync(work).dev)
+    fs.rmSync(work, { recursive: true, force: true });
+}
 if (require.main === module) main();
-module.exports = { inventory, sha, verifyTree, allowedNames, packages };
+module.exports = {
+  inventory,
+  sha,
+  verifyTree,
+  allowedNames,
+  packages,
+  desktopTarget,
+};

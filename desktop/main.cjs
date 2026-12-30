@@ -23,7 +23,11 @@ const results = require("./results.cjs");
 const { duplicate, reset } = require("./profiles.cjs");
 const { validate, listModels, generate, presets } = require("./models.cjs");
 
-const { checkRelease, targetFor } = require("./compatibility.cjs");
+const {
+  checkRelease,
+  targetFor,
+  desktopRelease,
+} = require("./compatibility.cjs");
 const windows = process.platform === "win32";
 const assets = app.isPackaged
   ? process.resourcesPath
@@ -215,6 +219,7 @@ async function launch({
     infer,
     notify(event, value) {
       if (quitting) return;
+      if (event === "queued") return toast(value);
       if (event === "error") {
         if (windows && value === "Choose a model in Models.") settings();
         return toast(value);
@@ -528,7 +533,7 @@ async function launch({
       if (!response || quitting) return;
       const [release, stable] = await Promise.allSettled([
         fetch(
-          "https://api.github.com/repos/Korrizits/Open-Bot/releases/latest",
+          "https://api.github.com/repos/Korrizits/Open-Bot/releases?per_page=50",
           {
             credentials: "omit",
             redirect: "error",
@@ -536,9 +541,7 @@ async function launch({
           },
         ).then(async (res) => {
           if (!res.ok) throw Error("GitHub is unavailable.");
-          const tag = (await res.json()).tag_name;
-          if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error("Unknown release.");
-          return tag.slice(1);
+          return desktopRelease(await res.json(), targetFor());
         }),
         checkRelease(targetFor()),
       ]);

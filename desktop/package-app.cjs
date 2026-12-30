@@ -50,6 +50,7 @@ const installer = [
   "renderer.cjs",
   "setup/main.cjs",
   "setup/import.cjs",
+  "setup/extract.cjs",
   "setup/preload.cjs",
   "setup/index.html",
   "setup/style.css",
