@@ -116,12 +116,56 @@ private struct RoutineEngine: Inference {
     #expect(f.app.room(f.id)?.posts.count == 2)
 }
 
+@MainActor @Test func backgroundRefreshAdvancesOneLocalOccurrenceAndPreservesDraft() async throws {
+    let f = try RoutineFixture()
+    defer { f.remove() }
+    let now = date("2026-03-25T12:31:00Z")
+    #expect(f.app.state.nextRoutineRefresh(now: friday) == date("2026-03-06T12:30:00Z"))
+    #expect(f.app.state.nextRoutineRefresh(now: now) == now)
+    let run = try #require(try f.app.beginRoutineRefresh(now: now))
+    #expect(run.room == f.id)
+    #expect(try f.app.beginRoutineRefresh(now: now) == nil)
+    await run.task?.value
+    #expect(f.app.refreshStatus(run) == .done)
+    #expect(try f.disk.load().room(f.id)?.draft == f.draft)
+    #expect(f.app.state.nextRoutineRefresh(now: now) == date("2026-03-26T12:30:00Z"))
+    try f.app.change { $0.edit(f.id) { $0.routines[0].activate(false) } }
+    #expect(f.app.state.nextRoutineRefresh(now: now) == nil)
+}
+
+@MainActor @Test func expiredRefreshStopsOnlyItsOwnWorkAndNeverReplays() async throws {
+    let f = try RoutineFixture()
+    defer { f.remove() }
+    let now = date("2026-03-25T12:31:00Z")
+    let run = try #require(try f.app.beginRoutineRefresh(now: now))
+    f.app.expireRoutineRefresh(run)
+    #expect(!f.app.running(f.id))
+    #expect(f.app.refreshStatus(run) == .interrupted)
+    #expect(try f.disk.load().room(f.id)?.runs(of: f.item.id).first?.status == .interrupted)
+    #expect(try f.app.runDueRoutine(now: now) == nil)
+    f.app.editDraft(f.id) { $0 = Draft(text: "Foreground request") }
+    try f.app.send(f.app.prepare(f.id))
+    f.app.expireRoutineRefresh(run)
+    #expect(f.app.running(f.id))
+    await f.app.operation(f.id)?.value
+    #expect(f.app.room(f.id)?.posts.last?.status == .done)
+}
+
+@MainActor @Test func refreshAccountsForInstantLocalCommandsWithoutAnActiveTask() throws {
+    let f = try RoutineFixture("/stats A B C")
+    defer { f.remove() }
+    let run = try #require(try f.app.beginRoutineRefresh(now: date("2026-03-25T12:31:00Z")))
+    #expect(run.task == nil)
+    #expect(f.app.refreshStatus(run) == .done)
+}
+
 @MainActor @Test func automaticRunDoesNotEscalateToPhoneCommandsCloudOrHiddenBots() throws {
     let f = try RoutineFixture()
     defer { f.remove() }
     let now = date("2026-03-25T12:31:00Z")
     for prompt in ["Show my calendar", "Remember my new number", "/note Hi", "Stop", "Look up board games"] {
         try f.app.change { $0.edit(f.id) { $0.routines[0].prompt = prompt } }
+        #expect(f.app.state.nextRoutineRefresh(now: now) == nil)
         #expect(try f.app.runDueRoutine(now: now) == nil)
     }
     try f.app.change {
@@ -141,6 +185,7 @@ private struct RoutineEngine: Inference {
     }
     #expect(try f.app.runDueRoutine(now: now) == nil)
     let manual = try f.app.prepareRoutine(f.item, in: f.id)
+    #expect(f.app.state.nextRoutineRefresh(now: now) == nil)
     #expect(manual.turn.remote == [model])
     #expect(throws: BotError.self) { try f.app.runRoutine(manual) }
     #expect(f.app.room(f.id)?.posts.isEmpty == true)

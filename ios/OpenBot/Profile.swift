@@ -70,6 +70,7 @@ struct Profile: View {
                     .lineLimit(3...12).accessibilityIdentifier("profile.instructions")
                 }
                 if !creating, let current = app.room(profile.id) {
+                    ReplyAlerts(room: current.id)
                     Section {
                         NavigationLink {
                             BotLibrary(id: current.id, thread: thread)

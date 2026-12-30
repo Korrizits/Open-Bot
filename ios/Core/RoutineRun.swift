@@ -59,7 +59,7 @@ extension Routine {
         }.min()
     }
 
-    // Catch up only the most recent occurrence on foreground activation.
+    // Catch up only the most recent occurrence on activation or refresh.
     // The cursor is advanced atomically with the outgoing post, before the
     // first token. Relaunches, cancellation and failures never duplicate it.
     func due(at now: Date, calendar: Calendar = .current) -> Date? {
@@ -114,7 +114,49 @@ struct RoutineTurn: Equatable {
     let scheduled: Date?
 }
 
+extension Workspace {
+    func nextRoutineRefresh(now: Date = Date()) -> Date? {
+        var earliest: Date?
+        for room in rooms where !room.hidden && !room.isGroup && room.modelID == nil {
+            for item in room.routines where item.enabled && item.isLocal {
+                guard let cursor = item.checkedThrough,
+                    (try? item.validateLocal(in: room, workspace: self)) != nil,
+                    let next = item.next(after: cursor)
+                else { continue }
+                let candidate = max(now, next)
+                earliest = min(earliest ?? candidate, candidate)
+            }
+        }
+        return earliest
+    }
+}
+
+struct RoutineRefreshRun {
+    let room: UUID
+    let receipt: RoutineReceipt
+    let token: UUID?
+    let task: Task<Void, Never>?
+}
+
 extension Workshop {
+    func beginRoutineRefresh(now: Date = Date()) throws -> RoutineRefreshRun? {
+        guard let id = try runDueRoutine(now: now),
+            let receipt = room(id)?.posts.last?.routine
+        else { return nil }
+        let work = active[id]
+        return RoutineRefreshRun(room: id, receipt: receipt, token: work?.token, task: work?.task)
+    }
+
+    func refreshStatus(_ run: RoutineRefreshRun) -> Post.Status? {
+        room(run.room)?.runs(of: run.receipt.routineID, active: running(run.room))
+            .first(where: { $0.id == run.receipt.id })?.status
+    }
+
+    func expireRoutineRefresh(_ run: RoutineRefreshRun) {
+        guard let token = run.token, active[run.room]?.token == token else { return }
+        stop(run.room)
+    }
+
     func prepareRoutine(_ item: Routine, in id: UUID, scheduled: Date? = nil) throws -> RoutineTurn {
         guard var room = state.room(id), room.routines.contains(item) else {
             throw BotError("This routine changed. Reopen it and try again.")
@@ -136,7 +178,7 @@ extension Workshop {
     }
 
     // No daemon, remote fallback, implicit grants, or edits to the composer.
-    // Only a single on-device run starts at a time while the app is active.
+    // Only a single on-device run starts at a time.
     @discardableResult func runDueRoutine(now: Date = Date()) throws -> UUID? {
         guard active.isEmpty else { return nil }
         for room in state.rooms where !room.isGroup && !room.hidden && room.modelID == nil {

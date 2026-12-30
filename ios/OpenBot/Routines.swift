@@ -75,6 +75,7 @@ enum RoutineScheduler {
                     }
                 }
             }
+            RoutineRefresh.schedule(app.state)
         } catch {
             cancel(item)
             if let current = app.room(id)?.routines.first(where: { $0.id == input.id }) {
@@ -119,6 +120,7 @@ struct Routines: View {
                                     state.edit(id) { $0.routines.removeAll { $0.id == item.id } }
                                 }
                                 RoutineScheduler.cancel(item)
+                                RoutineRefresh.schedule(app.state)
                             } catch { problem = error.localizedDescription }
                         }
                     }
@@ -130,7 +132,7 @@ struct Routines: View {
                 }.accessibilityIdentifier("routine.add")
             } footer: {
                 Text(
-                    "Choose a reminder or let a local model run the prompt while Open Bot is open. Swipe a routine to delete it."
+                    "Choose a reminder or run a prompt on this iPhone. iOS decides when background refresh is available. Swipe a routine to delete it."
                 )
             }
         }
@@ -188,7 +190,7 @@ struct RoutineEditor: View {
                 } footer: {
                     Text(
                         routine.isLocal
-                            ? "Open Bot runs this prompt with an on-device model while the app is open. If you miss several runs, only the latest runs when you return. Other bots, websites and iPhone apps stay out of scheduled runs."
+                            ? "Runs on this iPhone while Open Bot is open or when iOS allows background refresh and your data is unlocked. Timing isn’t guaranteed. Only the latest missed run catches up. Other bots, websites and iPhone apps stay out of scheduled runs."
                             : "Tap the notification to open this routine. Your draft stays in chat until you send it."
                     )
                 }

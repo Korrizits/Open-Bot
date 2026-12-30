@@ -108,6 +108,7 @@ import Foundation
 
     func followReply(_ app: Workshop, room: UUID) {
         guard let operation = app.operation(room) else { return }
+        ReplyBackground.follow(app, room: room)
         let token = begin(.reply, room: room, phase: .thinking) { [weak app] _ in app?.stop(room) }
         Task {
             await operation.value
