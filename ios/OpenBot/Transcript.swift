@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ThreadView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
     let room: Room
     let startAt: UUID?
     let thread: UUID?
@@ -51,11 +53,19 @@ struct ThreadView: View {
         let citations = TranscriptSources(room.posts)
         ScrollViewReader { scroll in
             ScrollView {
-                LazyVStack(spacing: 15) {
-                    ForEach(visiblePosts) { post in
-                        VStack(spacing: 14) {
-                            if showsTime(post) {
-                                Text(stamp(post.date)).font(.caption).foregroundStyle(.secondary)
+                LazyVStack(spacing: 12) {
+                    ForEach(visiblePosts.enumerated(), id: \.element.id) { offset, post in
+                        // visiblePosts only trims the tail, so the previous post
+                        // is available without scanning the chat for each row.
+                        let previous = offset > 0 ? room.posts[offset - 1] : nil
+                        let stamped = showsTime(post, after: previous)
+                        VStack(spacing: 18) {
+                            if stamped {
+                                Text(stamp(post.date))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: .infinity)
                             }
                             row(post, citations: citations[post.id])
                             if post.id == thread {
@@ -67,6 +77,7 @@ struct ThreadView: View {
                                 .accessibilityIdentifier("thread.divider")
                             }
                         }
+                        .padding(.top, previous != nil && (stamped || previous?.role != post.role) ? 12 : 0)
                         .id(post.id)
                     }
                     if let browserSummary {
@@ -75,8 +86,8 @@ struct ThreadView: View {
                     Color.clear.frame(height: 1).id("latest")
                 }
                 .disabled(browsing)
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
+                .padding(.horizontal, 11)
+                .padding(.top, 16)
             }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -132,7 +143,7 @@ struct ThreadView: View {
                         followsLatest = true
                         withAnimation(reduced ? nil : .snappy) { scroll.scrollTo("latest", anchor: .bottom) }
                     } label: {
-                        Image(systemName: "arrow.down").frame(width: 42, height: 42).glassEffect(
+                        Image(systemName: "arrow.down").frame(width: 44, height: 44).glassEffect(
                             .regular.interactive(), in: .circle)
                     }
                     .buttonStyle(.plain).padding(12).accessibilityLabel("Jump to latest")
@@ -225,9 +236,10 @@ struct ThreadView: View {
         .onDisappear { player.stop() }
     }
 
-    private func showsTime(_ post: Post) -> Bool {
-        guard let index = room.posts.firstIndex(where: { $0.id == post.id }), index > 0 else { return true }
-        return post.date.timeIntervalSince(room.posts[index - 1].date) > 900
+    private func showsTime(_ post: Post, after previous: Post?) -> Bool {
+        guard let previous else { return true }
+        return post.date.timeIntervalSince(previous.date) > 900
+            || !Calendar.current.isDate(post.date, inSameDayAs: previous.date)
     }
 
     private func stamp(_ date: Date) -> String {
@@ -242,8 +254,8 @@ struct ThreadView: View {
     private func row(_ post: Post, citations: [WebSource]) -> some View {
         let outgoing = post.role == .user
         return HStack(alignment: .bottom, spacing: 0) {
-            if outgoing { Spacer(minLength: 55) }
-            VStack(alignment: outgoing ? .trailing : .leading, spacing: 6) {
+            if outgoing { Spacer(minLength: typeSize.isAccessibilitySize ? 16 : 78) }
+            VStack(alignment: outgoing ? .trailing : .leading, spacing: 8) {
                 if outgoing, let run = post.routine {
                     Button {
                         scheduled = RoutineRoute(id: run.routineID, room: room.id)
@@ -256,10 +268,12 @@ struct ThreadView: View {
                 if let stamp = post.delegation {
                     BotMessageLink(chat: room.id, post: post, stamp: stamp, navigate: navigate)
                 } else if room.isGroup, let name = post.authorName {
-                    HStack(spacing: 5) {
-                        if let author = app.room(post.author) { Portrait(room: author, size: 18) }
-                        Text(name).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    }.padding(.leading, 6)
+                    HStack(spacing: 6) {
+                        if let author = app.room(post.author) {
+                            Portrait(room: author, size: 22).accessibilityHidden(true)
+                        }
+                        Text(verbatim: name).font(.footnote.weight(.semibold))
+                    }.padding(.leading, 8)
                 }
                 if let quote = room.post(post.quote) {
                     HStack {
@@ -275,8 +289,9 @@ struct ThreadView: View {
                         show(file)
                     } label: {
                         AttachmentChip(file: file)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
-                            .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 17))
+                            .modifier(TranscriptCard())
                     }.buttonStyle(.plain)
                         .contextMenu { menu(post) }
                 }
@@ -329,14 +344,17 @@ struct ThreadView: View {
                     .font(.caption.weight(.medium))
                 }
             }
-            if !outgoing { Spacer(minLength: 34) }
+            if !outgoing { Spacer(minLength: typeSize.isAccessibilitySize ? 12 : 34) }
         }
         .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private func bubble(_ post: Post, outgoing: Bool) -> some View {
-        let background = outgoing ? Color.primary : Color.primary.opacity(colorScheme == .dark ? 0.125 : 0.055)
-        let foreground = outgoing ? Color(uiColor: .systemBackground) : .primary
+        let dark = colorScheme == .dark
+        let incoming = Color(white: dark ? 0.14 : 0.945)
+        let background = outgoing ? Color(white: dark ? 0.96 : 0.055) : incoming
+        let foreground = outgoing ? (dark ? Color.black : Color.white) : Color.primary
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         Group {
             if post.text.isEmpty {
                 HStack(spacing: 8) {
@@ -357,10 +375,15 @@ struct ThreadView: View {
         .font(.body)
         .foregroundStyle(foreground)
         .tint(.blue)
-        .lineSpacing(2)
-        .padding(.horizontal, 15).padding(.vertical, 10)
-        .background(background, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: 21))
+        .lineSpacing(1)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(background, in: shape)
+        .overlay {
+            if contrast == .increased && !outgoing {
+                shape.strokeBorder(.secondary, lineWidth: 1).allowsHitTesting(false)
+            }
+        }
+        .contentShape(.contextMenuPreview, shape)
         .accessibilityIdentifier("message." + post.role.rawValue)
     }
 
@@ -450,6 +473,27 @@ struct ThreadView: View {
                 Label(post.delegation == nil ? "Try again" : "Review again", systemImage: "arrow.clockwise")
             }
         }
+    }
+}
+
+struct TranscriptCard: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        content
+            .background {
+                shape
+                    .fill(Color(uiColor: scheme == .dark ? .secondarySystemBackground : .systemBackground))
+                    .shadow(color: .black.opacity(0.045), radius: 4, y: 2)
+                    .overlay {
+                        shape.strokeBorder(
+                            Color.primary.opacity(contrast == .increased ? 0.55 : scheme == .dark ? 0.17 : 0.09),
+                            lineWidth: 1)
+                    }
+            }
+            .contentShape(shape)
     }
 }
 
