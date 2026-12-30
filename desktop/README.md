@@ -145,9 +145,13 @@ After a public Mac build, `npm run desktop:smoke:setup` verifies first launch an
 
 Set `OPENBOT_TEST_EXECUTABLE` to the absolute path of the packaged `Open Bot.exe` and `OPENBOT_TEST_SOURCE` to a matching, authorized Windows vendor installer or application archive. Run `npm run desktop:smoke:setup` to exercise import, restart, cache rejection and recovery. Run `npm run desktop:behavior` to test the workspace against a loopback model fixture. Both commands use disposable profiles. Set `OPENBOT_TEST_WEB=1` for the optional live public-site comparison. If the host exports `ELECTRON_RUN_AS_NODE`, remove it from the test shell before launching Electron.
 
+For a Windows offline build, set `OPENBOT_TEST_WIN_OFFLINE=1` when running the setup check with a local installer. The test also asks a fresh workspace a question with the renderer offline. Run `node desktop/test/offline-smoke.cjs <extracted-resources/Offline>` to test the helper directly, including cancellation and recovery.
+
 ## Release verification
 
 Verify each desktop installer on its host with `node desktop/verify-release.cjs --desktop`. Use the official 7-Zip executable on Windows via `SEVENZIP`. Some compatible tools add synthetic archive files. Stage the two verified installers and the verified iPhone package together and publish a single SHA256SUMS.txt under the shared version tag.
+
+Follow the [combined release procedure](../scripts/RELEASE.md) to check the receipts and prepare one download folder after native verification.
 
 ### Verify the complete release on a Mac
 

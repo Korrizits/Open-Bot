@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.8.0 · Windows, macOS and iPhone
+
+- Download all three builds and one SHA-256 checksum list from the same release. Existing desktop and iPhone releases remain available for older installations.
+- Start a fresh Windows workspace with the included Qwen model. Existing workspaces keep their model choices. Desktop first launch still requires a verified interface import.
+- Import compatible GGUF models on iPhone, assign them to bots and share selected files with teammates. The bundled model works offline without an account.
+- Choose among 40 iPhone provider presets. Hosted connections use the phone's embedded CLIProxyAPI translation library and need internet access. Incomplete replies retain the text received before a provider's output limit.
+- Use the iPhone browser to search within a site and calculate totals from a table. Review a Mail draft and discard it without sending.
+
 ## Desktop 0.4.0
 
 - Keep cookies and site storage for selected chats. Temporary browsing remains the default. Link prompts identify the chat and disclose saved sessions.

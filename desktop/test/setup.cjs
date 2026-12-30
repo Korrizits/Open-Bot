@@ -15,7 +15,10 @@ const executablePath =
   );
 const local = process.env.OPENBOT_TEST_SOURCE;
 const download = process.env.OPENBOT_TEST_DOWNLOAD === "1";
+const offline = windows && process.env.OPENBOT_TEST_WIN_OFFLINE === "1";
 async function testSetup() {
+  if (offline && (!local || download))
+    throw Error("Use OPENBOT_TEST_SOURCE without downloads for offline setup.");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-install-"));
   const profile = path.join(
     root,
@@ -83,6 +86,16 @@ async function testSetup() {
     if (!local && !download) return;
     await complete();
     const prompt = p.getByLabel("Prompt", { exact: true }).first();
+    if (offline) {
+      await p.context().setOffline(true);
+      await prompt.fill("What is the capital of France? Answer in one word.");
+      await prompt.press("Enter");
+      await p
+        .getByText(/\bParis\b/i)
+        .first()
+        .waitFor({ timeout: 90000 });
+      console.log("✓ Fresh workspace answered using the bundled model");
+    }
     await prompt.fill("Remember that I prefer short answers");
     await prompt.press("Enter");
     await p.getByText("I’ll remember that for this bot.").first().waitFor();
