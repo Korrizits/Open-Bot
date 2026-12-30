@@ -37,6 +37,8 @@ If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load 
 
 When you update, keep the same signing account and app identifier. Deleting the old app can remove your local workspace. If signing fails, review the reported certificate or provisioning limit before changing any signing settings.
 
+**Check for updates.** Open **Settings → App updates** to check the latest stable release on GitHub. Automatic checks are off by default. When enabled, Open Bot checks when the app becomes active, at most once a day. The request sends no chats, model keys or files. A banner in the conversation list links to the release when a newer iPhone IPA is available. Dismissing the banner hides that version only. A sideloaded iPhone app cannot sign and install its own replacement. Install the new IPA over the existing app using the steps above.
+
 On first launch, tap **Use on device**. For a quick offline check, select **Qwen 2.5** under the bot's name, save, disconnect from the network and ask a short question. The weights are included in the app.
 
 ### Build from source with Xcode
@@ -212,7 +214,7 @@ ios/Scripts/test-offline-model.sh
 ios/Scripts/test-optional-model.sh
 OPENBOT_IOS_SPEECH=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --filter memoRecording
 ios/Scripts/package.sh
-ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.9.0-iPhone-unsigned.ipa
+ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.10.0-iPhone-unsigned.ipa
 ```
 
 - The Node harness provides a temporary loopback fixture for the five protocols, including stream decoding, model lists and rejected redirects. `--all` includes the Swift suite. `OPENBOT_IOS_APPLE=1` opts into a real request to the Mac’s on-device model. Node is only a test tool.

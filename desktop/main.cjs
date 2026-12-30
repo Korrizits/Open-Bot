@@ -330,6 +330,8 @@ async function launch({
         })),
       },
       { label: "Connect or manage models…", click: () => settings() },
+      { label: "Check for updates…", click: updates },
+      automaticItem(),
       { type: "separator" },
       {
         label: "Bot instructions…",
@@ -517,6 +519,94 @@ async function launch({
     }
   });
   const stop = () => c.stop(store.get("selected"));
+  const updater = require("./updates.cjs");
+  const updateDir = path.join(profile, "updates");
+  const preference = path.join(updateDir, "automatic");
+  const installed =
+    packagedSetup &&
+    (windows
+      ? process.arch === "x64" &&
+        !!process.env.LOCALAPPDATA &&
+        path.dirname(process.execPath).toLowerCase() ===
+          path
+            .join(process.env.LOCALAPPDATA, "Programs", "Open Bot Desktop")
+            .toLowerCase()
+      : process.arch === "arm64" &&
+        [
+          "/Applications",
+          path.join(app.getPath("home"), "Applications"),
+        ].includes(path.resolve(process.execPath, "../../../..")) &&
+        path.basename(path.resolve(process.execPath, "../../..")) ===
+          "Open Bot.app");
+  let automatic = installed && fs.existsSync(preference);
+  let pending = null,
+    download = null;
+  async function stageUpdate() {
+    if (!installed || quitting || pending || download) return;
+    download = new AbortController();
+    try {
+      const update = await updater.check({
+        dir: updateDir,
+        current: require("./package.json").version,
+        signal: download.signal,
+      });
+      if (update && !download.signal.aborted && !quitting) {
+        pending = update;
+        toast(
+          "Open Bot " +
+            update.version +
+            " is verified and will install when you quit.",
+        );
+      }
+    } catch {
+      if (!quitting && !download.signal.aborted)
+        toast(
+          "Update unavailable or could not be verified. Your installation is unchanged.",
+        );
+    } finally {
+      download = null;
+    }
+  }
+  function automaticItem() {
+    return {
+      id: "openbot-auto",
+      label: "Automatic updates on quit",
+      type: "checkbox",
+      enabled: installed,
+      checked: automatic,
+      click(item) {
+        try {
+          fs.mkdirSync(updateDir, { recursive: true, mode: 0o700 });
+          if (item.checked) fs.writeFileSync(preference, "enabled");
+          else fs.rmSync(preference, { force: true });
+          automatic = item.checked;
+          if (automatic) void stageUpdate();
+          else {
+            download?.abort();
+            if (pending) fs.rmSync(pending.file, { force: true });
+            pending = null;
+          }
+        } catch {
+          toast("Could not change automatic updates.");
+        }
+        const entry =
+          Menu.getApplicationMenu()?.getMenuItemById("openbot-auto");
+        if (entry) entry.checked = automatic;
+      },
+    };
+  }
+  const updateTimer = setInterval(
+    () => {
+      if (automatic) void stageUpdate();
+    },
+    24 * 60 * 60 * 1000,
+  );
+  updateTimer.unref();
+  app.once("will-quit", () => {
+    clearInterval(updateTimer);
+    download?.abort();
+    if (pending) updater.install(pending);
+  });
   let checking = false;
   async function updates() {
     if (checking) return;
@@ -548,9 +638,17 @@ async function launch({
         checkRelease(targetFor()),
       ]);
       if (quitting) return;
+      const available =
+        installed &&
+        release.value &&
+        updater.newer(release.value, version) &&
+        !pending &&
+        !download;
       const update = await dialog.showMessageBox(win, {
         type: "info",
-        buttons: ["Done", "Open releases"],
+        buttons: available
+          ? ["Done", "Open releases", "Install on quit"]
+          : ["Done", "Open releases"],
         cancelId: 0,
         defaultId: 0,
         message: "Release versions",
@@ -567,8 +665,16 @@ async function launch({
           (stable.value
             ? stable.value + " from the vendor"
             : "Check unavailable") +
-          "\n\nOnly reviewed versions can be loaded. Updates are installed manually.",
+          "\n\n" +
+          (pending
+            ? "Open Bot " + pending.version + " will install on quit."
+            : download
+              ? "Downloading and verifying the update."
+              : available
+                ? "Install on quit downloads and verifies Open Bot now. The interface is managed separately."
+                : "Only reviewed interface versions can be loaded."),
       });
+      if (update.response === 2) void stageUpdate();
       if (update.response === 1)
         await shell.openExternal(
           "https://github.com/Korrizits/Open-Bot/releases",
@@ -635,6 +741,7 @@ async function launch({
         submenu: [
           { role: "about" },
           { label: "Check for updates…", click: updates },
+          automaticItem(),
           { type: "separator" },
           {
             label: "Models…",
@@ -739,6 +846,7 @@ async function launch({
   });
   if (!hidden) win.once("ready-to-show", () => win.show());
   await win.loadFile(path.join(dir, "index.html"));
+  if (automatic) void stageUpdate();
   if (windows && !hidden && !store.models().length) settings();
   return {
     win,

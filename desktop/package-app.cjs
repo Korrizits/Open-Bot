@@ -6,6 +6,7 @@ const { createHash } = require("node:crypto");
 const manifest = require("./package.json");
 const common = [
   "main.cjs",
+  "updates.cjs",
   "compatibility.cjs",
   "alerts.cjs",
   "models.cjs",
