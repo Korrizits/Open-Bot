@@ -152,6 +152,7 @@ private struct MailPreview: Identifiable {
 
 private struct EditMailDraft: View {
     @State private var value: MailDraft
+    @State private var choosingFile = false
     @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
     let save: (MailDraft) throws -> Void
@@ -179,7 +180,7 @@ private struct EditMailDraft: View {
                 } footer: {
                     Text("Save keeps your changes in this chat. Review in Mail to choose recipients and send.")
                 }
-                MailFiles(room: room, selected: $value.files)
+                MailFiles(room: room, selected: $value.files, choosing: $choosingFile)
             }
             .navigationTitle("Edit draft").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -194,6 +195,11 @@ private struct EditMailDraft: View {
                 }
             }
             .problem($problem)
+        }
+        // A form may recycle its attachment section while presenting the picker.
+        // Keep the presentation alive for the lifetime of the editor.
+        .sheet(isPresented: $choosingFile) {
+            ChooseMailFile(room: room, selected: $value.files)
         }
     }
 }

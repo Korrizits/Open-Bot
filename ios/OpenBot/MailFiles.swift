@@ -26,7 +26,7 @@ struct MailFiles: View {
     @Environment(Workshop.self) private var app
     let room: UUID
     @Binding var selected: [MailAttachment]?
-    @State private var choosing = false
+    @Binding var choosing: Bool
 
     var body: some View {
         Section {
@@ -53,13 +53,10 @@ struct MailFiles: View {
                 "Mail includes full file copies and saved pages as Markdown. Sharing the draft as text leaves out these attachments."
             )
         }
-        .sheet(isPresented: $choosing) {
-            ChooseMailFile(room: room, selected: $selected)
-        }
     }
 }
 
-private struct ChooseMailFile: View {
+struct ChooseMailFile: View {
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     let room: UUID
