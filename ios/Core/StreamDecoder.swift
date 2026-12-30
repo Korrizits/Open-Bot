@@ -12,6 +12,7 @@ struct StreamDecoder {
     private var event: [String] = []
     private(set) var text = ""
     private(set) var ended = false
+    private(set) var truncated = false
 
     init(contentType: String?, streaming: Bool, limit: Int = 8 * 1024 * 1024) {
         let type = (contentType ?? "").lowercased().split(separator: ";").first ?? ""
@@ -39,6 +40,9 @@ struct StreamDecoder {
                 if !event.isEmpty { _ = try flush() }
             }
             ended = true
+        }
+        if truncated {
+            throw BotError("The provider stopped before finishing. Ask for a shorter reply.")
         }
         if requireCompletion && !completed {
             throw BotError("The GPT stream ended early. Review the partial reply and try again.")
@@ -81,12 +85,20 @@ struct StreamDecoder {
             throw BotError("Invalid provider response. Check the API format.")
         }
         let type = value["type"] as? String ?? ""
-        if (value["error"] != nil && !(value["error"] is NSNull)) || value["status"] as? String == "failed"
-            || ["response.failed", "response.incomplete", "error"].contains(type)
+        let response = value["response"] as? Object
+        if Self.failed(value) || response.map(Self.failed) == true || ["response.failed", "error"].contains(type)
         {
             // Provider errors can echo a secret or prompt. Never persist them.
             throw BotError("The provider couldn’t finish. Check the input length and model settings.")
         }
+        let full = response ?? value
+        let incomplete = type == "response.incomplete" || full["status"] as? String == "incomplete"
+        if incomplete, (full["incomplete_details"] as? Object)?["reason"] as? String == "content_filter" {
+            throw BotError("The selected model declined this request.")
+        }
+        let stop = value["stop_reason"] as? String ?? (value["delta"] as? Object)?["stop_reason"] as? String
+        var limited = incomplete || stop == "max_tokens" || stop == "model_context_window_exceeded"
+            || value["done_reason"] as? String == "length"
         if type == "response.completed" {
             completed = true
             ended = true
@@ -99,6 +111,7 @@ struct StreamDecoder {
         } else if type == "content_block_start" {
             fragment = (value["content_block"] as? Object)?["text"] as? String
         } else if let candidates = value["candidates"] as? [Object], let candidate = candidates.first {
+            if candidate["finishReason"] as? String == "MAX_TOKENS" { limited = true }
             if let reason = candidate["finishReason"] as? String,
                 ["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION", "SPII"].contains(reason)
             {
@@ -113,6 +126,7 @@ struct StreamDecoder {
         } else if (value["promptFeedback"] as? Object)?["blockReason"] != nil {
             throw BotError("The selected model declined this request.")
         } else if let choice = (value["choices"] as? [Object])?.first {
+            if choice["finish_reason"] as? String == "length" { limited = true }
             if choice["finish_reason"] as? String == "content_filter" {
                 throw BotError("The selected model declined this request.")
             }
@@ -122,12 +136,17 @@ struct StreamDecoder {
             fragment = message["content"] as? String
             if value["done"] as? Bool == true { ended = true }
         } else if text.isEmpty {
-            let full = (value["response"] as? Object) ?? value
             if let parts = full["output"] as? [Object] {
                 fragment = parts.compactMap { Self.content($0["content"]) }.joined(separator: "\n")
             } else {
                 fragment = full["output_text"] as? String ?? Self.content(full["content"])
             }
+        }
+        // A terminal event can contain the final text. Keep that fragment and
+        // reject the reply at finish(), before it can become a successful turn.
+        if limited {
+            truncated = true
+            ended = true
         }
         guard let fragment, !fragment.isEmpty else { return false }
         guard text.utf8.count + fragment.utf8.count <= 512 * 1024 else {
@@ -135,6 +154,10 @@ struct StreamDecoder {
         }
         text += fragment
         return true
+    }
+
+    private static func failed(_ value: Object) -> Bool {
+        (value["error"] != nil && !(value["error"] is NSNull)) || value["status"] as? String == "failed"
     }
 
     private static func content(_ value: Any?) -> String? {

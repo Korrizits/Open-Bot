@@ -329,7 +329,13 @@ final class DirectSession: NSObject, URLSessionTaskDelegate, Sendable {
                 if decoder.ended { break }
             }
             try Task.checkCancellation()
-            return try decoder.finish(requireCompletion: connection.gateway != nil)
+            do {
+                return try decoder.finish(requireCompletion: connection.gateway != nil)
+            } catch {
+                // Flush the last throttled snapshot, including plain JSON replies.
+                if decoder.truncated && !decoder.text.isEmpty { await update(decoder.text) }
+                throw error
+            }
         } catch let error as BotError {
             throw error
         } catch {
