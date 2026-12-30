@@ -2,6 +2,9 @@ import SwiftUI
 
 struct PageBody: View {
     let text: String
+    let chat: UUID
+    let thread: UUID?
+    @State private var browse: WebIntent?
     @State private var link: SiteReference?
 
     var body: some View {
@@ -26,10 +29,15 @@ struct PageBody: View {
             \.openURL,
             OpenURLAction { url in
                 guard let reference = SiteReference(url) else { return .discarded }
+                if let intent = WebIntent.documentLink(url) {
+                    browse = intent
+                    return .handled
+                }
                 link = reference
                 return .handled
             }
         )
+        .sheet(item: $browse) { WebResearchView(roomID: chat, intent: $0, thread: thread) }
         .alert("Open in your browser?", isPresented: .hasValue($link), presenting: link) { destination in
             Button("Open") { UIApplication.shared.open(destination.url) }
             Button("Cancel", role: .cancel) {}
