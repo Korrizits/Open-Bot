@@ -162,6 +162,8 @@ test(
             OPENBOT_TEST_EXECUTABLE: executable,
             OPENBOT_TEST_DOWNLOAD: "0",
             OPENBOT_TEST_SOURCE: "",
+            // This fixture only packages the setup screen, without Qwen or UI assets.
+            OPENBOT_TEST_WIN_OFFLINE: "0",
           },
         },
       );
