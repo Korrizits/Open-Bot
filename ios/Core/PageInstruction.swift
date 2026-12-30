@@ -53,7 +53,7 @@ enum PageInstruction: Equatable, Sendable {
 
     /// Explicit on-page work only. Never interpret page text embedded in a
     /// search query, quotation, multi-line paste, negation or conditional.
-    static func plan(_ question: String) -> [Self] {
+    static func clauses(in question: String) -> [String] {
         guard question.utf8.count <= 4_096, !question.contains(where: \.isNewline) else { return [] }
         let input = WebPhrasing.request(question).replacingOccurrences(of: "’", with: "'")
         guard !input.isEmpty, !input.lowercased().hasPrefix("search "),
@@ -88,7 +88,7 @@ enum PageInstruction: Equatable, Sendable {
         }
         guard quote == nil else { return [] }
         clauses.append(value.trimmed)
-        var result = [Self]()
+        var result = [String]()
         for clause in clauses where !clause.isEmpty {
             var instruction = clause
             for lead in ["and ", "then ", "please "] where instruction.key.hasPrefix(lead) {
@@ -101,12 +101,35 @@ enum PageInstruction: Equatable, Sendable {
             }) {
                 return []
             }
-            if let step = parse(instruction) {
-                result.append(step)
-                if result.count > 3 { return [] }
-            }
+            result.append(instruction)
         }
         return result
+    }
+
+    static func plan(_ question: String) -> [Self] {
+        let moves = clauses(in: question).compactMap(parse)
+        return moves.count <= 3 ? moves : []
+    }
+
+    /// Bind each move to the number of explicit links already traversed.
+    /// Never run the remaining moves on an earlier page if parsing disagrees.
+    static func stages(in question: String, route: [String]) -> [[Self]]? {
+        guard !route.isEmpty, route.count < WebSource.maximum else { return nil }
+        var pages = [[Self]](repeating: [], count: route.count + 1)
+        var position = 0
+        for clause in clauses(in: question) {
+            let links = BrowserObservation.namedLinks(in: clause)
+            if let move = parse(clause) {
+                guard links.isEmpty else { return nil }
+                pages[position].append(move)
+            }
+            for link in links {
+                guard route.indices.contains(position), route[position] == link else { return nil }
+                position += 1
+            }
+        }
+        guard position == route.count, pages.flatMap({ $0 }).count <= 3 else { return nil }
+        return pages
     }
 
     private static func parse(_ clause: String) -> Self? {

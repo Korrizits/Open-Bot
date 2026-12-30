@@ -12,6 +12,7 @@ import WebKit
     private(set) var paused = false
     private(set) var step: Int = 0
     private var pageMoves: PageMoveProgress<WebDocument>?
+    private var stages: [[PageInstruction]] = []
     @ObservationIgnored private var moveHost: String?
     @ObservationIgnored private var current: Task<Void, Never>?
     @ObservationIgnored private var runID = UUID()
@@ -48,12 +49,22 @@ import WebKit
             }
             calculation = metric
             readingOrder = order
-            if !instructions.isEmpty || document != nil {
+            let route = BrowserObservation.namedLinks(in: question)
+            if !instructions.isEmpty, initial != nil, !route.isEmpty {
+                guard metric == nil, let pages = PageInstruction.stages(in: question, route: route),
+                    pages.flatMap({ $0 }) == instructions, pages.count <= limit
+                else {
+                    status = "Check the link order and page limit before continuing."
+                    return
+                }
+                stages = pages
+                prepareStage(0, at: initial)
+            } else if !instructions.isEmpty || document != nil {
                 pageMoves = PageMoveProgress(instructions, document: document)
                 moveHost = initial?.host?.lowercased()
             }
             trail = BrowserTrail(
-                question: question, limit: instructions.isEmpty && metric == nil ? limit : 1,
+                question: question, limit: (instructions.isEmpty || !stages.isEmpty) && metric == nil ? limit : 1,
                 useNamedLinks: order == nil && search == nil && initial != nil)
         } else if let pageMoves, initial != nil || !pageMoves.canResume(on: browser.currentDocument) {
             status = "Cancel and start again to review the page controls."
@@ -160,6 +171,7 @@ import WebKit
                     guard let link = progress.follow(choice, from: observation) else { break }
                     self.trail = progress
                     self.status = "Following “" + String(link.name.prefix(60)) + "”"
+                    self.prepareStage(self.step, at: link.url)
                     browser.visit(link.url, userDestination: false)
                 }
                 try self.validate(token, app: app, room: room, thread: thread)
@@ -174,6 +186,12 @@ import WebKit
                 }
             }
         }
+    }
+
+    private func prepareStage(_ index: Int, at url: URL?) {
+        guard stages.indices.contains(index) else { return }
+        pageMoves = PageMoveProgress(stages[index], document: nil)
+        moveHost = url?.host?.lowercased()
     }
 
     private func validate(_ token: UUID, app: Workshop, room: Room, thread: UUID?) throws {
@@ -210,6 +228,7 @@ import WebKit
         readingOrder = nil
         calculation = nil
         pageMoves = nil
+        stages = []
         moveHost = nil
         thumbnails = [:]
         paused = false

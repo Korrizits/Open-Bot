@@ -482,6 +482,18 @@ struct WebResearchView: View {
                                 "Uses one complete table with a matching column. Check which rows the page includes."
                             )
                             .font(.footnote).foregroundStyle(.secondary)
+                        } else if !requestedMoves.isEmpty,
+                            let pages = PageInstruction.stages(
+                                in: intent.question, route: BrowserObservation.namedLinks(in: intent.question))
+                        {
+                            ForEach(pages.indices, id: \.self) { index in
+                                if index > 0 {
+                                    let links = BrowserObservation.namedLinks(in: intent.question)
+                                    Label("Follow “\(links[index - 1])”", systemImage: "link")
+                                        .font(.subheadline)
+                                }
+                                if !pages[index].isEmpty { PageInstructionList(moves: pages[index]) }
+                            }
                         } else if !requestedMoves.isEmpty {
                             PageInstructionList(moves: requestedMoves)
                             Text(
@@ -495,6 +507,7 @@ struct WebResearchView: View {
                             Picker("Maximum pages", selection: $limit) {
                                 Text("1 page").tag(1)
                                 Text("2 pages").tag(2)
+                                Text("3 pages").tag(3)
                                 Text("4 pages").tag(WebSource.maximum)
                             }
                             .pickerStyle(.segmented).accessibilityIdentifier("web.pageLimit")

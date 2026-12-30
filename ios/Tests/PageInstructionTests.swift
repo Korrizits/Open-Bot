@@ -3,6 +3,23 @@ import Testing
 
 @testable import OpenBotCore
 
+@Test func browserControlsRunOnThePageReachedByThePrecedingLink() throws {
+    let intent = try #require(
+        WebIntent.suggest(
+            Draft(text: "Open example.org and tap Pricing, then expand Annual plans and find “Family”.")))
+    #expect(intent.pageLimit == 2)
+    #expect(intent.pageCommands == [.expand("Annual plans"), .find("Family")])
+    #expect(
+        PageInstruction.stages(in: intent.question, route: ["pricing"])
+            == [[], [.expand("Annual plans"), .find("Family")]])
+    let mixed = "Scroll down, then click Guides, then jump to Hours and tap Calendar, then scroll up."
+    #expect(
+        PageInstruction.stages(in: mixed, route: ["guides", "calendar"])
+            == [[.down], [.section("Hours")], [.up]])
+    #expect(PageInstruction.stages(in: mixed, route: ["calendar", "guides"]) == nil)
+    #expect(PageInstruction.stages(in: "Tap Pricing and never scroll down", route: ["pricing"]) == nil)
+}
+
 @Test func runPageCommandsOnlyOnAnExplicitDestination() throws {
     let open = try #require(
         WebIntent.suggest(

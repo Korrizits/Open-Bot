@@ -120,11 +120,34 @@ struct BrowserObservation: Equatable, Sendable {
     /// Match only an actual link label from the already-filtered menu.
     static func namedLinks(in goal: String) -> [String] {
         let words = goal.key.split { !$0.isLetter && !$0.isNumber }
-        guard words.count <= 180, words.contains("link"),
+        guard words.count <= 180,
             !words.contains(where: {
                 ["avoid", "don", "dont", "no", "never", "not", "without", "if", "unless", "or"].contains($0)
             })
         else { return [] }
+        if words.contains("click") || words.contains("tap") {
+            return PageInstruction.clauses(in: goal).flatMap { clause -> [String] in
+                let text = clause.key.trimmingCharacters(in: CharacterSet(charactersIn: ".!? "))
+                guard let verb = ["click ", "tap "].first(where: text.hasPrefix) else {
+                    return explicitLinks(in: text)
+                }
+                var label = String(text.dropFirst(verb.count)).trimmed
+                for prefix in ["on ", "the "] where label.hasPrefix(prefix) {
+                    label = String(label.dropFirst(prefix.count)).trimmed
+                }
+                for suffix in [" on the attached page", " on this page", " link"] where label.hasSuffix(suffix) {
+                    label = String(label.dropLast(suffix.count)).trimmed
+                }
+                guard PageInstruction.visibleLabel(label) != nil, !label.contains("://") else { return [] }
+                let name = label.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+                return name.isEmpty ? [] : [name]
+            }
+        }
+        return explicitLinks(in: goal)
+    }
+
+    private static func explicitLinks(in goal: String) -> [String] {
+        let words = goal.key.split { !$0.isLetter && !$0.isNumber }
         var phrases = [String]()
         var start = words.startIndex
         for index in words.indices where words[index] == "link" {
