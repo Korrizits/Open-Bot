@@ -1245,6 +1245,17 @@ final class OpenBotUITests: XCTestCase {
 
     @MainActor func testHandBackBrowserAfterReadingRealPage() throws {
         let app = try browserTask("Read https://example.org and pause here")
+        verifyBrowserHandback(in: app)
+    }
+
+    @MainActor func testLocalBrowserHandbackReturnsSourcesWithoutSending() {
+        let app = openTrailRequest("Read https://example.net/birch-hill and pause here", submit: true)
+        verifyBrowserHandback(in: app)
+        XCTAssertFalse(element("message.user", in: app).exists)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+
+    @MainActor private func verifyBrowserHandback(in app: XCUIApplication) {
         waitFor(app.buttons["web.takeover"])
         waitFor(app.staticTexts["Checking links on this iPhone"])
         capture("Bot checking links")
