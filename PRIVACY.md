@@ -1,6 +1,6 @@
 # Privacy
 
-## iPhone · 0.8.0
+## iPhone · 0.9.0
 
 **Use on device** starts without an account or server. Apple Intelligence and the included Qwen model run on the phone. Local tools and memory commands work without a model. Chat records and file copies use iOS file protection and backup exclusion. API keys and sign-in tokens use non-synchronizing, device-only Keychain items. Open Bot has no analytics endpoint.
 
@@ -26,7 +26,7 @@
 
 **Providers.** The app translates requests locally with the embedded CLIProxyAPI library. Hosted inference goes to the service selected for the bot. Connecting a model and choosing it for a bot are separate steps. ChatGPT and OpenRouter authorization briefly use the phone’s loopback interface for a callback. Hugging Face device authorization sends a client ID and polls the provider for the sign-in result. A connection test sends a fixed prompt to the saved destination and discards the reply. If you enable time in prompts, the selected model receives the date, time and UTC offset. Public preset catalogs omit credentials. Other catalog requests can send the entered key to that service. Neither includes chat or file contents. When you tap Send, a provider or proxy can receive instructions, memories, recent conversation and submitted excerpts. It can charge, retain data or forward the request. Account disconnection and API key revocation may require provider settings.
 
-**Photos.** Recognition and labeling use Vision on the phone. In a private conversation with a connected model, **Send text only** includes file names, recognized text and labels. In development builds after 0.8.0, tapping Send includes resized JPEGs for that turn. Long-press Send for the text-only option. The phone re-encodes them without copying the original EXIF or GPS metadata. The image itself can contain private information. Replies may repeat it. No previous photo is added to a new request automatically.
+**Photos.** Recognition and labeling use Vision on the phone. In a private conversation with a connected model, **Send text only** includes file names, recognized text and labels. In 0.9.0, tapping Send includes resized JPEGs for that turn. Long-press Send for the text-only option. The phone re-encodes them without copying the original EXIF or GPS metadata. The image itself can contain private information. Replies may repeat it. No previous photo is added to a new request automatically.
 
 **Files and system apps.** Opening a file prompts for a conversation and makes a local draft copy. A cloud file provider may download the original. Calendar, Reminders, Contacts, location and alarms depend on system permissions. Data added to a message can reach its chosen model. Calendar changes, reminders, Mail drafts and exports can sync through your accounts. Mail can receive copies of the files and saved pages you explicitly select in the draft editor. Sharing the draft as text omits these files. Sending email requires a separate action in Mail.
 
@@ -34,7 +34,7 @@
 
 **Voice and Live Activities.** Voice memo playback uses a system voice to render the stored reply text in memory. Only **Save Audio** exports a WAV to the location you choose. Dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time may appear on the Lock Screen and Dynamic Island. Others can hear spoken replies. Shortcuts, Siri and system apps follow your Apple settings. [Read the phone guide](ios/README.md).
 
-## Mac and Windows desktop · 0.8.0
+## Mac and Windows desktop · 0.9.0
 
 First launch offers a direct download from the vendor or a verified local copy. With a local copy, interface setup works offline. The manual update check contacts GitHub and the vendor’s update service after approval. It sends no chat, account or provider details.
 

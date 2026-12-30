@@ -21,7 +21,7 @@ See [the project guide](README.md) for desktop downloads and [the iPhone guide](
 
 The priority is a standalone iPhone workspace closely matching Grok Bot mobile. Keep bot-to-bot work automatic, preserve drafts, support browser takeover and persistent site data, and run CLIProxyAPI inside the app. Local models can work offline. Hosted providers and live websites still need internet. Grok's cloud computer, continuous background execution and full feature parity remain unverified or unavailable.
 
-- The 0.8.0 builds share [one download page](https://github.com/Korrizits/Open-Bot/releases/tag/v0.8.0). Use Git tags for older source revisions.
+- The 0.9.0 builds share [one download page](https://github.com/Korrizits/Open-Bot/releases/tag/v0.9.0). Use Git tags for older source revisions.
 - [Draft PR 8](https://github.com/Korrizits/Open-Bot/pull/8) adds page control, table calculations, a minimized browser, Mail improvements and 31 provider presets. 211 Swift checks passed. The native bridge tested request construction locally and six public catalogs. The iPhone 17 Pro simulator passed 65 of 67 cases. Apple Intelligence was skipped and Mail discard failed. The fix was pushed. Its retry had no confirmed result at pause.
 - Source through 82b1199 adds GGUF imports, independent bot models, file excerpt handoffs, 40 provider presets, Mail attachments, saved tabs, tab comparison and reviewed website field drafts. Early model checks used real Qwen and SmolLM2 on Mac. The combined changes still need compilation and full tests. Paid providers, signed-in sessions and physical Dynamic Island behavior have not been verified.
 

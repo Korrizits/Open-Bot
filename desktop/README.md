@@ -1,6 +1,6 @@
 # Open Bot Desktop
 
-[Download Open Bot 0.8.0](https://github.com/Korrizits/Open-Bot/releases/tag/v0.8.0) for Apple Silicon on macOS 26+ or Windows 10/11 x64. The [iPhone client](../ios/README.md) works independently.
+[Download Open Bot 0.9.0](https://github.com/Korrizits/Open-Bot/releases/tag/v0.9.0) for Apple Silicon on macOS 26+ or Windows 10/11 x64. The [iPhone client](../ios/README.md) works independently.
 
 ## Install and launch
 

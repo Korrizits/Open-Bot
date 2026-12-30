@@ -29,7 +29,7 @@ The GitHub release includes an **unsigned device IPA**. A stock iPhone requires 
 
 ### Install a release
 
-Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.8.0-iPhone-unsigned.ipa`.
+Download the iPhone IPA and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/Korrizits/Open-Bot/releases). Compare the IPA's checksum with the value in that file before signing. On a Mac you can run `shasum -a 256 Open-Bot-0.9.0-iPhone-unsigned.ipa`.
 
 If you use [Sideloadly](https://sideloadly.io/), select the paired iPhone, load the IPA and use Apple ID signing. Keep both extensions enabled to use Live Activities, Dynamic Island and the Share sheet. Leave file sharing off to keep the workspace private. A paired phone with Wi-Fi sync enabled can install over the local network. Unlock it if prompted. With a free Apple account the signature lasts seven days, so refresh the same app with the same account before it expires.
 
@@ -73,7 +73,7 @@ This script leaves private archives under `build/ios-work/personal`, separate fr
 - In groups, type `@` to choose one or more members. Replying to a bot addresses it. An ordinary message or `@everyone` includes all members in sequence. Earlier replies appear in later members’ context.
 - Formatted replies keep ordered lists, headings and code blocks legible. Copy, quote and save work with the original answer. A completed routine also offers a text file in the conversation, named for the routine.
 - Touch and hold a completed message and choose **Reply in Thread**. The main chat and each thread keep separate drafts, quotes and attachments. Tap the reply count on a message or choose **Chat actions → Threads** to return. In a group, a thread under a bot’s message addresses that bot unless you mention a different member.
-- In the development build after 0.8.0, **Send** goes straight to the configured model, including ChatGPT. There is no extra per-message confirmation. Hosted requests can use credits. Long-press Send to ask the model instead of opening a suggested phone tool.
+- In 0.9.0, **Send** goes straight to the configured model, including ChatGPT. There is no extra per-message confirmation. Hosted requests can use credits. Long-press Send to ask the model instead of opening a suggested phone tool.
 - Send a follow-up to redirect a reply. Tap stop or send “Stop now” to end it. Long-press a message to react, select text, quote, copy, share, or hear it read aloud.
 - Use **Save as Text** on a message to export it to Files. Save an answer as a page to edit it, recover a previous revision or share a PDF or Markdown copy. Find pages, sources and files in **Chat actions → Library**.
 - In **Settings → Import memory**, choose a bot, paste text or open a text, Markdown or JSON file, then select which entries to keep. Review duplicates and available space before saving.
@@ -117,7 +117,7 @@ Clearing one chat leaves the other copy in place. To remove both copies, clear b
 
 ## Background work and alerts
 
-In the development build after 0.8.0, tap a bot name and enable **Notifications** to get a private alert when a reply finishes in the background. Tap the alert to return to that chat. The alert omits the prompt, bot name and reply. Allow notifications in iOS Settings if needed.
+In 0.9.0, tap a bot name and enable **Notifications** to get a private alert when a reply finishes in the background. Tap the alert to return to that chat. The alert omits the prompt, bot name and reply. Allow notifications in iOS Settings if needed.
 
 iOS may grant a running reply extra time when you switch apps. It can stop the work when that time ends. For scheduled work, choose **Run on iPhone** with a local model and enable Background App Refresh. iOS decides when to wake the app. Locked data, power settings and force-quitting can prevent a run. Opening the app checks for the latest missed occurrence. No remote worker runs while the phone is asleep.
 
@@ -212,7 +212,7 @@ ios/Scripts/test-offline-model.sh
 ios/Scripts/test-optional-model.sh
 OPENBOT_IOS_SPEECH=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --filter memoRecording
 ios/Scripts/package.sh
-ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.8.0-iPhone-unsigned.ipa
+ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.9.0-iPhone-unsigned.ipa
 ```
 
 - The Node harness provides a temporary loopback fixture for the five protocols, including stream decoding, model lists and rejected redirects. `--all` includes the Swift suite. `OPENBOT_IOS_APPLE=1` opts into a real request to the Mac’s on-device model. Node is only a test tool.

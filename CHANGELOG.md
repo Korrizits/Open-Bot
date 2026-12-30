@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.9.0 - Windows, macOS and iPhone
+
+- Send to the selected iPhone model directly. Tapping Send includes eligible attached photos. Long-press Send to send text only.
+- Start supported web research from chat. Hand control back on the same page to resume unfinished actions. Saved-session excerpts stay in a draft.
+- Enable notifications per chat. iOS can grant an active reply extra time and wake Open Bot for on-device routines. Timing depends on iOS and data availability.
+- Read bot exchanges in updated chat bubbles with centered timestamps and file cards.
+- Keep the final visible text from a desktop Gemini reply that reaches its output limit.
+
 ## 0.8.0 · Windows, macOS and iPhone
 
 - Download all three builds and one SHA-256 checksum list from the same release. Earlier source revisions remain available through Git tags.
