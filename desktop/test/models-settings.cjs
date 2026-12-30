@@ -6,6 +6,7 @@ const path = require("node:path");
 const os = require("node:os");
 const { setTimeout: pause } = require("node:timers/promises");
 const { presets, validate } = require("../models.cjs");
+const { Store } = require("../store.cjs");
 if (!process.versions.electron) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "bot-models-"));
   try {
@@ -42,8 +43,16 @@ async function run() {
     },
   });
   const state = { models: [], windows: true };
+  const store = new Store(":memory:", null, { onDevice: false, offline: true });
+  let picked;
   ipcMain.handle("models:request", (_, action, input) => {
     if (action === "load") return { state, presets };
+    if (action === "pick") {
+      picked = input;
+      store.choose(input.botId, input.id);
+      state.override = store.get("model:" + state.selected);
+      return { state };
+    }
     assert.equal(action, "save");
     const saved = { ...validate(input), id: "test" };
     state.models = [saved];
@@ -97,7 +106,54 @@ async function run() {
     console.log(
       "Verified native Gemini selection, regional validation, credential reset and saved model editing.",
     );
+    Object.assign(state, {
+      models: store.models(),
+      modelId: store.modelId(),
+      defaultId: store.modelId(),
+      selected: store.get("selected"),
+      bot: "Open Bot",
+    });
+    await win.loadFile(path.resolve(__dirname, "../settings/index.html"));
+    await until('!document.getElementById("device").hidden');
+    assert.match(
+      await evaluate('document.getElementById("device").innerText'),
+      /Qwen 2\.5 0\.5B/,
+    );
+    assert.equal(
+      await evaluate(
+        '["editor","test","remove","notice"].every(id=>document.getElementById(id).hidden)',
+      ),
+      true,
+    );
+    assert.deepEqual(
+      await evaluate(
+        'Array.from(document.getElementById("scope").options,o=>o.value)',
+      ),
+      ["bot", "default"],
+    );
+    await evaluate(
+      'document.getElementById("scope").value="bot";document.getElementById("save").click()',
+    );
+    await until(
+      'document.getElementById("status").textContent==="Selected for Open Bot."',
+    );
+    assert.deepEqual(picked, {
+      id: "qwen",
+      scope: "bot",
+      botId: state.selected,
+    });
+    assert.equal(store.connection(state.selected).id, "qwen");
+    state.defaultId = "unconfigured";
+    state.override = null;
+    win.webContents.send("models:state", state);
+    await until(
+      'document.querySelector("#list small").textContent==="On-device"',
+    );
+    console.log(
+      "Verified offline model selection with no API form or credentials.",
+    );
   } finally {
+    store.close();
     win.destroy();
   }
 }

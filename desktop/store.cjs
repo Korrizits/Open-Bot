@@ -2,6 +2,12 @@
 const { DatabaseSync } = require("node:sqlite");
 const { randomUUID, createHash } = require("node:crypto");
 const { validate, local } = require("./models.cjs");
+const qwen = Object.freeze({
+  id: "qwen",
+  protocol: "qwen",
+  name: "Qwen 2.5 0.5B",
+  model: "Qwen2.5-0.5B-Instruct-Q4_K_M",
+});
 
 function string(value, limit, empty = false) {
   if (
@@ -16,8 +22,9 @@ function string(value, limit, empty = false) {
 const decode = (row) => (row ? JSON.parse(row.body) : null);
 const sidebarKey = "sand.client.slice.account.local.ui-agent-refs";
 class Store {
-  constructor(file, vault, { onDevice = true } = {}) {
+  constructor(file, vault, { onDevice = true, offline = false } = {}) {
     this.onDevice = onDevice;
+    this.offline = !onDevice && offline;
     this.fallback = onDevice ? local.id : "unconfigured";
     this.vault = vault;
     this.db = new DatabaseSync(file);
@@ -36,6 +43,8 @@ class Store {
         const bot = this.create({ name: "Open Bot" });
         this.set("main", bot.id);
         this.set("selected", bot.id);
+        // Removing a provider or upgrading a workspace must never opt it in.
+        if (this.offline) this.set("default", qwen.id);
         this.set("initialized", "1");
       });
     }
@@ -144,6 +153,7 @@ class Store {
   models() {
     return [
       ...(this.onDevice ? [local] : []),
+      ...(this.offline ? [qwen] : []),
       ...this.db
         .prepare(
           "SELECT body,secret IS NOT NULL AS keyed FROM models ORDER BY rowid",
@@ -167,6 +177,7 @@ class Store {
     return this.vault.decryptString(Buffer.from(row.secret));
   }
   saveModel(input) {
+    if (input.id === qwen.id) throw Error("The on-device model is built in.");
     const config = validate(input);
     const id = input.id || randomUUID();
     if (input.id && !this.db.prepare("SELECT 1 FROM models WHERE id=?").get(id))
@@ -187,7 +198,8 @@ class Store {
     return id;
   }
   removeModel(id) {
-    if (id === local.id) throw Error("The on-device model is built in.");
+    if (id === local.id || id === qwen.id)
+      throw Error("The on-device model is built in.");
     this.transaction(() => {
       this.db.prepare("DELETE FROM models WHERE id=?").run(id);
       this.db
@@ -228,7 +240,7 @@ class Store {
       .digest("hex");
     return {
       route,
-      onDevice: recipients.some((r) => r.id === local.id),
+      onDevice: recipients.some((r) => r.id === local.id || r.id === qwen.id),
       model: [
         ...new Set(
           recipients.map(
@@ -247,6 +259,7 @@ class Store {
   connection(bot) {
     const id = this.modelId(bot);
     if (this.onDevice && id === local.id) return local;
+    if (this.offline && id === qwen.id) return qwen;
     const row = this.db.prepare("SELECT * FROM models WHERE id=?").get(id);
     if (!row) throw Error("Choose a model in Models.");
     const config = decode(row);

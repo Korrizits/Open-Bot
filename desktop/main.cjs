@@ -32,7 +32,7 @@ const windows = process.platform === "win32";
 const assets = app.isPackaged
   ? process.resourcesPath
   : path.resolve(__dirname, "../build/desktop");
-const helper = path.join(assets, "OnDevice");
+const helper = path.join(assets, windows ? "Offline" : "OnDevice");
 app.setName("Open Bot");
 process.umask(0o077);
 process.env.SAND_DISABLE_TELEMETRY = "1";
@@ -76,6 +76,8 @@ async function launch({
   });
   const store = new Store(path.join(profile, "workspace.sqlite"), safeStorage, {
     onDevice: !windows,
+    offline:
+      windows && fs.existsSync(path.join(helper, "llama-completion.exe")),
   });
   const files = new Files(
     path.join(profile, "files"),
