@@ -132,7 +132,7 @@ iOS may grant a running reply extra time when you switch apps. It can stop the w
 5. **Read in Open Bot** lets you revisit a citation with this chat’s browser. Reopening the site may show different information. Your existing draft stays unsent. Use the compass button to open the site in the system browser instead.
 6. Tap a public HTTPS link in a saved page or an older revision to open it directly in the chat’s browser. This leaves your draft alone and starts no model request. Links that require the system browser still show the destination before you leave Open Bot.
 
-**Control link choices.** Ask “Read example.org and don’t follow links” for a single page. To follow a path, try “Open example.org and follow the Guides link, then tap Pricing.” You can also say “Click Pricing on example.org.” Put labels containing “and” in quotes. The phone matches each visible link on the current page without asking a model to choose. It pauses if there’s no unique eligible match. Tap and click requests follow links only. They don’t submit forms or activate buttons. A task can read the starting page and up to three more pages. Other link choices are checked against the topic on the phone.
+**Control link choices.** Ask “Read example.org and don’t follow links” for a single page. To follow a path, try “Open example.org and follow the Guides link, then tap Pricing.” You can also say “Click Pricing on example.org.” Put labels containing “and” in quotes. The phone matches each visible link on the current page without asking a model to choose. It pauses if there’s no unique eligible match. Tap and click requests follow links by default. For a text disclosure, say "Tap the Parking fees button" or "Expand Parking fees". Open Bot can reveal a standard HTML disclosure or a native popover without clicking a scripted button or submitting a form. A task can read the starting page and up to three more pages. Other link choices are checked against the topic on the phone.
 
 **Use page controls.** Try “Open example.org and scroll to the bottom” or “Open example.org and tap Pricing, then expand Annual plans.” You can combine up to three page controls with named links. Each control runs on the page reached at that point in the request. In the browser, choose **Page controls** to find text, scroll, jump to a named heading, expand a standard disclosure or ask the bot about that page. These actions can load more content. The bot stops for a changed page or a challenge. A question asked inside the browser adds the evidence to your draft.
 
@@ -215,7 +215,7 @@ ios/Scripts/test-offline-model.sh
 ios/Scripts/test-optional-model.sh
 OPENBOT_IOS_SPEECH=1 swift test --package-path ios --scratch-path build/ios-work/SwiftPM --filter memoRecording
 ios/Scripts/package.sh
-ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.10.1-iPhone-unsigned.ipa
+ios/Scripts/verify.sh build/ios-work/release/OpenBot-0.10.2-iPhone-unsigned.ipa
 ```
 
 - The Node harness provides a temporary loopback fixture for the five protocols, including stream decoding, model lists and rejected redirects. `--all` includes the Swift suite. `OPENBOT_IOS_APPLE=1` opts into a real request to the Mac’s on-device model. Node is only a test tool.
