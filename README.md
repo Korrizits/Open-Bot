@@ -70,7 +70,7 @@ Open Bot is an independent community project. No vendor affiliation or endorseme
 
 ## Earlier Windows edition
 
-The original Windows workflow uses Grok Bot 0.24.0, a supervised worker and separate provider sign-ins. Its source, local profile and setup remain separate from the 0.4.0 desktop app. The 0.4.0 installer leaves that installation and its data alone.
+The original Windows workflow uses Grok Bot 0.24.0, a supervised worker and separate provider sign-ins. Its source, local profile and setup remain separate from the 0.8.0 desktop app. The 0.8.0 installer leaves that installation and its data alone.
 
 <details>
 <summary>Windows 0.1.11 features, provider setup, security disclosures and build commands</summary>

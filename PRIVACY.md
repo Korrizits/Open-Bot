@@ -34,7 +34,7 @@
 
 **Voice and Live Activities.** Voice memo playback uses a system voice to render the stored reply text in memory. Only **Save Audio** exports a WAV to the location you choose. Dictation requires on-device speech support. Background dictation is an opt-in, time-limited session tied to a Live Activity. Progress and elapsed time may appear on the Lock Screen and Dynamic Island. Others can hear spoken replies. Shortcuts, Siri and system apps follow your Apple settings. [Read the phone guide](ios/README.md).
 
-## Mac and Windows desktop · 0.4.0
+## Mac and Windows desktop · 0.8.0
 
 First launch offers a direct download from the vendor or a verified local copy. With a local copy, interface setup works offline. The manual update check contacts GitHub and the vendor’s update service after approval. It sends no chat, account or provider details.
 
