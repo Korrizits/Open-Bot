@@ -47,6 +47,19 @@ import Testing
     #expect(trail.follow("1", from: refreshed) == nil)
 }
 
+@Test func tappedDocumentLinksOpenOnlyPublicWebsitesAndPreserveTheDraft() throws {
+    let url = try #require(URL(string: "https://example.org/article?view=all#details"))
+    let action = try #require(WebIntent.documentLink(url))
+    #expect(action.tappedDocumentURL == url)
+    #expect(action.requiresDraft(Draft(text: "Research this later")))
+    #expect(action.pageCommands.isEmpty)
+    #expect(WebIntent.revisiting(url).tappedDocumentURL == nil)
+    for address in ["http://example.org", "https://localhost/", "https://user@example.org/", "file:///tmp/a"] {
+        let rejected = try #require(URL(string: address))
+        #expect(WebIntent.documentLink(rejected) == nil)
+    }
+}
+
 @Test func readingAnOlderSourcePreservesEvenARecognizedWebRequest() throws {
     let older = try #require(URL(string: "https://example.org/article"))
     let revisit = WebIntent.revisiting(older)
