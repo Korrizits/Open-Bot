@@ -33,6 +33,9 @@ async function testSetup() {
       ? { APPDATA: root, LOCALAPPDATA: root, USERPROFILE: root }
       : {}),
   };
+  // Editors built on Electron can export this flag to their child shells.
+  // The packaged app must start as a desktop application in this test.
+  delete env.ELECTRON_RUN_AS_NODE;
   const args = windows ? ["--user-data-dir=" + profile] : [];
   let app, p;
   async function start() {

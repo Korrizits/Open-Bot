@@ -12,4 +12,6 @@ node scripts/stage-release.cjs build/windows build/mac build/iphone build/combin
 
 The command checks the current version's three filenames and digests, copies only the packages and checks the copies before publishing the directory. It refuses to reuse an existing output directory. It does not replace native package inspection, installation tests or code signing.
 
-4. Upload only the three packages and the combined `SHA256SUMS.txt` to one draft tagged `v<version>` at the verified commit. Check all four GitHub asset digests against local files before publishing. Keep source tags when retiring superseded downloads. Never publish a partial platform set.
+4. On the release workstation run `node scripts/sign-updates.cjs build/combined`. This rechecks all three packages, signs the exact manifest bytes with the Ed25519 key at `~/.openbot-release/updates.pem`, and verifies the result against the public key pinned in the desktop app. Keep the private key outside the repository and off GitHub. Maintain a protected backup. A replacement key requires a trusted client migration.
+
+5. Upload the three packages, combined `SHA256SUMS.txt` and detached `SHA256SUMS.txt.sig` to one draft tagged `v<version>` at the verified commit. Check all five GitHub asset digests against local files before publishing. Keep source tags when retiring superseded downloads. Never publish a partial platform set. This signature authenticates updates independently of Apple and Windows platform signing.

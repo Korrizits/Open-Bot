@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Preferences: View {
     let open: (UUID?, UUID?) -> Void
+    let updates: PhoneUpdates
     @Environment(Workshop.self) private var app
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = AppearanceChoice.system
@@ -125,6 +126,7 @@ struct Preferences: View {
                         }
                     }
                 }
+                PhoneUpdateSettings(updates: updates)
                 Section("Privacy") {
                     Label("Stored on this iPhone", systemImage: "lock.iphone")
                     Text(

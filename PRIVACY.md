@@ -38,6 +38,8 @@
 
 First launch offers a direct download from the vendor or a verified local copy. With a local copy, interface setup works offline. The manual update check contacts GitHub and the vendor’s update service after approval. It sends no chat, account or provider details.
 
+Automatic updates are off by default. When enabled, desktop checks GitHub on launch and daily while running, then downloads newer packages and their signed checksums from GitHub’s release service. The iPhone checks GitHub release metadata when active at most once a day, with a separate manual check. It leaves IPA download and signing to you. These requests expose ordinary network details such as your IP address to GitHub. They do not include conversation content or provider credentials.
+
 Chat history, drafts, bot instructions, memories, skills, routine prompts and attachments live as ordinary files in the current user's Open Bot Desktop profile. API keys use Electron safeStorage with OS protection. The app has its own profile and account settings. It does not import conversations, credentials or cookies from the vendor app or earlier Windows workflow.
 
 Mac users can run the built-in Apple Intelligence model. Windows users can use bundled Qwen or choose their own endpoint. Each external model receives the applicable instructions, recent messages, submitted images and document excerpts. Local text extraction can include text hidden in a document. Group members use their selected providers in turn. A handoff shares the approved task and quote, plus the receiving bot’s instructions. The result is visible in both conversations. A model change can send prior messages to the new provider. Deleting a message or memory cannot recall information already sent.

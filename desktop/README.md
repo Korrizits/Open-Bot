@@ -11,7 +11,11 @@
 
 Once configured, the shell and model connections work without the source checkout, an Open Bot account, a companion application or a hosted Open Bot service. Network models and websites require connectivity.
 
-**Updates and removal.** Use **Open Bot → Check for updates** to compare installed versions with GitHub and the official download channel. Checking requires approval. Install updates manually after quitting the app. Move the Mac app to Trash or use Installed apps on Windows to uninstall. Your local workspace remains in the location described below.
+**Automatic updates.** Enable **Open Bot → Automatic updates on quit** in the installed desktop app. On Windows press Alt to show the application menu. The app checks GitHub when enabled, on launch and every 24 hours while running. It downloads a newer stable installer, verifies the release signature and package checksum, and installs after you quit. Wait for installation to finish before reopening. Closing a Mac window leaves the app running. Use Quit to apply an update.
+
+**Manual updates.** Use **Check for updates → Install on quit** for a single upgrade. Automatic installation requires the standard per-user Windows installation or a writable Open Bot.app in /Applications or ~/Applications on Apple Silicon. If installation fails or the menu is disabled, use the [combined release](https://github.com/Korrizits/Open-Bot/releases/latest). Versions through 0.9.0 need a one-time manual upgrade to receive the updater. The separately imported interface is managed independently.
+
+**Removal.** Move the Mac app to Trash or use Installed apps on Windows to uninstall. Your local workspace remains in the location described below.
 
 ## First conversation
 
