@@ -173,6 +173,29 @@ import Testing
     #expect(room.draft.webSources == nil)
 }
 
+@Test func tapAndClickUseTheVisibleLabelWithoutAnExtraLinkKeyword() throws {
+    let examples = [
+        ("Click Pricing on example.org", ["pricing"]),
+        ("Tap on the Help link on example.org", ["help"]),
+        ("Open example.org and click Pricing", ["pricing"]),
+        ("Visit example.org, then tap “Plans and rates” and click on Compare.", ["plans and rates", "compare"]),
+        ("Open example.org and follow the Guides link, then tap Getting Started.", ["guides", "getting started"]),
+    ]
+    for (prompt, labels) in examples {
+        let intent = try #require(WebIntent.suggest(Draft(text: prompt)))
+        #expect(BrowserObservation.namedLinks(in: intent.question) == labels, "\(prompt)")
+        #expect(intent.pageLimit == labels.count + 1)
+    }
+    for prompt in ["Open example.org but don't tap Pricing", "Visit example.org without tapping Help"] {
+        let intent = try #require(WebIntent.suggest(Draft(text: prompt)))
+        #expect(intent.pageLimit == 1)
+        #expect(BrowserObservation.namedLinks(in: intent.question).isEmpty)
+    }
+    #expect(BrowserObservation.namedLinks(in: "Explain how to click Pricing").isEmpty)
+    #expect(BrowserObservation.namedLinks(in: "Search for how to tap Help").isEmpty)
+    #expect(BrowserObservation.namedLinks(in: "Click Pricing if available").isEmpty)
+}
+
 @Test func namedRouteUsesOnlyCurrentPageLinksAndStopsAfterLastHop() throws {
     let request = Draft(text: "Open example.org and follow the Guides link, then open the Pricing link.")
     let intent = try #require(WebIntent.suggest(request))
