@@ -217,7 +217,7 @@ struct GPTSetup: View {
             Text("Connection")
         } footer: {
             Text(
-                "You’ll review each message before it leaves the phone. You can switch models at the top of a chat."
+                "Tapping Send shares your message with OpenAI. You can switch models at the top of a chat."
             )
         }
     }
