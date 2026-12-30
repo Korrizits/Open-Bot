@@ -35,6 +35,14 @@ import WebKit
             <p>West </p><p>entrance</p>
             <details><summary>Hours and rates</summary><p>Open 7am until sunset</p></details>
             <details hidden><summary>Hidden</summary>Skip this</details>
+            <button type="button" popovertarget="parking"><span>Parking</span> fees</button>
+            <div popover id="parking">Day parking costs five dollars.</div>
+            <button disabled popovertarget="parking">Disabled</button>
+            <button hidden popovertarget="parking">Invisible</button>
+            <button popovertarget="parking" popovertargetaction="hide">Close rates</button>
+            <form><button popovertarget="parking">Form action</button></form>
+            <button popovertarget="editor">Editor</button>
+            <div popover id="editor"><textarea></textarea></div>
             <button>Private option</button>
             <h3>Help</h3><h3>Help</h3>
             <form id="park" action="/feedback">
@@ -83,12 +91,12 @@ import WebKit
             return WebPageContents(raw).text
         }
         let before = try await capture()
-        guard !before.contains("Open 7am"), !before.contains("private wording") else {
+        guard !before.contains("Open 7am"), !before.contains("private wording"), !before.contains("Day parking") else {
             throw BotError("Hidden text in source.")
         }
         let outline = try await move("list")
         guard outline["headings"] as? [String] == ["Visitor information", "East path", "Help", "Help"],
-            outline["sections"] as? [String] == ["Hours and rates"]
+            outline["sections"] as? [String] == ["Hours and rates", "Parking fees"]
         else { throw BotError("Unexpected outline.") }
         for (action, phrase, expected) in [
             ("find", "Secret name", "missing"), ("find", "Private option", "missing"),
@@ -96,6 +104,9 @@ import WebKit
             ("find", "North station", "missing"), ("find", "ignored", "missing"),
             ("section", "private", "missing"), ("section", "Help", "ambiguous"),
             ("expand", "Hidden", "missing"), ("submit", "", "unsupported"),
+            ("expand", "Form action", "missing"), ("expand", "Editor", "missing"),
+            ("expand", "Disabled", "missing"), ("expand", "Close rates", "missing"),
+            ("expand", "Invisible", "missing"),
         ] {
             guard try await move(action, phrase)["error"] as? String == expected else {
                 throw BotError("Unexpected permission for \(action).")
@@ -111,11 +122,21 @@ import WebKit
         ] {
             guard try await move(action, phrase)["error"] == nil else { throw BotError("Failed to \(action).") }
         }
+        try await modify("window.taps=0;document.addEventListener('click',()=>window.taps++)")
+        for _ in 0..<2 {
+            guard try await move("expand", "Parking fees")["focus"] as? String == "Day parking costs five dollars." else {
+                throw BotError("Failed to open the parking disclosure.")
+            }
+        }
         let after = try await capture()
-        guard after.contains("Open 7am"), !after.contains("Secret name") else {
+        guard after.contains("Open 7am"), after.contains("Day parking"), !after.contains("Secret name") else {
             throw BotError("Wrong disclosure text.")
         }
-        print("Verified heading, movement, visibility, disclosure and changed-page handling.")
+        try await modify("document.querySelector('main').append(document.querySelector('button[popovertarget]').cloneNode(true))")
+        guard try await move("expand", "Parking fees")["error"] as? String == "ambiguous",
+            try await web.evaluateJavaScript("window.taps") as? Int == 0
+        else { throw BotError("Ambiguous disclosure accepted or button clicked.") }
+        print("Verified movement, visibility, native disclosures, zero clicks and changed-page handling.")
         var nonce = UUID().uuidString
         func fields(_ opening: Bool = true, text: String = "") async throws -> [String: Any] {
             try await run(

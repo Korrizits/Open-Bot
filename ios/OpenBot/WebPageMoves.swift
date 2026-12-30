@@ -1,8 +1,8 @@
 import Foundation
 
 /// One atomic observation and motion in WebKit's isolated world. No call to
-/// click(), submit(), focus() or any page-supplied script. Every label comes
-/// from visible non-interactive content. A site can still react to scrolling
+/// click(), submit(), focus() or any page-supplied script. Labels come from
+/// visible text. A site can still react to scrolling
 /// or opening a disclosure, so a navigation invalidates the entire result.
 enum WebPageMoves {
     static let script =
@@ -40,11 +40,31 @@ enum WebPageMoves {
             };
             const headings = 'h1,h2,h3,h4,h5,h6,[role=heading]';
             const summaries = 'details > summary:first-of-type';
+            // Only native popover invokers with a text panel. Never click the
+            // button, toggle an open panel closed, or act inside a form.
+            const disclosures = () => {
+                const items = entries(container,summaries);
+                const buttons = container.querySelectorAll("button[popovertarget]");
+                for (let i=0; i<Math.min(200,buttons.length); i++) {
+                    const button = buttons[i], panel = button.popoverTargetElement;
+                    if (!panel || !container.contains(panel) || !panel.hasAttribute("popover") ||
+                        typeof panel.showPopover !== "function" || button.popoverTargetAction === "hide" ||
+                        button.form || button.matches(":disabled,[aria-disabled=true],[hidden],[inert],[aria-hidden=true]") ||
+                        !shown(button) || !safe(button.parentElement) || panel.closest(excluded) ||
+                        panel.querySelector("form,input,select,textarea,button,iframe,[contenteditable],[autofocus]") ||
+                        !panel.textContent.trim()) continue;
+                    const name = clean(button.innerText);
+                    if (name && name.length <= 120 && !/[\u202a-\u202e\u2066-\u2069]/u.test(name)) {
+                        items.push({name,node:button,panel});
+                    }
+                }
+                return items;
+            };
             if (action === "list") {
                 return {
                     url: current,
                     headings: entries(container,headings).slice(0,36).map(x => x.name),
-                    sections: entries(container,summaries).slice(0,24).map(x => x.name)
+                    sections: disclosures().slice(0,24).map(x => x.name)
                 };
             }
             const scroll = y => window.scrollTo({top:y,behavior:"instant"});
@@ -71,18 +91,23 @@ enum WebPageMoves {
                     if (text) { focusText = text.slice(0,120); break; }
                 }
             } else if (action === "section" || action === "expand") {
-                const items = entries(container,action === "expand" ? summaries : headings);
+                const items = action === "expand" ? disclosures() : entries(container,headings);
                 const matches = items.filter(item => normalized(item.name) === normalized(phrase));
                 if (!matches.length) return fail("missing");
                 if (matches.length > 1) return fail("ambiguous");
-                const {name,node} = matches[0];
-                if (action === "expand") {
+                const {name,node,panel} = matches[0];
+                if (panel) {
+                    try {
+                        if (!panel.matches(":popover-open")) panel.showPopover();
+                    } catch { return fail("missing"); }
+                    if (!panel.matches(":popover-open") || !safe(panel)) return fail("missing");
+                } else if (action === "expand") {
                     const details = node.parentElement;
                     if (!(details instanceof HTMLDetailsElement) || !safe(details)) return fail("missing");
                     details.open = true;
                 }
-                toShow = node;
-                focusText = name;
+                toShow = panel || node;
+                focusText = panel ? clean(panel.innerText).slice(0,120) : name;
             } else if (action === "find" && phrase) {
                 // Keep a bounded suffix across inline formatting. Never stitch
                 // together separate paragraphs or skip over a protected control.

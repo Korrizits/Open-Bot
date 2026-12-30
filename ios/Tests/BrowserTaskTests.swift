@@ -209,6 +209,19 @@ import Testing
     #expect(room.draft.webSources == nil)
 }
 
+@Test func namedButtonsStayOnTheirRequestedPage() throws {
+    let intent = try #require(WebIntent.suggest(Draft(text: "Tap the Hours button on example.org")))
+    #expect(intent.pageCommands == [.expand("Hours")])
+    #expect(BrowserObservation.namedLinks(in: intent.question).isEmpty)
+    let request = "Open example.org and tap Guides, then click the “Hours and rates” button."
+    let route = BrowserObservation.namedLinks(in: request)
+    #expect(route == ["guides"])
+    #expect(PageInstruction.stages(in: request, route: route) == [[], [.expand("Hours and rates")]])
+    #expect(PageInstruction.plan("Do not tap the Hours button").isEmpty)
+    #expect(PageInstruction.plan("Search for how to click the Hours button").isEmpty)
+    #expect(PageInstruction.plan("Tap Hours").isEmpty)
+}
+
 @Test func tapAndClickUseTheVisibleLabelWithoutAnExtraLinkKeyword() throws {
     let examples = [
         ("Click Pricing on example.org", ["pricing"]),

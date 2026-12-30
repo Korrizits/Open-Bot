@@ -131,6 +131,7 @@ struct BrowserObservation: Equatable, Sendable {
                 guard let verb = ["click ", "tap "].first(where: text.hasPrefix) else {
                     return explicitLinks(in: text)
                 }
+                if PageInstruction.parse(clause) != nil { return [] }
                 var label = String(text.dropFirst(verb.count)).trimmed
                 for prefix in ["on ", "the "] where label.hasPrefix(prefix) {
                     label = String(label.dropFirst(prefix.count)).trimmed
