@@ -28,11 +28,12 @@ Once configured, the shell and model connections work without the source checkou
 | Chat Completions | `https://api.x.ai/v1`, `https://openrouter.ai/api/v1` | OpenAI-compatible chat and optional image input |
 | Responses | `https://api.openai.com/v1` | Responses API with storage disabled in the request |
 | Anthropic Messages | `https://api.anthropic.com/v1` | Messages API with the provider's API key header |
+| Native Gemini | `https://generativelanguage.googleapis.com/v1beta` | Google API key, streaming text and optional image input |
 | Ollama | `http://127.0.0.1:11434` | Native [model discovery](https://docs.ollama.com/api/tags), [chat](https://docs.ollama.com/api/chat) and [image input](https://docs.ollama.com/capabilities/vision) |
 | Local OpenAI-compatible server | `http://127.0.0.1:1234/v1`, `http://127.0.0.1:11434/v1` | LM Studio, Ollama in compatibility mode or a service you run |
 | CLIProxyAPI | `http://127.0.0.1:8317/v1` | Optional Chat Completions preset for an existing proxy |
 
-Presets also cover Google Gemini, Kimi and DeepSeek. Choose **Custom endpoint** to enter your own base URL and API format. HTTPS is required outside loopback. Put keys in the API key field. Embedded credentials, query strings, fragments and provider redirects are refused. If a server only supports full responses, turn off **Stream replies**. Enable **Send images** only for a model with image input.
+The desktop picker includes all 40 iPhone provider presets, plus local and compatibility options. For regional services, enter the requested region, resource or account identifier. Check the resulting endpoint before entering a key. Public catalogs omit your key. Enter a model ID manually when discovery is unavailable. Presets configure API access and do not sign in to subscription accounts or guarantee access to a model. Choose **Custom endpoint** to enter your own base URL and API format. HTTPS is required outside loopback. Put keys in the API key field. Embedded credentials, query strings, fragments and provider redirects are refused. If a server only supports full responses, turn off **Stream replies**. Enable **Send images** only for a model with image input.
 
 Removing a model interrupts pending work that needs that connection. Affected selections fall back to Apple Intelligence on Mac or require a new model on Windows. An existing request cannot be recalled. Check the recipients in **Privacy & data** before changing the model on a populated conversation.
 
@@ -111,6 +112,8 @@ npm run check
 npm test
 npm run desktop:check
 npm run desktop:test
+node desktop/test/browser-session.cjs
+node desktop/test/models-settings.cjs
 npm run audit:release
 npm audit
 npm --prefix desktop audit
