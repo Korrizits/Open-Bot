@@ -26,9 +26,11 @@ import Testing
 }
 
 @Test func linksBeforeAQuestionRetainTheOwnersInstructions() throws {
-    let order = try #require(ReadingOrder.parse("https://example.org https://example.net Which is cheaper?"))
+    let request = try ReadingOrder.parse("https://example.org https://example.net Which is cheaper?")
+    let order = try #require(request)
     #expect(order.question == "source [1] source [2] Which is cheaper?")
-    let bare = try #require(ReadingOrder.parse("https://example.org and https://example.net"))
+    let links = try ReadingOrder.parse("https://example.org and https://example.net")
+    let bare = try #require(links)
     #expect(bare.question == "Compare and summarize these sources.")
 }
 

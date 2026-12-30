@@ -239,10 +239,12 @@ struct BrowserProgress: View {
                     if navigator.running {
                         Text(navigator.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     } else if navigator.paused {
-                        Text(navigator.canResume(in: browser)
-                            ? "The bot can continue on this page when you give control back."
-                            : "Cancel and start again to review the page controls.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(
+                            navigator.canResume(in: browser)
+                                ? navigator.status
+                                : "Cancel and start again to review the page controls."
+                        )
+                        .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 0)
