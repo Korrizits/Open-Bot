@@ -31,7 +31,8 @@ if (!process.versions.electron) {
   }
   return;
 }
-const { app, dialog } = require("electron");
+const { app, dialog, BrowserWindow } = require("electron");
+const { bindShell } = require("../shell.cjs");
 const { Store } = require("../store.cjs");
 const { bindBrowser } = require("../browser/main.cjs");
 const { taskFor } = require("../browser/tasks.cjs");
@@ -46,6 +47,74 @@ async function until(fn) {
     await pause(30);
   }
   throw Error("Timed out waiting for browser state.");
+}
+async function checkLinks(browser, store, first, second, toggle) {
+  const preload = path.join(temp, "preload.js");
+  fs.writeFileSync(
+    preload,
+    `const { contextBridge, ipcRenderer } = require("electron");
+    contextBridge.exposeInMainWorld("openLink", () =>
+      ipcRenderer.invoke("dune-rpc:main:m:openExternal", {url:"https://example.org/info"}));`,
+  );
+  fs.writeFileSync(
+    path.join(temp, "channels.json"),
+    JSON.stringify([["main", ["openExternal"]]]),
+  );
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { preload, sandbox: true },
+  });
+  const visited = [];
+  const original = first.navigate;
+  const other = second.navigate;
+  const confirm = dialog.showMessageBox;
+  try {
+    first.navigate = second.navigate = (url) => visited.push(url);
+    bindShell({ win, dir: temp, store, browser, toast() {} });
+    await win.loadURL("about:blank");
+    const openLink = () =>
+      win.webContents.executeJavaScript("window.openLink()");
+    let prompt;
+    dialog.showMessageBox = async (_, options) => {
+      prompt = options;
+      store.set("selected", second.id);
+      return { response: 1 };
+    };
+    const changed = await openLink();
+    assert.equal(changed.ok, false);
+    assert.match(changed.failure.detail, /changed/);
+    assert.match(prompt.detail, /signed-in/);
+    assert.match(prompt.detail, /Open Bot/);
+    assert.match(prompt.buttons[1], /Saved/);
+    assert.deepEqual(visited, []);
+    store.set("selected", first.id);
+    dialog.showMessageBox = confirm;
+    assert.equal((await openLink()).ok, true);
+    assert.deepEqual(visited, ["https://example.org/info"]);
+    // A pending decision must not follow a new profile, even in the same chat.
+    let temporary;
+    dialog.showMessageBox = async (parent) => {
+      if (parent === win) {
+        temporary = await toggle(first);
+        temporary.navigate = (url) => visited.push(url);
+      }
+      return { response: 1 };
+    };
+    assert.equal((await openLink()).ok, false);
+    dialog.showMessageBox = async (_, options) => {
+      prompt = options;
+      return { response: 0 };
+    };
+    assert.equal((await openLink()).ok, true);
+    assert.match(prompt.buttons[1], /Temporary/);
+    assert.deepEqual(visited, ["https://example.org/info"]);
+    return temporary;
+  } finally {
+    dialog.showMessageBox = confirm;
+    first.navigate = original;
+    second.navigate = other;
+    win.destroy();
+  }
 }
 async function run() {
   const store = new Store(path.join(temp, "workspace.sqlite"));
@@ -120,7 +189,7 @@ async function run() {
     assert.ok(denied.error);
     signal.abort();
     assert.equal(await task, null);
-    b = await toggle(b);
+    b = await checkLinks(browser, store, b, second, toggle);
     assert.equal(b.content.session.isPersistent(), false);
     await until(async () => (await count(saved)) === 0);
     const removed = second.content.session;

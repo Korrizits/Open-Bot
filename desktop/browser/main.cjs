@@ -114,23 +114,43 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
         );
     }
   }
-  async function open(id = store.get("selected"), initial) {
+  // Bind a link decision to the chat and profile shown in the native prompt.
+  // Recheck after browser startup as well, before issuing any page request.
+  function linkTarget() {
+    const id = store.get("selected");
+    if (!id) return null;
+    const name = store.bot(id).name;
+    const saved = profiles.saved(id);
+    const previous = windows.get(id);
+    const changed = () =>
+      closed ||
+      store.get("selected") !== id ||
+      profiles.saved(id) !== saved ||
+      store.bot(id).name !== name;
+    return {
+      name,
+      saved: !!saved,
+      async visit(url) {
+        const message =
+          "The chat or browser session changed. Open the link again.";
+        if (changed() || windows.get(id) !== previous) throw Error(message);
+        const href = address(url).href;
+        const b = await open(id);
+        if (changed() || !b || windows.get(id) !== b || b.saved !== saved)
+          throw Error(message);
+        if (b.task || b.preview || b.switching)
+          throw Error("Finish your browser task or review first.");
+        b.navigate(href);
+      },
+    };
+  }
+  async function open(id = store.get("selected")) {
     if (closed) return;
     if (!id) return toast("Choose a bot first.");
     if (pending.has(id)) return;
     const old = windows.get(id);
-    if (initial) {
-      try {
-        address(initial);
-      } catch (error) {
-        toast(error.message);
-        return;
-      }
-    }
     if (old) {
       old.panel.show();
-      if (initial && !old.preview && !old.task && !old.switching)
-        old.navigate(initial);
       return old;
     }
     const bot = store.bot(id);
@@ -368,7 +388,6 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
         panel.webContents.focus();
       });
       await panel.loadFile(path.join(__dirname, "index.html"));
-      if (initial && !panel.isDestroyed()) b.navigate(initial);
       if (!panel.isDestroyed()) return b;
     } catch (e) {
       if (active) blockTraffic(active);
@@ -569,6 +588,6 @@ function bindBrowser({ win, web, store, coordinator, toast, focusAgent }) {
     closed = true;
     for (const b of windows.values()) b.panel.destroy();
   };
-  return { open, research, prune, close };
+  return { open, linkTarget, research, prune, close };
 }
 module.exports = { bindBrowser };
