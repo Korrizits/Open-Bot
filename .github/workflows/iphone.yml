@@ -65,4 +65,20 @@ jobs:
         if: ${{ !cancelled() && steps.proxy.outcome == 'success' && steps.model.outcome == 'success' }}
         run: |
           ios/Scripts/package.sh
-          shasum -a 256 build/ios-work/release/OpenBot-*-iPhone-unsigned.ipa
+          cd build/ios-work/release
+          set -- OpenBot-*-iPhone-unsigned.ipa
+          test "$#" = 1 && test -f "$1" || exit 1
+          package="Open-Bot-${1#OpenBot-}"
+          mv "$1" "$package"
+          shasum -a 256 "$package" > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+      - name: Keep the verified unsigned candidate for release review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iphone-unsigned
+          path: |
+            build/ios-work/release/Open-Bot-*-iPhone-unsigned.ipa
+            build/ios-work/release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
