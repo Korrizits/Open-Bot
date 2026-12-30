@@ -2,13 +2,13 @@ import SwiftUI
 
 /// Bind every extraction to a tab, navigation and profile. A login or another
 /// navigation invalidates the whole comparison, including earlier excerpts.
-@MainActor struct InspectedTab: Identifiable, Equatable {
+struct InspectedTab: Identifiable, Equatable {
     let document: WebDocument
     let profile: UUID?
     var id: UUID { document.id }
     var site: URL { document.url }
 
-    init?(_ tab: ResearchBrowser) {
+    @MainActor init?(_ tab: ResearchBrowser) {
         guard tab.readable, !tab.loading, tab.failure == nil, let url = tab.currentURL,
             WebDestination.allows(url)
         else { return nil }
@@ -16,7 +16,7 @@ import SwiftUI
         profile = tab.profile
     }
 
-    func current(in tabs: BrowserTabs) throws -> ResearchBrowser {
+    @MainActor func current(in tabs: BrowserTabs) throws -> ResearchBrowser {
         guard tabs.selected.profile == profile, let tab = tabs.all.first(where: { $0.tabID == id }),
             InspectedTab(tab) == self
         else {
