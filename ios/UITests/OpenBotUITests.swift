@@ -936,16 +936,19 @@ final class OpenBotUITests: XCTestCase {
         capture("Two tabs back in chat")
     }
 
-    @MainActor func testSubmittedResearchWithSavedWebsiteDataKeepsExcerptsInDraft() {
+    @MainActor func testSubmittedLocalResearchWithSavedWebsiteDataAnswersWithoutSecondSend() {
         let app = openTrailRequest("Summarize example.org/cedar-trail")
         let persist = app.switches["web.persist"].firstMatch
         waitFor(persist)
         setSwitch(persist, to: "1")
         dismissSheet(app.navigationBars.buttons["Cancel"].firstMatch, returningTo: app.buttons["chat.send"])
         startBrowserTask(in: app)
-        waitFor(app.buttons["web.draft.0"])
-        XCTAssertFalse(app.buttons["web.saved.0"].exists)
-        XCTAssertFalse(app.staticTexts["Ready on device"].exists)
+        let source = app.buttons["web.saved.0"].firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 90))
+        XCTAssertFalse(app.buttons["web.draft.0"].exists)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        open(source, expecting: app.navigationBars["Saved source"])
+        XCTAssertEqual(element("web.saved.url", in: app).label, "https://example.org/cedar-trail")
     }
 
     @MainActor func testSavedTabsReopenOnDemandAndKeepTheUnsentDraft() {

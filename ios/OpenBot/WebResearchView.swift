@@ -798,7 +798,7 @@ struct WebResearchView: View {
             metric: request?.question.flatMap(WebTableQuestion.parse) ?? (url == nil ? nil : intent.calculation)
         ) {
             trail in
-            finishTask(trail, answer: url != nil && browser.profile == nil, submitted: submitted)
+            finishTask(trail, answer: url != nil, submitted: submitted)
         }
     }
 
@@ -832,7 +832,8 @@ struct WebResearchView: View {
             }
             try app.change { state in state.edit(roomID) { $0[draftFor: thread] = next } }
             app.thumbnails.save(navigator.thumbnails, in: app.state)
-            if answer && (submitted || (!needsDraft && turn.remote.isEmpty)) {
+            let direct = submitted && (browser.profile == nil || turn.canAnswerPersonalResearch(profile: browser.profile))
+            if answer && (direct || (!needsDraft && turn.remote.isEmpty)) {
                 if submitted {
                     try app.sendDirectly(turn, includePhotos: false)
                 } else {
