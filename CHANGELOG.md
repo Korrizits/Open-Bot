@@ -2,7 +2,7 @@
 
 ## 0.8.0 · Windows, macOS and iPhone
 
-- Download all three builds and one SHA-256 checksum list from the same release. Existing desktop and iPhone releases remain available for older installations.
+- Download all three builds and one SHA-256 checksum list from the same release. Earlier source revisions remain available through Git tags.
 - Start a fresh Windows workspace with the included Qwen model. Existing workspaces keep their model choices. Desktop first launch still requires a verified interface import.
 - Import compatible GGUF models on iPhone, assign them to bots and share selected files with teammates. The bundled model works offline without an account.
 - Choose among 40 iPhone provider presets. Hosted connections use the phone's embedded CLIProxyAPI translation library and need internet access. Incomplete replies retain the text received before a provider's output limit.
@@ -44,7 +44,7 @@
 - Search conversations and saved work, import selected memories and keep editable pages with revision history and Markdown or PDF export.
 - Choose local routine execution while the app is open, review recent runs or use a notification. Missed runs catch up at most once when you return.
 
-The [unsigned iPhone package](ios/README.md#get-it-onto-a-phone) includes the offline model and Live Activity extension. Keep the signing account and app identifier consistent when updating. The [desktop packages](https://github.com/Korrizits/Open-Bot/releases/tag/v0.3.0) remain at 0.3.0.
+The [unsigned iPhone package](ios/README.md#get-it-onto-a-phone) includes the offline model and Live Activity extension. Keep the signing account and app identifier consistent when updating. The corresponding [desktop source](https://github.com/Korrizits/Open-Bot/tree/v0.3.0) was at 0.3.0.
 
 ## 0.3.0
 
@@ -68,7 +68,7 @@ The [device archive](ios/README.md#get-it-onto-a-phone) is unsigned. Sign the ap
 - Read searchable PDFs and text from Word, Excel and PowerPoint files. Save completed replies to Markdown, plain text, PDF, Word and Excel tables.
 - Review public pages in an isolated browser, edit excerpts and approve what goes to the model. Use local speech and private completion alerts.
 
-The [desktop packages](desktop/README.md) use separate local profiles from Windows 0.1.11. They leave older installs and conversations in place. The original Windows worker, CLI sign-in and remote-computer workflow remain available in [0.1.11](https://github.com/Korrizits/Open-Bot/releases/tag/v0.1.11).
+The [desktop packages](desktop/README.md) use separate local profiles from Windows 0.1.11. They leave older installs and conversations in place. The original Windows worker, CLI sign-in and remote-computer workflow remain available in [0.1.11](https://github.com/Korrizits/Open-Bot/tree/v0.1.11).
 
 ### Packaging
 

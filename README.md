@@ -107,9 +107,9 @@ Open Bot supports reviewed CLIProxyAPI sign-in routes, direct OpenAI and OpenRou
 | **Image generation**  | Use GPT Image 2 when a direct OpenAI API key is connected.                                                                 |
 | **Connected apps**    | Search services through Composio; reads are bounded, writes require a direct request, and destructive actions are blocked. |
 
-## Start here
+## Legacy Windows setup
 
-1. For the older worker and integrations, download the [0.1.11 installer](https://github.com/Korrizits/Open-Bot/releases/tag/v0.1.11).
+1. These instructions apply to existing copies of the 0.1.11 installer. For new installations use the [combined release](https://github.com/Korrizits/Open-Bot/releases/latest). The older worker remains in the [0.1.11 source](https://github.com/Korrizits/Open-Bot/tree/v0.1.11).
 2. Let Setup reuse a verified Grok Bot 0.24.0 installation, or explicitly authorize the separate vendor-hosted download.
 3. Launch Open Bot and choose a provider. Authentication opens only reviewed official pages; Open Bot never asks for the provider password.
 4. Create a coworker, choose its model, and give it a real job.
