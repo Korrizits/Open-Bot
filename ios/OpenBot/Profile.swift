@@ -270,7 +270,7 @@ struct Profile: View {
             NavigationLink("Manage models") { ModelList() }.accessibilityIdentifier("profile.models")
         } footer: {
             if let model = app.state.model(profile.modelID) {
-                Text("Review each send to \(model.host) before it leaves your phone.")
+                Text("Tapping Send shares your message with \(model.host).")
             } else {
                 Text((profile.localModel ?? .automatic).detail)
             }

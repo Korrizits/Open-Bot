@@ -197,7 +197,7 @@ struct ModelList: View {
                 Text("Direct connections")
             } footer: {
                 Text(
-                    "Tap a connection to edit or test it. Choose it in a bot’s profile to use it. You’ll review each send."
+                    "Tap a connection to edit or test it. Choose it in a bot’s profile to send messages directly to that provider."
                 )
             }
         }
