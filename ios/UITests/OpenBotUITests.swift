@@ -272,12 +272,12 @@ final class OpenBotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["model.browse"].wait(for: \.isEnabled, toEqual: true, timeout: 12))
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
         capture("Connection")
-        open(app.buttons["model.browse"], expecting: app.buttons["Fetch models"])
-        capture("Review model lookup")
-        let cancel = app.buttons.matching(identifier: "Cancel").allElementsBoundByIndex.last
-        XCTAssertNotNil(cancel)
-        cancel?.tap()
-        XCTAssertTrue(app.buttons["Fetch models"].waitForNonExistence(timeout: 6))
+        let catalog = app.navigationBars["Choose a model"]
+        open(app.buttons["model.browse"], expecting: catalog)
+        XCTAssertFalse(app.buttons["Fetch models"].exists)
+        capture("Direct model lookup")
+        catalog.buttons["Cancel"].tap()
+        XCTAssertTrue(catalog.waitForNonExistence(timeout: 6))
         XCTAssertEqual(name.value as? String, "External CLIProxyAPI")
         XCTAssertEqual(element("model.base", in: app).value as? String, "http://127.0.0.1:8317/v1")
     }
@@ -293,18 +293,8 @@ final class OpenBotUITests: XCTestCase {
         let check = app.buttons.matching(identifier: "connection.test").firstMatch
         open(manage, expecting: check)
         XCTAssertFalse(element("connection.success", in: app).exists)
-        open(check, expecting: app.alerts.firstMatch)
-        XCTAssertTrue(
-            app.alerts.firstMatch.staticTexts.matching(
-                NSPredicate(
-                    format: "label CONTAINS %@ AND label CONTAINS %@", "example.org", "Reply with OK.")
-            ).firstMatch.exists)
-        capture("Confirm connection check")
-        app.alerts.buttons["Cancel"].tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
-        XCTAssertFalse(element("connection.success", in: app).exists)
-        open(check, expecting: app.alerts.buttons["Send test"])
-        open(app.alerts.buttons["Send test"], expecting: element("connection.success", in: app))
+        open(check, expecting: element("connection.success", in: app))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
         capture("Connection received reply")
         let toggle = app.switches.matching(identifier: "connection.stream").firstMatch
         waitFor(toggle)

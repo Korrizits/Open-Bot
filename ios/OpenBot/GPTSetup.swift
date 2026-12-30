@@ -35,7 +35,6 @@ struct GPTSetup: View {
     @State private var browser: BrowserLogin?
     @State private var operation: Task<Void, Never>?
     @State private var status: String?
-    @State private var welcome = false
     @State private var removing: ChatGPTAccount?
     @State private var problem: String?
     @State private var account: ChatGPTAccount?
@@ -45,7 +44,6 @@ struct GPTSetup: View {
     @State private var key = ""
     @State private var assign: UUID?
     @State private var browsing = false
-    @State private var reviewList = false
 
     private var connection: Connection {
         .embedded(route, model: selected, name: name, account: route == .chatGPT ? account?.id : nil)
@@ -73,7 +71,7 @@ struct GPTSetup: View {
                     }
                 } footer: {
                     Text(
-                        "CLIProxyAPI runs inside Open Bot. Approved requests go directly to api.openai.com. Choose Qwen in Models for offline chat."
+                        "CLIProxyAPI runs inside Open Bot. GPT requests go directly to OpenAI. Choose Qwen in Models for offline chat."
                     )
                 }
                 if route == .chatGPT { plan } else { apiKey }
@@ -111,13 +109,6 @@ struct GPTSetup: View {
                     selected = id
                     suggestName(id)
                 }
-            }
-            .alert("You’re using your ChatGPT plan", isPresented: $welcome) {
-                Button("Got it") { if let account { browse(account) } }
-            } message: {
-                Text(
-                    "Eligible requests in Open Bot use your ChatGPT plan or credits. You can manage usage in ChatGPT settings."
-                )
             }
             .confirmationDialog(
                 "Disconnect this account?", isPresented: .hasValue($removing),
@@ -194,21 +185,13 @@ struct GPTSetup: View {
             TextField("Model ID", text: $selected)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
                 .accessibilityIdentifier("gpt.id")
-            Button("Browse models") { reviewList = true }
+            Button("Browse models") { browsing = true }
                 .disabled(key.trimmed.isEmpty)
-                .confirmationDialog(
-                    "Request model IDs from OpenAI?", isPresented: $reviewList,
-                    titleVisibility: .visible
-                ) {
-                    Button("Fetch models") { browsing = true }
-                } message: {
-                    Text("Only your API key will be used. Your chats stay here.")
-                }
         } header: {
             Text("OpenAI API")
         } footer: {
             Text(
-                "API use is billed separately from a ChatGPT subscription. The key is stored only in this iPhone’s Keychain."
+                "Browsing sends your key to OpenAI to list models. API use is billed separately from a ChatGPT subscription. The key is stored only in this iPhone’s Keychain."
             )
         }
     }
@@ -288,8 +271,8 @@ struct GPTSetup: View {
                 browser = nil
                 await refreshAccounts()
                 status = nil
-                account = result.account
-                if result.showWelcome { welcome = true } else { browse(result.account) }
+                try Task.checkCancellation()
+                browse(result.account)
             } catch {
                 browser = nil
                 status = nil
