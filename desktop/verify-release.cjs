@@ -136,6 +136,12 @@ function macImage(dmg, work) {
     const contents = path.join(app, "Contents");
     const dir = path.join(contents, "Resources");
     resources(dir);
+    require("./cliproxy-package.cjs").verifyProxy(dir, "darwin", true);
+    run("/usr/bin/codesign", [
+      "--verify",
+      "--strict",
+      path.join(dir, "cliproxy/cli-proxy-api"),
+    ]);
     check(
       run("/usr/bin/plutil", [
         "-extract",
@@ -169,6 +175,7 @@ function macImage(dmg, work) {
       "PDFText",
       "Voice",
       "app.asar",
+      "cliproxy",
     ]);
     for (const file of fs.readdirSync(dir))
       check(
@@ -200,6 +207,7 @@ function windowsSetup(exe, work) {
   run(tool, ["x", "-y", "-bso0", "-o" + output, exe]);
   const dir = path.join(output, "resources");
   resources(dir);
+  require("./cliproxy-package.cjs").verifyProxy(dir, "win32");
   const actual = inventory(output);
   verifyTree(
     actual,

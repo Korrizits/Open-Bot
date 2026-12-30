@@ -10,6 +10,7 @@ const common = [
   "compatibility.cjs",
   "alerts.cjs",
   "models.cjs",
+  "accounts.cjs",
   "offline.cjs",
   "coordinator.cjs",
   "chat.cjs",
@@ -148,4 +149,10 @@ async function packageApp(src, resources, setup) {
     .update(asar.getRawHeader(archive).headerString)
     .digest("hex");
 }
-module.exports = { packageApp, verifyPackage };
+// Keep archive-only tests independent of the platform-specific downloads.
+async function packageDesktop(src, resources, setup) {
+  const digest = await packageApp(src, resources, setup);
+  require("./cliproxy-package.cjs").stageProxy(resources, process.platform);
+  return digest;
+}
+module.exports = { packageApp, packageDesktop, verifyPackage };

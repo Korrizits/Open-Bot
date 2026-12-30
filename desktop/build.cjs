@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { packageApp, verifyPackage } = require("./package-app.cjs");
+const { packageDesktop, verifyPackage } = require("./package-app.cjs");
 const { prepare, target, buildHelpers } = require("./prepare.cjs");
 const manifest = require("./package.json");
 const name = manifest.productName;
@@ -83,7 +83,7 @@ async function build() {
     fs.unlinkSync(join(resources, "default_app.asar"));
     fs.rmSync(join(resources, "electron.icns"), { force: true });
     const copy = (from, to) => fs.cpSync(from, to, { recursive: true });
-    const hash = await packageApp(src, resources, setup);
+    const hash = await packageDesktop(src, resources, setup);
     const helpers = ["OnDevice", "Voice", "PDFText"];
     for (const file of setup ? helpers : ["ui", ...helpers])
       copy(join(target, file), join(resources, file));
@@ -125,7 +125,7 @@ async function build() {
         "NSCameraUsageDescription",
       ],
     );
-    for (const file of helpers)
+    for (const file of [...helpers, "cliproxy/cli-proxy-api"])
       run("codesign", "--force", "--sign", "-", join(resources, file));
     run("codesign", "--deep", "--force", "--sign", "-", bundle);
     run("codesign", "--verify", "--deep", "--strict", bundle);

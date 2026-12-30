@@ -39,13 +39,12 @@ $("cancel").onclick = () => {
 };
 $("terms").onclick = () => request("terms");
 request("load").then((data) => {
-  $("download").textContent =
-    "Download " + data.version + " · " + data.size + " MB";
   $("explain").textContent =
-    "Choose a verified Grok Bot " +
-    data.version +
-    (data.windows ? " installer or app archive" : " app or disk image") +
-    ", or download it from downloads.cursor.com. Only interface files are kept.";
+    `To get started, Open Bot will download Grok Bot ${data.version} (${data.size} MB) from downloads.cursor.com. ` +
+    "It verifies the download and keeps only the interface files.";
+  $("local").title = data.windows
+    ? "Choose the Grok Bot installer or app.asar file"
+    : "Choose the Grok Bot app or disk image";
   for (const key of ["download", "local"]) {
     $(key).disabled = false;
     $(key).onclick = () => start(key);

@@ -4,7 +4,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const { pipeline } = require("node:stream/promises");
-const { packageApp, verifyPackage } = require("./package-app.cjs");
+const { packageDesktop, verifyPackage } = require("./package-app.cjs");
 const { stageReader } = require("./pdf/package.cjs");
 const manifest = require("./package.json");
 const { version } = manifest;
@@ -189,7 +189,7 @@ async function buildWindows(args) {
     ]);
     const resources = path.join(out, "resources");
     fs.unlinkSync(path.join(resources, "default_app.asar"));
-    await packageApp(path.join(work, "app"), resources, true);
+    await packageDesktop(path.join(work, "app"), resources, true);
     stageReader(resources);
     if (args.includes("--offline"))
       await require("./offline-package.cjs").stageOffline(resources);

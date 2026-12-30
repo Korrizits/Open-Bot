@@ -163,6 +163,12 @@ async function smoke() {
       console.log("✓ Apple Intelligence returned the correct result");
     }
     let panel = await models();
+    const manualConnection = async () => {
+      await panel.locator("#manual:visible, #provider:visible").waitFor();
+      if (await panel.locator("#manual").isVisible())
+        await panel.locator("#manual").click();
+    };
+    await manualConnection();
     await panel.locator("#provider").selectOption("custom");
     await panel
       .locator("#base")
@@ -560,6 +566,7 @@ async function smoke() {
       const previous = requests.length;
       panel = await models();
       await panel.locator("#new").click();
+      await manualConnection();
       await panel.locator("#provider").selectOption("ollama");
       await panel.locator("#base").fill(base);
       await panel.locator("#discover").click();

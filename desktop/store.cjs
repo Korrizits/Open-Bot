@@ -244,7 +244,11 @@ class Store {
       model: [
         ...new Set(
           recipients.map(
-            (r) => r.name + (r.base ? " · " + new URL(r.base).hostname : ""),
+            (r) =>
+              r.name +
+              (r.base && !new URL(r.base).hostname.endsWith(".openbot.invalid")
+                ? " · " + new URL(r.base).hostname
+                : ""),
           ),
         ),
       ].join(", "),

@@ -77,7 +77,14 @@ async function testSetup() {
   }
   try {
     await start();
-    await p.locator("#download").filter({ hasText: target.version }).waitFor();
+    await p.locator("#explain").filter({ hasText: target.version }).waitFor();
+    const begin = p.getByRole("button", { name: "Get started", exact: true });
+    await begin.waitFor();
+    assert.equal(await begin.isEnabled(), true);
+    const disclosure = await p.locator("#explain").innerText();
+    assert.ok(disclosure.includes(Math.ceil(target.size / 1000000) + " MB"));
+    assert.ok(disclosure.includes("downloads.cursor.com"));
+    assert.equal(await p.locator("#terms").isEnabled(), true);
     if (process.env.OPENBOT_SETUP_PREVIEW)
       await p.screenshot({ path: process.env.OPENBOT_SETUP_PREVIEW });
     await localFile(null);

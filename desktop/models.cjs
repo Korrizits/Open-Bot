@@ -197,6 +197,11 @@ function clean(value, limit = 180) {
   return value.trim();
 }
 function checkedPreset({ provider, location, base, protocol }) {
+  if (provider === "account") {
+    require("./accounts.cjs").accountFor(base);
+    if (protocol !== "chat") throw Error("Choose a supported account.");
+    return {};
+  }
   if (provider == null || provider === "custom") return {};
   if (typeof provider !== "string" || !Object.hasOwn(presets, provider))
     throw Error("Choose a known provider.");
@@ -216,6 +221,8 @@ function checkedPreset({ provider, location, base, protocol }) {
 }
 const geminiID = /^[A-Za-z][A-Za-z0-9_.-]{0,299}$/;
 function validate(input, listing = false) {
+  if (input.provider === "account" && input.key)
+    throw Error("Account sign-in does not use an API key.");
   const protocol = input.protocol;
   if (!["chat", "messages", "responses", "ollama", "gemini"].includes(protocol))
     throw Error("Choose a supported API format.");
@@ -280,8 +287,13 @@ function headers(c) {
   return h;
 }
 
+let accounts;
 async function request(c, route, signal, data) {
   checkedPreset(c);
+  if (c.provider === "account") {
+    if (!accounts) throw Error("Open Models and sign in again.");
+    c = { ...c, ...(await accounts.connect(c.base)) };
+  }
   let res;
   try {
     res = await fetch(c.base + route, {
@@ -293,6 +305,10 @@ async function request(c, route, signal, data) {
     });
   } catch (e) {
     if (signal.aborted) throw signal.reason;
+    if (c.provider === "account")
+      throw Error(
+        "Could not reach your account. Try again or sign in again from Models.",
+      );
     throw Error(
       "Cannot reach " +
         new URL(c.base).host +
@@ -303,9 +319,15 @@ async function request(c, route, signal, data) {
     await res.body?.cancel();
     const reasons = {
       400: "Check the model ID, format and input size.",
-      401: "Check your API key.",
+      401:
+        c.provider === "account"
+          ? "Sign in again from Models."
+          : "Check your API key.",
       403: "Your account cannot access this model.",
-      404: "Check the base URL and model ID.",
+      404:
+        c.provider === "account"
+          ? "Choose another model in Models."
+          : "Check the base URL and model ID.",
       429: "Rate limit or quota reached. Try again later.",
     };
     throw Error(
@@ -732,6 +754,9 @@ async function generateImage(connection, description, signal) {
   return Buffer.from(encoded, "base64");
 }
 module.exports = {
+  setAccounts(manager) {
+    accounts = manager;
+  },
   generateImage,
   generate,
   validate,

@@ -33,6 +33,9 @@ jobs:
       - run: node desktop/test/browser-session.cjs
       - run: node desktop/test/models-settings.cjs
       - run: npm run desktop:release:mac
+      - run: node --test desktop/test/accounts.test.cjs
+        env:
+          OPENBOT_TEST_PROXY: build/desktop/public/Open Bot.app/Contents/Resources/cliproxy/cli-proxy-api
       - run: npm run desktop:smoke:setup
       - run: node desktop/verify-release.cjs --desktop
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

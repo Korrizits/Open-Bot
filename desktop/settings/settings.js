@@ -2,6 +2,9 @@
 const $ = (id) => document.getElementById(id);
 let state,
   presets,
+  accounts,
+  account,
+  pendingLogin,
   current = null,
   working = false,
   revision = 0;
@@ -58,7 +61,12 @@ function list() {
     if (m.id === state.defaultId) flags.push("Default");
     if (m.id === state.override) flags.push("This bot");
     detail.textContent =
-      flags.join(" · ") || (builtIn(m.id) ? "On-device" : new URL(m.base).host);
+      flags.join(" · ") ||
+      (builtIn(m.id)
+        ? "On-device"
+        : m.provider === "account"
+          ? "Provider account"
+          : new URL(m.base).host);
     desc.append(title, detail);
     button.append(badge, desc);
     button.title = m.name;
@@ -93,7 +101,77 @@ $("protocol").onchange = () => {
   clearEndpoint();
   imageOptions();
 };
-function edit(id) {
+function cancelLogin() {
+  if (!pendingLogin && !account) return;
+  window.models
+    .request("loginCancel", { account: pendingLogin })
+    .catch(() => {});
+  pendingLogin = null;
+  $("loginCode").textContent = "";
+}
+function showAccount(key, ids) {
+  account = key;
+  $("connections").hidden = $("signingIn").hidden = $("editor").hidden = true;
+  $("account").hidden = $("actions").hidden = false;
+  $("accountTitle").textContent = accounts[key] || "Provider account";
+  $("accountModel").replaceChildren(...ids.map((id) => new Option(id, id)));
+  $("accountRefresh").hidden = !current || !Object.hasOwn(accounts, key);
+  $("reconnect").disabled = !Object.hasOwn(accounts, key);
+  $("save").textContent = "Save model";
+}
+async function signIn(key) {
+  if (working || pendingLogin) return;
+  const token = ++revision;
+  pendingLogin = key;
+  $("loginError").hidden =
+    $("connections").hidden =
+    $("actions").hidden =
+    $("account").hidden =
+      true;
+  $("signingIn").hidden = false;
+  $("loginHeading").textContent = "Sign in with " + accounts[key];
+  $("loginHelp").textContent = "Opening your browser…";
+  $("loginCode").hidden = true;
+  try {
+    let action = "login";
+    while (token === revision) {
+      const reply = await window.models.request(action, { account: key });
+      if (token !== revision) return;
+      if (reply.error) throw Error(reply.error);
+      if (!reply.pending) {
+        if (!reply.ids?.length)
+          throw Error(
+            "This account has no available models. Check your plan or try a different account.",
+          );
+        pendingLogin = null;
+        $("loginCode").textContent = "";
+        showAccount(key, reply.ids);
+        status("Signed in. Choose a model and save it to start chatting.");
+        $("accountModel").focus();
+        return;
+      }
+      $("loginHelp").textContent = reply.code
+        ? "Enter this one-time code in your browser, then return here."
+        : "Complete sign-in in your browser, then return here.";
+      $("loginCode").hidden = !reply.code;
+      $("loginCode").textContent = reply.code || "";
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      action = "loginStatus";
+    }
+  } catch (error) {
+    if (token !== revision) return;
+    edit(current);
+    $("loginError").textContent = error.message;
+    $("loginError").hidden = false;
+  }
+}
+$("cancelLogin").onclick = () => edit(current);
+$("manual").onclick = () => edit(null, true);
+$("reconnect").onclick = () => signIn(account);
+$("accountRefresh").onclick = () => run("list");
+function edit(id, manual = false) {
+  cancelLogin();
+  account = null;
   for (const item of document.querySelectorAll("[data-page]"))
     item.removeAttribute("aria-current");
   $("workspace").hidden = true;
@@ -111,8 +189,12 @@ function edit(id) {
     $("deviceDetails").textContent =
       "Best for short prompts and simple tasks. Check important answers. For images, longer documents or complex reasoning, connect a larger model.";
   }
+  const choosing = !m && !manual && Object.keys(accounts).length > 0;
+  $("loginError").hidden = $("signingIn").hidden = $("account").hidden = true;
+  $("connections").hidden = !choosing;
+  $("actions").hidden = choosing;
   $("device").hidden = !device;
-  $("editor").hidden = device;
+  $("editor").hidden = device || choosing;
   $("remove").hidden = device || !m;
   $("test").hidden = device;
   $("heading").textContent = m ? "Edit model" : "Connect a model";
@@ -132,8 +214,10 @@ function edit(id) {
   $("notice").hidden = device;
   $("catalog").replaceChildren();
   $("choose").hidden = true;
-  if (!device) {
-    const k = m ? provider(m) : state.windows ? "cliproxy" : "openai";
+  if (m?.provider === "account") {
+    showAccount(new URL(m.base).hostname.split(".")[0], [m.model]);
+  } else if (!device && !choosing) {
+    const k = m ? provider(m) : "openai";
     $("provider").value = k;
     $("protocol").value = m?.protocol ?? presets[k][2];
     $("base").value = m?.base ?? presets[k][1];
@@ -154,7 +238,14 @@ function edit(id) {
 }
 function busy(value) {
   working = value;
-  for (const id of ["test", "save", "discover", "remove"])
+  for (const id of [
+    "test",
+    "save",
+    "discover",
+    "remove",
+    "accountModel",
+    "accountRefresh",
+  ])
     $(id).disabled = value;
 }
 function input() {
@@ -164,6 +255,17 @@ function input() {
     scope: $("scope").value,
   };
   if (builtIn(current)) return r;
+  if (account) {
+    const model = $("accountModel").value;
+    return {
+      ...r,
+      provider: "account",
+      base: "https://" + account + ".openbot.invalid/v1",
+      protocol: "chat",
+      name: (accounts[account] || "Account") + " · " + model,
+      model,
+    };
+  }
   r.provider = $("provider").value;
   r.location = $("location").value.trim().toLowerCase();
   for (const id of ["name", "base", "model", "imageModel", "key", "protocol"])
@@ -178,12 +280,15 @@ async function run(action) {
   if (
     action === "delete" &&
     !confirm(
-      "Remove this model and its saved key? Pending replies using this connection will stop. Chats will be kept. Affected bots will return to the built-in default or ask you to select a model.",
+      account
+        ? "Remove this model? Removing the last model for this account also signs you out on this computer. Chats will be kept."
+        : "Remove this model and its saved key? Pending replies using this connection will stop. Chats will be kept. Affected bots will return to the built-in default or ask you to select a model.",
     )
   )
     return;
   if (
     !builtIn(current) &&
+    !account &&
     (action === "test" || action === "save") &&
     !$("editor").reportValidity()
   )
@@ -200,7 +305,12 @@ async function run(action) {
     if (token !== revision) return;
     if (reply.error) throw Error(reply.error);
     if (reply.state) state = reply.state;
-    if (action === "list") {
+    if (action === "list" && account) {
+      const ids = [...new Set([r.model, ...reply.ids])];
+      showAccount(account, ids);
+      $("accountModel").focus();
+      status("Models loaded. Choose a model and save your changes.");
+    } else if (action === "list") {
       $("catalog").replaceChildren(
         ...reply.ids.map((id) => new Option(id, id)),
       );
@@ -295,6 +405,17 @@ document.onkeydown = (e) => {
 window.models.request("load").then((data) => {
   state = data.state;
   presets = data.presets;
+  accounts = data.accounts || {};
+  for (const [key, label] of Object.entries(accounts)) {
+    const button = document.createElement("button");
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = label[0];
+    button.append(badge, "Sign in with " + label);
+    button.onclick = () => signIn(key);
+    $("providers").append(button);
+  }
   for (const [k, [name]] of Object.entries(presets).sort((a, b) =>
     a[1][0].localeCompare(b[1][0]),
   ))
