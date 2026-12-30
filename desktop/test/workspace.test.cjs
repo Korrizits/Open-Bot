@@ -726,6 +726,71 @@ test("profile photos stay out of the roster payload and are cleared on reset and
   c.call("deleteAgents", { ids: [id] });
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM avatars").get().n, 0);
 });
+test("fresh offline Windows profiles select an immutable text model without a server", (t) => {
+  const options = { onDevice: false, offline: true };
+  const s = new Store(":memory:", vault, options);
+  t.after(() => s.close());
+  const id = s.get("main");
+  const model = s.connection(id);
+  assert.deepEqual(model, {
+    id: "qwen",
+    protocol: "qwen",
+    name: "Qwen 2.5 0.5B",
+    model: "Qwen2.5-0.5B-Instruct-Q4_K_M",
+  });
+  assert.ok(Object.isFrozen(model));
+  assert.deepEqual(s.models(), [model]);
+  assert.equal(s.get("default"), "qwen");
+  assert.equal(s.destinations(id).onDevice, true);
+  assert.throws(() => s.removeModel("qwen"), /built in/);
+  assert.throws(() => s.saveModel({ ...config, id: "qwen" }));
+  assert.throws(() => s.choose(null, "apple"));
+  const before = s.destinations(id).route;
+  const remote = s.saveModel(config);
+  s.choose(id, remote);
+  assert.notEqual(s.destinations(id).route, before);
+  assert.equal(s.destinations(id).onDevice, false);
+  s.removeModel(remote);
+  assert.throws(() => s.connection(id), /Choose a model/);
+  s.choose(id, null);
+  assert.equal(s.connection(id).id, "qwen");
+});
+test("installing offline support preserves unconfigured chats, workspace selection and bot overrides", (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-upgrade-"));
+  const file = path.join(tmp, "workspace.sqlite");
+  let s = new Store(file, vault, { onDevice: false });
+  t.after(() => {
+    s.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const id = s.get("main");
+  const second = s.create().id;
+  const override = s.saveModel(config);
+  s.choose(second, override);
+  s.close();
+  const offline = { onDevice: false, offline: true };
+  s = new Store(file, vault, offline);
+  assert.throws(() => s.connection(id), /Choose a model/);
+  assert.equal(s.connection(second).id, override);
+  const remote = s.saveModel({ ...config, model: "remote" });
+  s.choose(null, remote);
+  s.close();
+  s = new Store(file, vault, offline);
+  assert.equal(s.connection(id).id, remote);
+  assert.equal(s.connection(second).id, override);
+  s.choose(second, "qwen");
+  assert.equal(s.connection(second).id, "qwen");
+  assert.equal(s.connection(id).id, remote);
+  const group = s.create({ memberIds: [id, second] }, true);
+  assert.equal(s.destinations(group.id).onDevice, true);
+  s.close();
+  s = new Store(file, vault, { onDevice: false });
+  assert.throws(() => s.connection(second), /Choose a model/);
+  assert.equal(s.connection(id).id, remote);
+  s.close();
+  s = new Store(file, vault, offline);
+  assert.equal(s.connection(second).id, "qwen");
+});
 test("desktops without Apple Intelligence wait for an explicit provider, including after removal", (t) => {
   const s = new Store(":memory:", vault, { onDevice: false });
   t.after(() => s.close());

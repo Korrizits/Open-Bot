@@ -556,9 +556,17 @@ function formatMessage(c, m) {
 let localQueue = Promise.resolve();
 async function generate(c, { instructions, messages, signal, onText, helper }) {
   signal.throwIfAborted();
-  if (c.protocol === "apple") {
+  if (c.protocol === "apple" || c.protocol === "qwen") {
     const turn = localQueue.then(() => {
       signal.throwIfAborted();
+      if (c.protocol === "qwen")
+        return require("./offline.cjs").runOffline(
+          helper,
+          instructions,
+          messages,
+          signal,
+          onText,
+        );
       return onDevice(helper, instructions, messages, signal, onText);
     });
     localQueue = turn.catch(() => {});
